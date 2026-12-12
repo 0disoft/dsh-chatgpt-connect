@@ -271,17 +271,21 @@ test("two image workers respect view boundaries and preserve message order", asy
     ...image,
     attachment: { ...image.attachment, attachmentId: String(i) },
   }));
+  const lastRead = Promise.withResolvers<void>();
+  const completed: string[] = [];
+  const request = options(...images, images[1]);
   let active = 0,
     peak = 0;
   const result = await prepareImages(
-    options(...images),
+    request,
     model,
     () => ({
       async readImageRequest(attachment) {
         peak = Math.max(++active, peak);
-        await new Promise((r) =>
-          setTimeout(r, attachment.attachmentId === "0" ? 8 : 1),
-        );
+        const id = attachment.attachmentId;
+        if (id === "0") await lastRead.promise;
+        completed.push(id);
+        if (id === "4") lastRead.resolve();
         active--;
         return {
           attachment,
@@ -298,9 +302,26 @@ test("two image workers respect view boundaries and preserve message order", asy
     signal,
   );
   assert.equal(peak, 2);
+  assert.deepEqual(completed, ["1", "2", "3", "4", "0"]);
   for (let i = 0; i < 5; i++)
     assert.equal(
       result.get(String(i)),
       "data:image/png;base64," + Buffer.from([i]).toString("base64"),
     );
+  const body = payload(request, model, result);
+  assert.deepEqual(body.input, [
+    {
+      role: "user",
+      content: [
+        { type: "input_text", text: "first" },
+        ...[0, 1, 2, 3, 4, 1].map((id) => ({
+          type: "input_image",
+          image_url:
+            "data:image/png;base64," + Buffer.from([id]).toString("base64"),
+          detail: "auto",
+        })),
+        { type: "input_text", text: "last" },
+      ],
+    },
+  ]);
 });
