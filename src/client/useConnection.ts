@@ -16,11 +16,12 @@ export async function send<A extends Action>(
   target = "",
   label = "",
   showAccounts = false,
+  since?: number,
 ): Promise<Reply<A>> {
   const r = await fetch("./chatgpt-connect/settings", {
     method: "POST",
     signal,
-    headers: requestHeaders(op, accountId, target, label, showAccounts),
+    headers: requestHeaders(op, accountId, target, label, showAccounts, since),
     cache: "no-store",
     redirect: "error",
   });
@@ -230,30 +231,51 @@ export function useConnection(compact: boolean) {
       revision === undefined
     )
       return;
-    const controller = new AbortController();
-    let checking = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let current: AbortController | undefined;
+    let stopped = false;
+    function schedule(ms: number) {
+      if (!stopped && !document.hidden) timer = setTimeout(poll, ms);
+    }
     async function poll() {
-      if (document.hidden || checking || requests.busy) return;
-      checking = true;
+      if (stopped || document.hidden || current) return;
+      if (requests.busy) return schedule(2000);
+      const controller = (current = new AbortController());
+      const started = performance.now();
       try {
-        const current = await send("revision", controller.signal, id);
-        if (
-          !controller.signal.aborted &&
-          !requests.busy &&
-          current !== revision
-        )
+        const value = await send(
+          "revision",
+          controller.signal,
+          id,
+          "",
+          "",
+          false,
+          revision,
+        );
+        if (!controller.signal.aborted && !requests.busy && value !== revision)
           await run("local", true);
       } catch {
+        // Older servers may also return an immediate revision.
       } finally {
-        checking = false;
+        if (current === controller) {
+          current = undefined;
+          schedule(Math.max(0, 2000 - (performance.now() - started)));
+        }
       }
     }
-    const timer = setInterval(poll, 2000);
-    document.addEventListener("visibilitychange", poll);
+    function visibility() {
+      clearTimeout(timer);
+      current?.abort();
+      current = undefined;
+      if (!document.hidden) void poll();
+    }
+    void poll();
+    document.addEventListener("visibilitychange", visibility);
     return () => {
-      controller.abort();
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", poll);
+      stopped = true;
+      document.removeEventListener("visibilitychange", visibility);
+      clearTimeout(timer);
+      current?.abort();
     };
   }, [
     expanded,

@@ -1,7 +1,7 @@
 import { rankModels } from "./contract.js";
 import { priceImages, target } from "./images.js";
 import { preferences } from "./preferences.js";
-import { watchCatalog, watchPreferences } from "./refresh.js";
+import { RevisionFeed, watchCatalog, watchPreferences } from "./refresh.js";
 import { LlmAdapter, LlmError, } from "@deepseek-ai/dsh-llm";
 import { mount } from "./web.js";
 import { publicCode } from "./errors.js";
@@ -131,11 +131,16 @@ export function apply(ctx, config = {}) {
     if (config.mode === "mock" || config.mode === "disconnected")
         return;
     const prefs = preferences(undefined, true);
-    catalog.revision = () => prefs.revision(binding.accountId);
+    const revisions = new RevisionFeed(() => prefs.revision(binding.accountId));
+    catalog.revision = () => revisions.sample();
     catalog.attachments = () => ctx.get?.("attachments");
     catalog.onDiscovery = (models) => prefs.observeCatalog(binding.accountId, models);
     catalog.options = () => prefs.options(binding.accountId);
-    catalog.onAttempt = (model, attempt) => prefs.record(binding.accountId, model, attempt);
+    catalog.onAttempt = (model, attempt) => {
+        prefs.record(binding.accountId, model, attempt);
+        if (attempt.outcome === "completed")
+            revisions.changed();
+    };
     catalog.order = () => {
         const p = prefs.read(binding.accountId);
         return [...p.favorites, ...p.recent];
@@ -144,11 +149,12 @@ export function apply(ctx, config = {}) {
         const stop = watchPreferences(catalog);
         return () => {
             stop();
+            revisions.close();
             catalog.dispose();
             prefs.close();
         };
     });
-    ctx.inject?.(["authorization", "webServer", "connection"], (child) => mount(child, catalog, binding, () => ctx.llm.listProviders().some((p) => p.id === route), prefs));
+    ctx.inject?.(["authorization", "webServer", "connection"], (child) => mount(child, catalog, binding, () => ctx.llm.listProviders().some((p) => p.id === route), prefs, revisions));
     ctx.inject?.(["authorization"], ({ authorization }) => {
         if (typeof authorization.registerFlow !== "function") {
             ctx.logger.warn("ChatGPT Connect authorization service unavailable");

@@ -1,3 +1,4 @@
+import type { RevisionFeed } from "./refresh.ts";
 import * as runtime from "@deepseek-ai/dsh-llm";
 import { inspectHarness, supported } from "./harness.ts";
 import { moduleVersion } from "./platform.ts";
@@ -54,7 +55,7 @@ export function controls(
   ): Promise<View> {
     const { pending, adding, error: lastError } = flow;
     const revision = panel ? prefs.revision(panel.id) : undefined;
-    catalog.syncPreferences();
+    catalog.syncPreferences(revision);
     const session = await manager();
     const status = await session.status();
     const base: View = {
@@ -284,13 +285,27 @@ export async function dispatch(
   ui: ReturnType<typeof controls>,
   id: string,
   prefs: Store,
+  revisions?: RevisionFeed,
 ): Promise<Reply<Action>> {
   const { op, target, label, list } = command;
-  if (op === "revision") return prefs.revision(id) satisfies Reply<"revision">;
-  if (isUsageAction(op))
-    return usageAction(prefs, id, op, Number(target), label) satisfies Reply<
-      typeof op
-    >;
+  if (op === "revision") {
+    if (revisions && command.since !== undefined)
+      return revisions.wait(command.since, signal);
+    return prefs.revision(id) satisfies Reply<"revision">;
+  }
+  if (isUsageAction(op)) {
+    const result = usageAction(
+      prefs,
+      id,
+      op,
+      Number(target),
+      label,
+    ) satisfies Reply<typeof op>;
+    if (op === "budget") revisions?.changed();
+    return result;
+  }
   const data = await ui.execute({ ...command, op }, signal);
+  if (op !== "status" && op !== "local" && op !== "accounts")
+    revisions?.changed();
   return completeView(data, id, list, prefs);
 }

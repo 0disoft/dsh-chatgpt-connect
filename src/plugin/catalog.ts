@@ -48,10 +48,14 @@ export class Catalog {
   advertised(id: string) {
     return this.byId.get(id);
   }
-  private project(models: LlmResolvedModelInfo[], local = false) {
+  private project(
+    models: LlmResolvedModelInfo[],
+    local = false,
+    knownRevision?: number,
+  ) {
     let values;
     try {
-      const revision = this.revision?.();
+      const revision = knownRevision ?? this.revision?.();
       values = this.options?.();
       this.applied = revision;
     } catch (error) {
@@ -63,13 +67,14 @@ export class Catalog {
   }
   private applied?: number;
   revision?: () => number;
-  syncPreferences() {
-    if (this.original && this.revision && this.revision() !== this.applied)
-      this.reconfigure();
+  syncPreferences(knownRevision?: number) {
+    if (!this.original || !this.revision) return;
+    const revision = knownRevision ?? this.revision();
+    if (revision !== this.applied) this.reconfigure(revision);
   }
-  reconfigure() {
+  reconfigure(revision?: number) {
     if (this.original) {
-      this.cache.models = this.project(this.original, true);
+      this.cache.models = this.project(this.original, true, revision);
       this.notify();
     }
   }

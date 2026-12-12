@@ -1,5 +1,11 @@
 # Changes
 
+## 0.21.0
+
+- Separate catalog discovery, account renewal, shared lookups and local model options while preserving the adapter interface.
+- Share response types between the panel and host. Route settings commands independently of HTTP admission.
+- Share the profile revision check across visible settings panels. Cancel outstanding waits on hide, disconnect or shutdown.
+
 ## 0.20.0
 
 - Guide first-time setup in Korean and English with shortcuts to the next step. Model tests remain opt-in.

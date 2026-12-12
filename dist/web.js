@@ -6,7 +6,7 @@ export { controls, credential } from "./panel.js";
 export const path = "/chatgpt-connect/settings";
 import { admitted } from "./harness.js";
 export { admitted };
-export function mount(ctx, catalog, binding, registered, prefs = preferences()) {
+export function mount(ctx, catalog, binding, registered, prefs = preferences(), revisions) {
     const ui = controls(ctx.authorization, catalog, binding.manager, registered, binding.credential, {
         id: binding.accountId,
         editor: ctx.get("configEditor"),
@@ -33,7 +33,7 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences()) 
                     : client.signal;
                 try {
                     const command = parseRequest(req.headers, binding.accountId);
-                    const data = await dispatch(command, signal, ui, binding.accountId, prefs);
+                    const data = await dispatch(command, signal, ui, binding.accountId, prefs, revisions);
                     if (!res.destroyed)
                         res.end(JSON.stringify(data));
                 }

@@ -1,7 +1,7 @@
 import { rankModels } from "./contract.ts";
 import { type Attachments, priceImages, target } from "./images.ts";
 import { preferences } from "./preferences.ts";
-import { watchCatalog, watchPreferences } from "./refresh.ts";
+import { RevisionFeed, watchCatalog, watchPreferences } from "./refresh.ts";
 import {
   LlmAdapter,
   LlmError,
@@ -172,13 +172,16 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
 
   if (config.mode === "mock" || config.mode === "disconnected") return;
   const prefs = preferences(undefined, true);
-  catalog.revision = () => prefs.revision(binding.accountId);
+  const revisions = new RevisionFeed(() => prefs.revision(binding.accountId));
+  catalog.revision = () => revisions.sample();
   catalog.attachments = () => ctx.get?.("attachments");
   catalog.onDiscovery = (models) =>
     prefs.observeCatalog(binding.accountId, models);
   catalog.options = () => prefs.options(binding.accountId);
-  catalog.onAttempt = (model, attempt) =>
+  catalog.onAttempt = (model, attempt) => {
     prefs.record(binding.accountId, model, attempt);
+    if (attempt.outcome === "completed") revisions.changed();
+  };
   catalog.order = () => {
     const p = prefs.read(binding.accountId);
     return [...p.favorites, ...p.recent];
@@ -187,6 +190,7 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
     const stop = watchPreferences(catalog);
     return () => {
       stop();
+      revisions.close();
       catalog.dispose();
       prefs.close();
     };
@@ -198,6 +202,7 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
       binding,
       () => ctx.llm!.listProviders!().some((p) => p.id === route),
       prefs,
+      revisions,
     ),
   );
   ctx.inject?.(["authorization"], ({ authorization }) => {

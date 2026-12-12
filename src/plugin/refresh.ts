@@ -68,3 +68,55 @@ export function watchPreferences(catalog: Catalog) {
   timer.unref?.();
   return () => clearInterval(timer);
 }
+
+// One feed per registered profile. Waiting clients share the existing SQLite
+// revision check and never hold a database transaction across an await.
+export class RevisionFeed {
+  private readonly read: () => number;
+  private readonly listeners = new Set<(value: number) => void>();
+  private readonly lifetime = new AbortController();
+  constructor(read: () => number) {
+    this.read = read;
+  }
+  sample() {
+    const value = this.read();
+    for (const accept of this.listeners) accept(value);
+    return value;
+  }
+  changed() {
+    if (this.listeners.size) {
+      try {
+        this.sample();
+      } catch {
+        // The next scheduled read retries independently of the committed write.
+      }
+    }
+  }
+  async wait(since: number, caller: AbortSignal) {
+    const signal = AbortSignal.any([caller, this.lifetime.signal]);
+    signal.throwIfAborted();
+    const current = this.sample();
+    // Leave HTTP connections available for interactive settings requests.
+    if (current !== since || this.listeners.size >= 4) return current;
+    return new Promise<number>((resolve, reject) => {
+      const timer = setTimeout(() => finish(since), 15000);
+      const abort = () => finish();
+      const accept = (value: number) => {
+        if (value !== since) finish(value);
+      };
+      function finish(value?: number) {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", abort);
+        listeners.delete(accept);
+        if (value === undefined) reject(signal.reason);
+        else resolve(value);
+      }
+      const listeners = this.listeners;
+      listeners.add(accept);
+      signal.addEventListener("abort", abort, { once: true });
+    });
+  }
+  close() {
+    this.lifetime.abort();
+  }
+}

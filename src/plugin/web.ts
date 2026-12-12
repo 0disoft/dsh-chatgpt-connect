@@ -1,3 +1,4 @@
+import type { RevisionFeed } from "./refresh.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuthorizationService } from "@deepseek-ai/dsh-authorization";
 import type { Editor, Agents } from "./switch.ts";
@@ -37,6 +38,7 @@ export function mount(
   binding: Binding,
   registered: () => boolean,
   prefs = preferences(),
+  revisions?: RevisionFeed,
 ) {
   const ui = controls(
     ctx.authorization,
@@ -78,6 +80,7 @@ export function mount(
             ui,
             binding.accountId,
             prefs,
+            revisions,
           );
           if (!res.destroyed) res.end(JSON.stringify(data));
         } catch (e) {

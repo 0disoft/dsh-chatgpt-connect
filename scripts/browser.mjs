@@ -106,7 +106,18 @@ try {
     trace.push([Date.now(), action, phase]);
     if (trace.length > 24) trace.shift();
   };
-  page.on("request", (req) => record(req, "start"));
+  let watchedRevisions = 0;
+  page.on("request", (req) => {
+    record(req, "start");
+    const headers = req.headers();
+    if (
+      headers["x-connect-action"] === "revision" &&
+      headers["x-connect-since"] !== undefined
+    ) {
+      assert.match(headers["x-connect-since"], /^\d+$/);
+      watchedRevisions++;
+    }
+  });
   page.on("requestfailed", (req) => record(req, "aborted or failed"));
   page.on("response", async (r) => {
     record(r.request(), r.status());
@@ -304,6 +315,10 @@ try {
   );
   external.configure("work", "gpt-6.3-sol", {});
   await row.getByText(/Custom/).waitFor({ state: "hidden", timeout: 5000 });
+  assert.ok(
+    watchedRevisions > 0,
+    "Expected a revision subscription from the active settings panel",
+  );
   const old = await primary.read();
   await primary.write({
     ...old,

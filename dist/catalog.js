@@ -33,10 +33,10 @@ export class Catalog {
     advertised(id) {
         return this.byId.get(id);
     }
-    project(models, local = false) {
+    project(models, local = false, knownRevision) {
         let values;
         try {
-            const revision = this.revision?.();
+            const revision = knownRevision ?? this.revision?.();
             values = this.options?.();
             this.applied = revision;
         }
@@ -50,13 +50,16 @@ export class Catalog {
     }
     applied;
     revision;
-    syncPreferences() {
-        if (this.original && this.revision && this.revision() !== this.applied)
-            this.reconfigure();
+    syncPreferences(knownRevision) {
+        if (!this.original || !this.revision)
+            return;
+        const revision = knownRevision ?? this.revision();
+        if (revision !== this.applied)
+            this.reconfigure(revision);
     }
-    reconfigure() {
+    reconfigure(revision) {
         if (this.original) {
-            this.cache.models = this.project(this.original, true);
+            this.cache.models = this.project(this.original, true, revision);
             this.notify();
         }
     }

@@ -23,7 +23,7 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
     async function view(force = false, signal, local = false) {
         const { pending, adding, error: lastError } = flow;
         const revision = panel ? prefs.revision(panel.id) : undefined;
-        catalog.syncPreferences();
+        catalog.syncPreferences(revision);
         const session = await manager();
         const status = await session.status();
         const base = {
@@ -213,12 +213,21 @@ async function completeView(data, id, list, prefs) {
     data.accountId = id;
     return data;
 }
-export async function dispatch(command, signal, ui, id, prefs) {
+export async function dispatch(command, signal, ui, id, prefs, revisions) {
     const { op, target, label, list } = command;
-    if (op === "revision")
+    if (op === "revision") {
+        if (revisions && command.since !== undefined)
+            return revisions.wait(command.since, signal);
         return prefs.revision(id);
-    if (isUsageAction(op))
-        return usageAction(prefs, id, op, Number(target), label);
+    }
+    if (isUsageAction(op)) {
+        const result = usageAction(prefs, id, op, Number(target), label);
+        if (op === "budget")
+            revisions?.changed();
+        return result;
+    }
     const data = await ui.execute({ ...command, op }, signal);
+    if (op !== "status" && op !== "local" && op !== "accounts")
+        revisions?.changed();
     return completeView(data, id, list, prefs);
 }

@@ -33,11 +33,12 @@ export function isAction(value) {
 export function isUsageAction(op) {
     return actions[op] === "period";
 }
-export function requestHeaders(op, account, target = "", label = "", list = false) {
+export function requestHeaders(op, account, target = "", label = "", list = false, since) {
     const model = actions[op] === "model";
     return {
         "x-chatgpt-connect": "1",
         "x-connect-action": op,
+        ...(since === undefined ? {} : { "x-connect-since": String(since) }),
         "x-connect-account": account,
         "x-connect-model": model ? encodeURIComponent(target) : "",
         "x-connect-target": model ? "" : target,
@@ -70,6 +71,12 @@ export function parseRequest(headers, account) {
         invalid();
     if (op !== "status" && op !== "doctor" && read("account") !== account)
         throw Error("SESSION_CHANGED");
+    const rawSince = read("since");
+    if (rawSince &&
+        (op !== "revision" ||
+            !/^(0|[1-9][0-9]{0,15})$/.test(rawSince) ||
+            !Number.isSafeInteger(Number(rawSince))))
+        invalid();
     const model = decode(read("model")), target = read("target"), label = decode(read("label")), settings = read("options"), list = read("list");
     if (!["", "0", "1"].includes(list) ||
         (label && !["rename", "preset", "delete-preset", "budget"].includes(op)) ||
@@ -95,7 +102,15 @@ export function parseRequest(headers, account) {
                 throw Error("INVALID_ACCOUNT");
             break;
     }
-    return { op, model, target, label, settings, list: list === "1" };
+    return {
+        op,
+        model,
+        target,
+        label,
+        settings,
+        list: list === "1",
+        ...(rawSince ? { since: Number(rawSince) } : {}),
+    };
 }
 export function rankModels(models, order) {
     const ranks = new Map([...new Set(order)].map((id, index) => [id, index]));

@@ -1,0 +1,151 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { Catalog } from "../src/plugin/catalog.ts";
+import { RevisionFeed } from "../src/plugin/refresh.ts";
+import { parseRequest, requestHeaders } from "../src/plugin/contract.ts";
+import { preferences } from "../src/plugin/preferences.ts";
+import { controls, dispatch } from "../src/plugin/panel.ts";
+
+test("revision waits are opt-in, account-bound and limited to nonnegative safe integers", () => {
+  const headers = requestHeaders("revision", "work");
+  assert.equal(parseRequest(headers, "work").since, undefined);
+  assert.equal(
+    parseRequest(requestHeaders("revision", "work", "", "", false, 0), "work")
+      .since,
+    0,
+  );
+  for (const since of [
+    "-1",
+    "1e2",
+    " 1",
+    "00",
+    "1.2",
+    "9007199254740992",
+    ["1"],
+  ]) {
+    assert.throws(
+      () => parseRequest({ ...headers, "x-connect-since": since }, "work"),
+      /INVALID_REQUEST/,
+    );
+  }
+  assert.throws(
+    () => parseRequest({ ...headers, "x-connect-since": "0" }, "other"),
+    /SESSION_CHANGED/,
+  );
+  assert.throws(
+    () =>
+      parseRequest(
+        { ...headers, "x-connect-action": "status", "x-connect-since": "0" },
+        "work",
+      ),
+    /INVALID_REQUEST/,
+  );
+});
+
+test("a single sample updates multiple readers without retaining aborted observers", async () => {
+  let value = 0,
+    reads = 0;
+  const changes = new RevisionFeed(() => {
+    reads++;
+    return value;
+  });
+  const first = new AbortController(),
+    next = new AbortController();
+  const a = changes.wait(0, first.signal);
+  const b = changes.wait(0, next.signal);
+  const c = changes.wait(0, next.signal);
+  first.abort();
+  await assert.rejects(a, { name: "AbortError" });
+  const before = reads;
+  value++;
+  changes.changed();
+  assert.deepEqual(await Promise.all([b, c]), [1, 1]);
+  assert.equal(reads, before + 1);
+  changes.changed();
+  assert.equal(reads, before + 1);
+  assert.equal(await changes.wait(0, next.signal), 1);
+  const last = changes.wait(1, next.signal);
+  changes.close();
+  await assert.rejects(last, { name: "AbortError" });
+  await assert.rejects(changes.wait(1, next.signal), { name: "AbortError" });
+});
+
+test("an idle wait returns on deadline and frees its slot for another panel", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const feed = new RevisionFeed(() => 4);
+  const signal = new AbortController().signal;
+  const pending = Array.from({ length: 4 }, () => feed.wait(4, signal));
+  assert.equal(await feed.wait(4, signal), 4);
+  t.mock.timers.tick(15000);
+  assert.deepEqual(await Promise.all(pending), [4, 4, 4, 4]);
+  const last = feed.wait(4, signal);
+  feed.close();
+  await assert.rejects(last, { name: "AbortError" });
+});
+
+test("typed dispatch publishes committed budget edits and external model changes without refetching", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "connect-revisions-"));
+  const prefs = preferences(dir, true),
+    other = preferences(dir, true);
+  let gets = 0;
+  const catalog = new Catalog(
+    async () => ({ scope: "work", access: "fixture" }),
+    async () => {
+      gets++;
+      return Response.json({
+        models: [{ slug: "m", visibility: "list", context_window: 8192 }],
+      });
+    },
+  );
+  const feed = new RevisionFeed(() => prefs.revision("work"));
+  t.after(() => {
+    feed.close();
+    catalog.dispose();
+    prefs.close();
+    other.close();
+    rmSync(dir, { force: true, recursive: true });
+  });
+  catalog.revision = () => feed.sample();
+  catalog.options = () => prefs.options("work");
+  await catalog.snapshot();
+  const updated = catalog.updated;
+  const ui = controls(
+    { begin: async () => ({ status: "cancelled" }), cancel: () => {} },
+    catalog,
+  );
+  const send = (headers: ReturnType<typeof requestHeaders>) =>
+    dispatch(
+      parseRequest(headers, "work"),
+      new AbortController().signal,
+      ui,
+      "work",
+      prefs,
+      feed,
+    );
+  const revision = (since?: number) =>
+    send(requestHeaders("revision", "work", "", "", false, since));
+  assert.equal(await revision(), 0);
+  const first = revision(0);
+  await assert.rejects(
+    send(requestHeaders("budget", "work", "7", '{"dayRequests":-1}')),
+    /INVALID_REQUEST/,
+  );
+  assert.equal(await revision(), 0);
+  await send(requestHeaders("budget", "work", "7", '{"dayRequests":4}'));
+  const saved = prefs.revision("work");
+  assert.ok(saved > 0);
+  assert.equal(await first, saved);
+  const second = revision(saved);
+  other.configure("other", "m", { context: 42 });
+  catalog.syncPreferences();
+  other.configure("work", "m", { context: 4096 });
+  catalog.syncPreferences();
+  assert.equal(await second, prefs.revision("work"));
+  assert.equal((await catalog.prepare("m")).model.context?.contextWindow, 4096);
+  assert.equal(catalog.advertised("m")?.context?.contextWindow, 8192);
+  assert.equal(catalog.updated, updated);
+  assert.equal(gets, 1);
+});
