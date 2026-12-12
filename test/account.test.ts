@@ -371,3 +371,47 @@ test("invalid token response bodies retain a public error and never replace the 
     assert.deepEqual(await store.read(), original);
   }
 });
+
+for (const revokeStatus of [200, 503]) {
+  test(
+    "failed rotation write disconnects the prior grant after revoke HTTP " +
+      revokeStatus,
+    async () => {
+      const db = memory();
+      let rejectedWrites = 0;
+      const { manager, options, events } = fixture({
+        ...db,
+        async write(record) {
+          if (record?.grant?.refresh === "rotated-refresh") {
+            rejectedWrites++;
+            throw Error("KEYRING");
+          }
+          await db.write(record);
+        },
+      });
+      options.revokeStatus = revokeStatus;
+      await manager.login(consent);
+      const prior = await manager.session();
+      const before = await db.read();
+      assert.ok(prior && before?.grant);
+      await assert.rejects(manager.session(prior), {
+        message: revokeStatus === 200 ? "KEYRING" : "REVOCATION_UNCONFIRMED",
+      });
+      assert.equal(rejectedWrites, 1);
+      const after = await db.read();
+      assert.ok(after);
+      assert.equal(after.client, before.client);
+      assert.equal(after.subject, before.subject);
+      assert.notEqual(after.revision, before.revision);
+      assert.equal(after.grant, undefined);
+      assert.equal(await manager.session(), null);
+      await assert.rejects(manager.access(), { message: "LOGIN_REQUIRED" });
+      assert.deepEqual(events, [
+        "authorization_code",
+        "refresh_token",
+        "revoke:rotated-refresh",
+        ...(revokeStatus === 503 ? ["revoke:rotated-refresh"] : []),
+      ]);
+    },
+  );
+}
