@@ -75,6 +75,15 @@ type ActionsFor<T extends (typeof actions)[Action]> = {
 }[Action];
 export type UsageAction = ActionsFor<"period">;
 export type PanelAction = Exclude<Action, UsageAction | "revision">;
+export type Reply<A extends Action> = A extends "revision"
+  ? number
+  : A extends UsageAction
+    ? import("./meter.ts").UsageReport
+    : View;
+export type Command = ReturnType<typeof parseRequest>;
+export function isAction(value: string): value is Action {
+  return Object.hasOwn(actions, value);
+}
 export function isUsageAction(op: Action): op is UsageAction {
   return actions[op] === "period";
 }
@@ -117,8 +126,8 @@ export function parseRequest(
     if (typeof value !== "string") invalid();
     return value;
   }
-  const op = read("action") as Action;
-  if (!Object.hasOwn(actions, op)) invalid();
+  const op = read("action");
+  if (!isAction(op)) invalid();
   if (op !== "status" && op !== "doctor" && read("account") !== account)
     throw Error("SESSION_CHANGED");
   const model = decode(read("model")),

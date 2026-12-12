@@ -27,6 +27,9 @@ const actions = {
     usage: "period",
     "clear-usage": "period",
 };
+export function isAction(value) {
+    return Object.hasOwn(actions, value);
+}
 export function isUsageAction(op) {
     return actions[op] === "period";
 }
@@ -63,7 +66,7 @@ export function parseRequest(headers, account) {
         return value;
     }
     const op = read("action");
-    if (!Object.hasOwn(actions, op))
+    if (!isAction(op))
         invalid();
     if (op !== "status" && op !== "doctor" && read("account") !== account)
         throw Error("SESSION_CHANGED");

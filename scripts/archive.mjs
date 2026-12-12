@@ -33,6 +33,7 @@ export function checkArchive(archive) {
     "package/dist/index.js",
     "package/dist/meter.js",
     "package/dist/operations.js",
+    "package/dist/panel.js",
     "package/dist/payload.js",
     "package/dist/platform.js",
     "package/dist/preferences.js",
