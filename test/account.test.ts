@@ -334,3 +334,40 @@ for (const failure of [
     assert.equal(await store.read(), null);
   });
 }
+
+test("invalid token response bodies retain a public error and never replace the grant", async () => {
+  const { store, manager, options } = fixture();
+  const malformed = (body: string) =>
+    account(store, { post: async () => new Response(body) });
+  for (const body of ["null", "{", "[]"]) {
+    await assert.rejects(
+      malformed(body).login(consent),
+      /^Error: TOKEN_INVALID$/,
+    );
+    assert.equal(await store.read(), null);
+  }
+  options.ttl = 30;
+  await manager.login(consent);
+  const original = await store.read();
+  for (const body of ["null", "{", "[]"]) {
+    await assert.rejects(malformed(body).status(), /^Error: TOKEN_INVALID$/);
+    assert.deepEqual(await store.read(), original);
+  }
+  for (const [name, code] of [
+    ["TimeoutError", "TIMEOUT"],
+    ["NetworkError", "TRANSPORT"],
+  ]) {
+    const broken = account(store, {
+      post: async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new DOMException("fixture", name));
+            },
+          }),
+        ),
+    });
+    await assert.rejects(broken.status(), { message: code });
+    assert.deepEqual(await store.read(), original);
+  }
+});

@@ -9,6 +9,18 @@ const terminalErrors = new Set([
     "refresh_token_invalidated",
     "refresh_token_reused",
 ]);
+async function tokenResponse(response) {
+    const tokens = await response.json().catch((error) => {
+        if (error instanceof SyntaxError)
+            throw Error("TOKEN_INVALID");
+        if (error instanceof Error && error.name === "TimeoutError")
+            throw Error("TIMEOUT");
+        throw Error("TRANSPORT");
+    });
+    if (!tokens || typeof tokens !== "object" || Array.isArray(tokens))
+        throw Error("TOKEN_INVALID");
+    return tokens;
+}
 function grant(t, client, business, previous) {
     if (!previous || t.scope !== undefined || t.scopes !== undefined)
         verifyScopes(t);
@@ -90,7 +102,7 @@ export function account(store, { post = form, verify = verifyIdentity, delay = (
             });
             if (!response.ok)
                 throw Error("EXCHANGE_FAILED");
-            const t = await response.json();
+            const t = await tokenResponse(response);
             try {
                 const id = await verify(t.id_token, client, pending.nonce);
                 const subject = digest(id.sub);
@@ -161,7 +173,7 @@ export function account(store, { post = form, verify = verifyIdentity, delay = (
                 }
                 throw Error(code === "invalid_client" ? "INVALID_CLIENT" : "REFRESH_FAILED");
             }
-            const t = await response.json();
+            const t = await tokenResponse(response);
             try {
                 const next = grant(t, r.client, r.grant.business, r.grant);
                 await store.write({ ...r, grant: next });
