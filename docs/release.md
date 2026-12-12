@@ -8,15 +8,15 @@ Keep the full Git history. Install the exact Harness CLI and pnpm, use an unlock
 npm ci --ignore-scripts
 TEST_KEYRING=1 npm run verify:release
 TEST_KEYRING=1 npm run upgrades
-npm run release:check -- v0.16.0
-npm run release:check -- v0.16.0 --verify
+npm run release:check -- v0.17.0
+npm run release:check -- v0.17.0 --verify
 node scripts/market.mjs --candidate
 ```
 
 Review the allowlist, lockfile, git diff and release notes. Commit source and generated dist together. The release tag must point at this source commit. A separate local index commit is optional. To prepare it, run the following from the clean source commit.
 
 ```sh
-npm run release:check -- v0.16.0 --stage
+npm run release:check -- v0.17.0 --stage
 node scripts/market.mjs --head
 git diff -- market/index.json
 ```
@@ -34,3 +34,7 @@ The GitHub release workflow has no npm publish step. Leave APPROVED_NPM_TAG unse
 Only after approval, set the repository variable APPROVED_NPM_TAG to the exact version tag, dispatch Approved npm publication on that tag and confirm the tag. The job validates the published GitHub assets against the tag before using OIDC. Clear the variable after the run. A failed post-publication check requires inspecting the registry before taking further action.
 
 See [npm trusted publishers](https://docs.npmjs.com/trusted-publishers/) and [GitHub environment protection](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+
+## Offline performance checks
+
+Run `npm run benchmark` on an idle machine. The history P95 uses 20 serializations after two warmups. Cancellation P95 measures interruption of an in-flight catalog lookup. The SQLite checks cover 16 parallel adapter calls and 120 writes from three child processes including startup. Each of five fresh image workers measures eight synthetic 1.5 MiB variants with a 5 ms read delay. Peak growth is process peak RSS minus RSS before preparing the images. Compare medians on the same OS and Node version. This workload excludes network, model inference and actual image resizing.

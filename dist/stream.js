@@ -1,12 +1,12 @@
 import { LlmError, } from "@deepseek-ai/dsh-llm";
-import { EventSourceParserStream } from "eventsource-parser/stream";
+import { ParseError, EventSourceParserStream } from "eventsource-parser/stream";
 import { ToolStream } from "./tools.js";
 import { usage } from "./usage.js";
 function invalid() {
     throw new LlmError("Malformed ChatGPT stream", "MALFORMED_RESPONSE");
 }
 // Keep output order when a response mixes assistant text and function calls.
-export async function* decode(res, signal, offered) {
+export async function* decode(res, signal, offered, onEvent) {
     if (!res.body)
         invalid();
     signal?.throwIfAborted();
@@ -77,12 +77,23 @@ export async function* decode(res, signal, offered) {
         else if (item.type !== "reasoning")
             throw new LlmError("Unsupported response item", "UNSUPPORTED_CONTENT");
     }
+    let reading = true;
     try {
         for await (const { data } of stream) {
+            reading = false;
             signal?.throwIfAborted();
             if (data === "[DONE]")
                 break;
-            const event = JSON.parse(data);
+            let event;
+            try {
+                event = JSON.parse(data);
+            }
+            catch {
+                invalid();
+            }
+            if (!event || typeof event.type !== "string")
+                invalid();
+            onEvent?.();
             const key = (event.output_index ?? 0) + ":" + (event.content_index ?? 0);
             switch (event.type) {
                 case "response.output_item.added":
@@ -110,8 +121,16 @@ export async function* decode(res, signal, offered) {
                     yield* finishItem(event.item, event.output_index ?? 0);
                     break;
                 case "response.failed":
-                case "error":
+                case "error": {
+                    const code = event.response?.error?.code ?? event.error?.code ?? event.code;
+                    if (code === "rate_limit_exceeded" || code === "insufficient_quota")
+                        throw new LlmError("ChatGPT usage limit reached", "RATE_LIMIT");
+                    if (code === "server_error")
+                        throw new LlmError("ChatGPT service unavailable. Review partial output before retrying.", "SERVER");
+                    if (code === "invalid_request_error")
+                        throw new LlmError("Check request parameters", "INVALID_REQUEST");
                     throw new LlmError("ChatGPT response failed", "INVALID_RESPONSE");
+                }
                 case "response.completed":
                 case "response.incomplete": {
                     const r = event.response;
@@ -143,6 +162,7 @@ export async function* decode(res, signal, offered) {
                     return;
                 }
             }
+            reading = true;
         }
         throw new LlmError("ChatGPT stream ended before completion", "STREAM_CLOSED");
     }
@@ -152,6 +172,8 @@ export async function* decode(res, signal, offered) {
             throw e;
         if (e instanceof Error && e.name === "TimeoutError")
             throw new LlmError("ChatGPT response timed out", "TIMEOUT");
+        if (reading && !(e instanceof ParseError))
+            throw new LlmError("ChatGPT stream interrupted. Check partial output before retrying.", "STREAM_CLOSED");
         invalid();
     }
 }

@@ -6,6 +6,18 @@ input INTEGER NOT NULL, cached INTEGER NOT NULL, output INTEGER NOT NULL,
 reasoning INTEGER NOT NULL, elapsed INTEGER NOT NULL,
 PRIMARY KEY(id,day,model)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS usage_expiry ON usage_daily(day);`;
+// Additive schema keeps the positional INSERT in older clients working.
+// Link retention and deletion to usage_daily, even during rollback.
+export const performanceSchema = `
+CREATE TABLE IF NOT EXISTS stream_daily(
+ id TEXT NOT NULL, day TEXT NOT NULL, model TEXT NOT NULL,
+ stage TEXT NOT NULL, outcome TEXT NOT NULL, n INTEGER NOT NULL,
+ first_n INTEGER NOT NULL, first_ms INTEGER NOT NULL,
+ text_n INTEGER NOT NULL, text_ms INTEGER NOT NULL, generation_ms INTEGER NOT NULL,
+ PRIMARY KEY(id,day,model,stage,outcome)) WITHOUT ROWID;
+CREATE TRIGGER IF NOT EXISTS clear_stream AFTER DELETE ON usage_daily BEGIN
+ DELETE FROM stream_daily WHERE id=OLD.id AND day=OLD.day AND model=OLD.model;
+END;`;
 function date(now, offset = 0) {
     return new Date(now - offset * 86400000).toISOString().slice(0, 10);
 }
@@ -22,6 +34,14 @@ requests=requests+1,completed=completed+excluded.completed,failed=failed+exclude
 cancelled=cancelled+excluded.cancelled,limited=limited+excluded.limited,reported=reported+excluded.reported,
 input=input+excluded.input,cached=cached+excluded.cached,output=output+excluded.output,
 reasoning=reasoning+excluded.reasoning,elapsed=elapsed+excluded.elapsed`).run(id, date(now), model, Number(outcome === "completed"), Number(outcome === "failed"), Number(outcome === "cancelled"), Number(outcome === "limited"), Number(!!tokens), tokens?.inputTokens ?? 0, tokens?.cacheReadTokens ?? 0, tokens?.outputTokens ?? 0, tokens?.reasoningTokens ?? 0, elapsedMs);
+    if (attempt.stage) {
+        const { firstMs, textMs, stage } = attempt;
+        db.prepare(`INSERT INTO stream_daily VALUES(?,?,?,?,?,1,?,?,?,?,?)
+   ON CONFLICT(id,day,model,stage,outcome) DO UPDATE SET n=n+1,
+   first_n=first_n+excluded.first_n,first_ms=first_ms+excluded.first_ms,
+   text_n=text_n+excluded.text_n,text_ms=text_ms+excluded.text_ms,
+   generation_ms=generation_ms+excluded.generation_ms`).run(id, date(now), model, stage, outcome, Number(firstMs !== undefined), firstMs ?? 0, Number(textMs !== undefined), textMs ?? 0, textMs === undefined ? 0 : Math.max(0, elapsedMs - textMs));
+    }
 }
 function empty() {
     return {
@@ -61,7 +81,20 @@ export function report(db, id, days, now) {
         add(daily.get(row.day), row);
         add(totals, row);
     }
+    const timing = db
+        .prepare(`SELECT
+    ROUND(SUM(first_ms)*1.0/SUM(first_n)) AS firstMs,
+    ROUND(SUM(text_ms)*1.0/SUM(text_n)) AS textMs,
+    ROUND(SUM(generation_ms)*1.0/SUM(text_n)) AS generationMs
+    FROM stream_daily WHERE id=? AND day BETWEEN ? AND ?`)
+        .get(id, from, through);
+    const interruptions = db
+        .prepare(`SELECT stage,SUM(n) AS count FROM stream_daily
+    WHERE id=? AND day BETWEEN ? AND ? AND outcome='failed' GROUP BY stage ORDER BY stage`)
+        .all(id, from, through);
     return {
+        timing,
+        interruptions,
         from,
         through,
         timezone: "UTC",

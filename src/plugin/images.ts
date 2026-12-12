@@ -91,45 +91,55 @@ export async function prepareImages(
   overflow(requiredImageOffload(options.messages, budget, () => 0));
   const service = store?.();
   if (!service) unsupported();
-  const variants = new Map<
-    string,
-    Awaited<ReturnType<Attachments["readImageRequest"]>>
-  >();
-  for (const [id, r] of refs) {
+  const sizes = new Map<string, number>();
+  const pending = refs.entries();
+  const stop = new AbortController();
+  const active = AbortSignal.any([signal, stop.signal]);
+  let encoded = 0;
+  async function worker(source: Attachments) {
+    for (const [id, r] of pending) {
+      active.throwIfAborted();
+      const v = await source.readImageRequest(r, target(r), active);
+      active.throwIfAborted();
+      if (
+        v.attachment?.attachmentId !== id ||
+        !types.has(v.mediaType) ||
+        !(v.data instanceof Uint8Array) ||
+        v.bytes !== v.data.byteLength ||
+        !v.bytes ||
+        v.bytes > maxBytes
+      )
+        unsupported();
+      sizes.set(id, v.bytes);
+      // Keep only encoded output. Finish counting on overflow for exact offload hints.
+      encoded += Math.ceil(v.bytes / 3) * 4;
+      if (encoded <= budget.maxBytes) {
+        const bytes = Buffer.from(
+          v.data.buffer,
+          v.data.byteOffset,
+          v.data.byteLength,
+        );
+        urls.set(
+          id,
+          "data:" + v.mediaType + ";base64," + bytes.toString("base64"),
+        );
+      } else urls.clear();
+    }
+  }
+  try {
+    await Promise.all(
+      Array.from({ length: Math.min(2, refs.size) }, () => worker(service)),
+    );
+  } catch {
+    stop.abort();
     signal.throwIfAborted();
-    const v = await service.readImageRequest(r, target(r), signal).catch(() => {
-      signal.throwIfAborted();
-      return unsupported();
-    });
-    signal.throwIfAborted();
-    if (
-      v.attachment?.attachmentId !== id ||
-      !types.has(v.mediaType) ||
-      !(v.data instanceof Uint8Array) ||
-      v.bytes !== v.data.byteLength ||
-      !v.bytes ||
-      v.bytes > maxBytes
-    )
-      unsupported();
-    variants.set(id, v);
+    return unsupported();
   }
   overflow(
-    requiredImageOffload(
-      options.messages,
-      budget,
-      (b) => variants.get(b.attachment.attachmentId)!.bytes,
+    requiredImageOffload(options.messages, budget, (b) =>
+      sizes.get(b.attachment.attachmentId)!,
     ),
   );
-  for (const [id, v] of variants) {
-    urls.set(
-      id,
-      "data:" +
-        v.mediaType +
-        ";base64," +
-        Buffer.from(v.data).toString("base64"),
-    );
-  }
-
   return urls;
 }
 export function imagePart(b: ImageBlock, urls?: ReadonlyMap<string, string>) {

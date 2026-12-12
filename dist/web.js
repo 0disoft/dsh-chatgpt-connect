@@ -10,7 +10,7 @@ import { assertIdle } from "./switch.js";
 import { registration } from "./registry.js";
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import { checkModel } from "./check.js";
-import { publicCode } from "./errors.js";
+import { publicCode, retrySeconds } from "./errors.js";
 import { diagnose } from "./doctor.js";
 const defaultBinding = registration("default");
 export const credential = defaultBinding.credential;
@@ -53,6 +53,7 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
         }
         catch (error) {
             base.error = publicCode(error);
+            base.retrySeconds = retrySeconds(error);
         }
         return base;
     }
@@ -225,7 +226,12 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences()) 
                 }
                 catch (e) {
                     if (!res.destroyed)
-                        res.writeHead(400).end(JSON.stringify({ error: publicCode(e) }));
+                        res
+                            .writeHead(400)
+                            .end(JSON.stringify({
+                            error: publicCode(e),
+                            retrySeconds: retrySeconds(e),
+                        }));
                 }
                 finally {
                     res.off("close", close);

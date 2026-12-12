@@ -205,3 +205,18 @@ export function publicCode(
   }
   return fallback;
 }
+
+// CLI diagnostics must work before the optional Harness peer is resolved.
+export function retrySeconds(e: unknown) {
+  if (!(e instanceof Error) || !("failure" in e)) return;
+  const failure = e.failure;
+  if (
+    !failure ||
+    typeof failure !== "object" ||
+    !("providerRetryAfterMs" in failure)
+  )
+    return;
+  const ms = failure.providerRetryAfterMs;
+  if (typeof ms === "number" && ms > 0 && ms <= 7 * 86400000)
+    return Math.ceil(ms / 1000);
+}

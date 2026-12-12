@@ -5,6 +5,7 @@ type State = {
   report?: View["report"];
   busy: string;
   error: string;
+  retrySeconds?: number;
   notice: string;
   chosen: string;
   query: string;
@@ -21,7 +22,7 @@ export const initialState: State = {
 type Event =
   | { type: "begin"; op: PanelAction }
   | { type: "end" }
-  | { type: "failed"; error: string }
+  | { type: "failed"; error: string; retrySeconds?: number }
   | { type: "manage"; value: boolean }
   | { type: "chosen" | "query" | "notice"; value: string }
   | { type: "result"; op: PanelAction; quiet: boolean; data: View };
@@ -32,7 +33,7 @@ export function transition(prev: State, event: Event): State {
     case "end":
       return { ...prev, busy: "" };
     case "failed":
-      return { ...prev, error: event.error };
+      return { ...prev, error: event.error, retrySeconds: event.retrySeconds };
     case "manage":
       return { ...prev, managing: event.value };
     case "chosen":
@@ -67,6 +68,7 @@ export function transition(prev: State, event: Event): State {
       return {
         ...prev,
         state: data,
+        retrySeconds: data.retrySeconds,
         managing: prev.managing || op === "accounts",
         report: quiet && !reset ? prev.report : undefined,
         chosen: reset ? "" : prev.chosen,

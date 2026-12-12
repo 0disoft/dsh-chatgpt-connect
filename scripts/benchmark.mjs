@@ -1,3 +1,11 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
+const worker = (...args) =>
+  promisify(execFile)(process.execPath, [
+    fileURLToPath(new URL("./bench-worker.mjs", import.meta.url)),
+    ...args,
+  ]);
 import { preferences } from "../dist/preferences.js";
 // Offline workload. Pass --keyring only with an unlocked desktop keyring.
 import { mkdtempSync, rmSync } from "node:fs";
@@ -101,11 +109,26 @@ try {
     };
     assert.equal(gets, name === "cold" ? 1 : 0);
     assert.equal(posts, n);
+    if (name === "parallel") assert.equal(reads, 1);
   }
   // Separate storage cost from model transport and stream decoding.
   const prefs = preferences(dir, true);
   try {
     prefs.read("bench");
+    c.onAttempt = (id, attempt) => prefs.record("adapter", id, attempt);
+    const before = performance.now();
+    await Promise.all(Array.from({ length: 16 }, once));
+    stats.adapterSqlite16Ms = +(performance.now() - before).toFixed(2);
+    assert.equal(prefs.usage("adapter").totals.completed, 16);
+    const concurrent = performance.now();
+    await Promise.all(Array.from({ length: 3 }, () => worker("sqlite", dir)));
+    stats.threeProcesses120Ms = +(performance.now() - concurrent).toFixed(2);
+    const report = prefs.usage("parallel");
+    assert.equal(report.totals.completed, 120);
+    assert.equal(report.timing.textMs, 40);
+    stats.images = [];
+    for (let i = 0; i < 5; i++)
+      stats.images.push(JSON.parse((await worker("images")).stdout));
     const start = performance.now();
     for (let i = 0; i < 100; i++)
       prefs.record("bench", "m" + (i % 3), {
@@ -157,16 +180,20 @@ for (let i = 0; i < 128; i++) {
     }),
   );
 }
-const start = performance.now();
-stats.historyBytes = Buffer.byteLength(
-  JSON.stringify(
-    payload(
-      { provider, model, messages },
-      { provider, id: model, name: model },
+const history = [];
+for (let i = 0; i < 22; i++) {
+  const start = performance.now();
+  stats.historyBytes = Buffer.byteLength(
+    JSON.stringify(
+      payload(
+        { provider, model, messages },
+        { provider, id: model, name: model },
+      ),
     ),
-  ),
-);
-stats.historyMs = Math.round(performance.now() - start);
+  );
+  if (i >= 2) history.push(performance.now() - start);
+}
+stats.historyP95ms = +history.sort((a, b) => a - b)[18].toFixed(2);
 // Sample retained JS heap during a long stream, without keeping consumer output.
 const encoder = new TextEncoder();
 const frame = (n) =>

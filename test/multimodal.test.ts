@@ -266,3 +266,41 @@ test("a mid-stream tool registry change cannot authorize a new tool", async () =
   });
   assert.equal(tools[0].name, "later");
 });
+test("two image workers respect view boundaries and preserve message order", async () => {
+  const images = Array.from({ length: 5 }, (_, i) => ({
+    ...image,
+    attachment: { ...image.attachment, attachmentId: String(i) },
+  }));
+  let active = 0,
+    peak = 0;
+  const result = await prepareImages(
+    options(...images),
+    model,
+    () => ({
+      async readImageRequest(attachment) {
+        peak = Math.max(++active, peak);
+        await new Promise((r) =>
+          setTimeout(r, attachment.attachmentId === "0" ? 8 : 1),
+        );
+        active--;
+        return {
+          attachment,
+          bytes: 1,
+          mediaType: "image/png",
+          data: new Uint8Array([
+            9,
+            Number(attachment.attachmentId),
+            9,
+          ]).subarray(1, 2),
+        };
+      },
+    }),
+    signal,
+  );
+  assert.equal(peak, 2);
+  for (let i = 0; i < 5; i++)
+    assert.equal(
+      result.get(String(i)),
+      "data:image/png;base64," + Buffer.from([i]).toString("base64"),
+    );
+});

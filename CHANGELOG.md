@@ -1,5 +1,13 @@
 # Changes
 
+## 0.17.0
+
+- Set independent header, first-event, idle and total deadlines for inference.
+- Report retry delays and stream failures. Allow one transient catalog retry without replaying inference.
+- Show local streaming times and failure stages alongside usage.
+- Prepare two images concurrently and encode directly from each byte view.
+- Extend offline benchmarks and qualify rollback through 0.16.0.
+
 ## 0.16.0
 
 - Shared a versioned preferences database within each profile and combined usage and recent-model writes into one transaction.

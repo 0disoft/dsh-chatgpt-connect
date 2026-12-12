@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { secureDir } from "./vault.ts";
-import { schema } from "./meter.ts";
+import { schema, performanceSchema } from "./meter.ts";
 
 export function transaction<T>(db: DatabaseSync, write: () => T) {
   db.exec("BEGIN IMMEDIATE");
@@ -52,6 +52,7 @@ export function database(dir?: string, persistent = false) {
     try {
       db.exec("PRAGMA busy_timeout=1000");
       migrate(db);
+      db.exec(performanceSchema);
       return db;
     } catch (error) {
       db.close();

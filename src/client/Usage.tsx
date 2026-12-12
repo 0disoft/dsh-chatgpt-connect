@@ -116,6 +116,24 @@ export function Usage({
             </p>
           ) : (
             <>
+              {data.interruptions.length > 0 && (
+                <p className="cg-muted">
+                  {t("실패 단계", "Failed requests by stage")} ·{" "}
+                  {data.interruptions
+                    .map(
+                      ({ stage, count }) =>
+                        ({
+                          headers: t("응답 헤더", "Headers"),
+                          first: t("첫 이벤트", "First event"),
+                          idle: t("스트리밍", "Streaming"),
+                          total: t("전체 시간 초과", "Total timeout"),
+                        })[stage] +
+                        " " +
+                        format(count),
+                    )
+                    .join(" · ")}
+                </p>
+              )}
               <div className="cg-metrics">
                 {[
                   [t("총 토큰", "Total tokens"), format(v.total)],
@@ -131,6 +149,20 @@ export function Usage({
                     t("평균 소요 시간", "Avg duration"),
                     (v.elapsed / v.requests / 1000).toFixed(2) + " s",
                   ],
+                  ...(
+                    [
+                      ["firstMs", t("평균 첫 이벤트", "Avg first event")],
+                      ["textMs", t("평균 첫 텍스트", "Avg first text")],
+                      [
+                        "generationMs",
+                        t("첫 텍스트 이후 평균", "Avg after first text"),
+                      ],
+                    ] as const
+                  ).flatMap(([key, label]) =>
+                    data.timing[key] === null
+                      ? []
+                      : [[label, format(data.timing[key]) + " ms"]],
+                  ),
                 ].map(([label, value]) => (
                   <div key={label}>
                     <small>{label}</small>

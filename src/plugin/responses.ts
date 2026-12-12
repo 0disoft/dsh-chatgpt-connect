@@ -9,6 +9,7 @@ import type { Attempt } from "./meter.ts";
 import { prepareImages } from "./images.ts";
 import { request } from "./http.ts";
 import { payload } from "./payload.ts";
+import { monitor } from "./timing.ts";
 import { decode } from "./stream.ts";
 export { payload, decode };
 export async function* generate(
@@ -38,7 +39,7 @@ export async function* generate(
     );
     signal.throwIfAborted();
     const body = payload({ ...options, tools: offered }, model, urls);
-    const start = performance.now();
+    const clock = monitor(signal);
     let saved = false,
       tokens: Attempt["tokens"];
     function save(outcome: Attempt["outcome"]) {
@@ -48,7 +49,7 @@ export async function* generate(
         catalog.onAttempt?.(body.model, {
           outcome,
           tokens,
-          elapsedMs: Math.round(performance.now() - start),
+          ...clock.snapshot(),
         });
       } catch {}
     }
@@ -57,14 +58,22 @@ export async function* generate(
         "responses",
         auth.access,
         catalog.send,
-        signal,
+        clock.signal,
         body,
       );
-      for await (const chunk of decode(res, signal, offered)) {
-        signal.throwIfAborted();
+      clock.headers();
+      for await (const chunk of decode(
+        res,
+        clock.signal,
+        offered,
+        clock.event,
+      )) {
+        clock.signal.throwIfAborted();
+        if (chunk.type === "text-delta") clock.text();
         if (chunk.type === "usage") tokens = chunk.usage;
         if (chunk.type === "finish") {
           save("completed");
+          clock.close();
         }
         yield chunk;
       }
@@ -76,6 +85,7 @@ export async function* generate(
             ? "limited"
             : "failed",
       );
+      clock.close();
       if (e instanceof LlmError && e.code === "AUTH") {
         // Repair the session for the next turn without replaying a billed POST.
         if (e.failure.status === 401 && !options.signal?.aborted)
@@ -85,6 +95,7 @@ export async function* generate(
       throw e;
     } finally {
       // Includes early consumer return. Accounting must never trigger a retry.
+      clock.close();
       save("cancelled");
     }
   } finally {

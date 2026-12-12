@@ -4,13 +4,26 @@ import type { ConnectionState } from "./useConnection.ts";
 import type { Checks } from "../plugin/doctor.ts";
 import manifest from "../../package.json" with { type: "json" };
 
-export function Feedback({ t, errorCode, ko, notice, busy }: ConnectionState) {
+export function Feedback({
+  t,
+  retrySeconds,
+  errorCode,
+  ko,
+  notice,
+  busy,
+}: ConnectionState) {
   const code = errorCode && publicCode(Error(errorCode));
   return (
     <div aria-live="polite">
       {code ? (
         <p className="cg-alert">
           <b>{code}</b> · {hints[code][ko ? 0 : 1]}
+          {retrySeconds && (code === "RATE_LIMIT" || code === "SERVER")
+            ? t(
+                " 권장 대기 시간 " + retrySeconds + "초",
+                " Suggested wait " + retrySeconds + " s",
+              )
+            : null}
         </p>
       ) : notice ? (
         <p className="cg-good">

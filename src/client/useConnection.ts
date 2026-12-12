@@ -34,7 +34,10 @@ export async function send<A extends Action>(
   )
     throw Error("UNAVAILABLE");
   const data = await r.json();
-  if (!r.ok) throw Error(data.error || "HOST");
+  if (!r.ok)
+    throw Object.assign(Error(data.error || "HOST"), {
+      retrySeconds: data.retrySeconds,
+    });
   return data;
 }
 export const languageKey = "dsh-chatgpt-connect.language";
@@ -49,7 +52,17 @@ export function useConnection(compact: boolean) {
   const [ko, language] = useState(initial),
     [expanded, expand] = useState(!compact);
   const [
-    { state, report, busy, error, notice, chosen, query, managing },
+    {
+      state,
+      report,
+      busy,
+      error,
+      retrySeconds,
+      notice,
+      chosen,
+      query,
+      managing,
+    },
     dispatch,
   ] = useReducer(transition, initialState);
   const manage = (value: boolean) => dispatch({ type: "manage", value });
@@ -145,7 +158,18 @@ export function useConnection(compact: boolean) {
       popup?.close();
       if (ticket === seq.current) {
         failures.current++;
-        dispatch({ type: "failed", error: publicCode(e) });
+        const wait =
+          e instanceof Error && "retrySeconds" in e
+            ? e.retrySeconds
+            : undefined;
+        dispatch({
+          type: "failed",
+          error: publicCode(e),
+          retrySeconds:
+            typeof wait === "number" && Number.isSafeInteger(wait) && wait > 0
+              ? wait
+              : undefined,
+        });
       }
     } finally {
       if (ticket === seq.current) {
@@ -273,6 +297,7 @@ export function useConnection(compact: boolean) {
     expand,
     notice,
     errorCode,
+    retrySeconds,
     query,
     filter,
     list,

@@ -7,12 +7,16 @@ export async function sendOnce(
   send: typeof fetch,
   url: string,
   init: RequestInit,
-  ms: number,
+  ms: number | undefined,
   caller?: AbortSignal,
 ) {
   caller?.throwIfAborted();
-  const timeout = AbortSignal.timeout(ms);
-  const signal = caller ? AbortSignal.any([caller, timeout]) : timeout;
+  const timeout =
+    ms === undefined && caller ? undefined : AbortSignal.timeout(ms ?? 20000);
+  const signal =
+    caller && timeout
+      ? AbortSignal.any([caller, timeout])
+      : (caller ?? timeout!);
   try {
     const response = await send(url, { ...init, signal, redirect: "error" });
     if (signal.aborted) {
@@ -23,7 +27,7 @@ export async function sendOnce(
   } catch (e) {
     caller?.throwIfAborted();
     throw Error(
-      timeout.aborted || (e instanceof Error && e.name === "TimeoutError")
+      timeout?.aborted || (e instanceof Error && e.name === "TimeoutError")
         ? "TIMEOUT"
         : "TRANSPORT",
     );

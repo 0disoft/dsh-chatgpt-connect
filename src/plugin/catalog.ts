@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type { Attachments } from "./images.ts";
 import type { ModelOptions } from "./preferences.ts";
 import { catalogTtl as ttl } from "./refresh.ts";
@@ -322,8 +323,18 @@ export class Catalog {
         res = await request("models", auth.access, this.send, signal);
       } catch (e) {
         signal.throwIfAborted();
-        if (!(e instanceof LlmError) || e.failure.status !== 401) throw e;
-        const next = await this.recover(auth);
+        if (!(e instanceof LlmError)) throw e;
+        let next: Session | null;
+        if (e.failure.status === 401) next = await this.recover(auth);
+        else if (
+          ["SERVER", "TRANSPORT", "TIMEOUT"].includes(e.code) &&
+          !e.failure.providerRetryAfterMs
+        ) {
+          await delay(250, undefined, { signal });
+          next = await this.credentials();
+          if (next?.scope !== auth.scope)
+            throw new LlmError("Account changed before retry", "AUTH");
+        } else throw e;
         if (!next || version !== this.generation) throw e;
         res = await request("models", next.access, this.send, signal);
       }

@@ -4,8 +4,10 @@ export const api = "https://api.openai.com/v1";
 // cancelled model subscriber after its request has reached the server.
 export async function sendOnce(send, url, init, ms, caller) {
     caller?.throwIfAborted();
-    const timeout = AbortSignal.timeout(ms);
-    const signal = caller ? AbortSignal.any([caller, timeout]) : timeout;
+    const timeout = ms === undefined && caller ? undefined : AbortSignal.timeout(ms ?? 20000);
+    const signal = caller && timeout
+        ? AbortSignal.any([caller, timeout])
+        : (caller ?? timeout);
     try {
         const response = await send(url, { ...init, signal, redirect: "error" });
         if (signal.aborted) {
@@ -16,7 +18,7 @@ export async function sendOnce(send, url, init, ms, caller) {
     }
     catch (e) {
         caller?.throwIfAborted();
-        throw Error(timeout.aborted || (e instanceof Error && e.name === "TimeoutError")
+        throw Error(timeout?.aborted || (e instanceof Error && e.name === "TimeoutError")
             ? "TIMEOUT"
             : "TRANSPORT");
     }

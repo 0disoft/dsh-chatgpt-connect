@@ -36,6 +36,7 @@ export function checkArchive(archive) {
     "package/dist/signin.js",
     "package/dist/stream.js",
     "package/dist/switch.js",
+    "package/dist/timing.js",
     "package/dist/tools.js",
     "package/dist/transport.js",
     "package/dist/usage.js",

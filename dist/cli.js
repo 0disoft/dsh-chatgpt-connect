@@ -17,7 +17,7 @@ import { createRequire, registerHooks } from "node:module";
 import { readFileSync, existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { hints, publicCode } from "./errors.js";
+import { hints, publicCode, retrySeconds } from "./errors.js";
 import { diagnose } from "./doctor.js";
 const json = (path) => JSON.parse(readFileSync(path, "utf8"));
 const language = (process.env.LC_ALL ||
@@ -290,5 +290,10 @@ main()
     .catch((e) => {
     const code = publicCode(e);
     console.error(code, hints[code][language]);
+    const seconds = retrySeconds(e);
+    if (seconds)
+        console.error(language === 0
+            ? seconds + "초 후 다시 시도하세요."
+            : "Retry after " + seconds + " s.");
     process.exitCode = 1;
 });

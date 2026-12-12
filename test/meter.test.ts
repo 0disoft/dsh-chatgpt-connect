@@ -207,3 +207,23 @@ for(let i=0;i<20;i++)p.record("work","a",${JSON.stringify(ok)})`;
   assert.equal(p.usage("work").totals.requests, 60);
   assert.equal(p.usage("work").totals.total, 60 * 27);
 });
+test("timing samples skip absent phases, share deletion and expire with usage", (t) => {
+  const { p } = store(t);
+  p.record("work", "x", { ...ok, stage: "idle", firstMs: 10, textMs: 40 }, now);
+  p.record("work", "x", { ...ok, stage: "first", outcome: "failed" }, now);
+  p.record("work", "x", { ...ok, stage: "idle", firstMs: 0 }, now);
+  const report = p.usage("work", 1, now);
+  assert.deepEqual(
+    { ...report.timing },
+    { firstMs: 5, textMs: 40, generationMs: 160 },
+  );
+  assert.deepEqual(
+    report.interruptions.map((x) => ({ ...x })),
+    [{ stage: "first", count: 1 }],
+  );
+  p.clearUsage("work");
+  assert.equal(p.usage("work", 1, now).timing.firstMs, null);
+  p.record("work", "x", { ...ok, stage: "idle", firstMs: 10 }, now);
+  p.usage("work", 30, now + day * 30);
+  assert.equal(p.usage("work", 1, now).timing.firstMs, null);
+});

@@ -147,9 +147,22 @@ try {
   });
   assert.deepEqual(stale, [400, "SESSION_CHANGED"]);
   assert.ok((await store.read()).grant);
-  await click("Add or switch accounts");
+  // Harness can remount the settings slot when account changes refresh models.
+  async function openAccounts() {
+    const toggle = page.getByRole("button", {
+      name: /^(Add or switch accounts|Hide accounts)$/,
+    });
+    await toggle.waitFor();
+    if ((await toggle.getAttribute("aria-expanded")) === "false")
+      await toggle.click();
+    await page
+      .getByRole("button", { name: "Hide accounts", exact: true })
+      .waitFor();
+  }
+  await openAccounts();
   await visible("Sign in again");
   async function addAccount() {
+    await openAccounts();
     const input = page.getByRole("textbox", { name: "New account ID" });
     await input.fill("demo");
     const [popup] = await Promise.all([
@@ -179,11 +192,7 @@ try {
   assert.equal((await fetch(callback, { redirect: "error" })).status, 200);
   await approval.close();
   await page.bringToFront();
-  const closedList = page.getByRole("button", {
-    name: "Add or switch accounts",
-    exact: true,
-  });
-  if (await closedList.isVisible()) await closedList.click();
+  await openAccounts();
   await visible("demo");
   assert.ok((await added.read()).grant);
   await page
@@ -249,14 +258,8 @@ try {
     ),
     click("Refresh status"),
   ]);
-  // A host model refresh may remount the settings slot. Reopen the list
-  // through its normal action when Harness collapsed it.
   const switchTo = async (id) => {
-    const reopen = page.getByRole("button", {
-      name: "Add or switch accounts",
-      exact: true,
-    });
-    if (await reopen.isVisible()) await reopen.click();
+    await openAccounts();
     const card = page
       .locator(".cg-entry[data-current=false]")
       .filter({ hasText: id });
@@ -343,6 +346,9 @@ try {
     .getByText("1,350", { exact: true })
     .waitFor();
   await visible("75%");
+  await usage.getByText("Avg first event", { exact: true }).waitFor();
+  await usage.getByText("Avg first text", { exact: true }).waitFor();
+  await usage.getByText("Avg after first text", { exact: true }).waitFor();
   await usage.getByRole("button", { name: "30 days", exact: true }).click();
   await usage
     .locator(".cg-days progress")

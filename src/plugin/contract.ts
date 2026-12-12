@@ -32,6 +32,7 @@ export interface View {
   }[];
   updated?: number;
   error?: string;
+  retrySeconds?: number;
   url?: string;
   verified?: boolean;
   report?: Report;

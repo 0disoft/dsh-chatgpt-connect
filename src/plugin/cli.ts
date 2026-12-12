@@ -10,7 +10,7 @@ import { createRequire, registerHooks } from "node:module";
 import { readFileSync, existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { hints, publicCode } from "./errors.ts";
+import { hints, publicCode, retrySeconds } from "./errors.ts";
 import { diagnose, type Checks } from "./doctor.ts";
 
 const json = (path: string) => JSON.parse(readFileSync(path, "utf8"));
@@ -300,5 +300,12 @@ main()
   .catch((e) => {
     const code = publicCode(e);
     console.error(code, hints[code][language]);
+    const seconds = retrySeconds(e);
+    if (seconds)
+      console.error(
+        language === 0
+          ? seconds + "초 후 다시 시도하세요."
+          : "Retry after " + seconds + " s.",
+      );
     process.exitCode = 1;
   });

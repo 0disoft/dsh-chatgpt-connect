@@ -20,7 +20,7 @@ import { LlmError } from "@deepseek-ai/dsh-llm";
 
 import { Catalog } from "./catalog.ts";
 import { checkModel } from "./check.ts";
-import { publicCode } from "./errors.ts";
+import { publicCode, retrySeconds } from "./errors.ts";
 import { diagnose } from "./doctor.ts";
 
 const defaultBinding = registration("default");
@@ -93,6 +93,7 @@ export function controls(
       if (catalog.stale) base.error = "STALE";
     } catch (error) {
       base.error = publicCode(error);
+      base.retrySeconds = retrySeconds(error);
     }
     return base;
   }
@@ -300,7 +301,14 @@ export function mount(
           if (!res.destroyed) res.end(JSON.stringify(data));
         } catch (e) {
           if (!res.destroyed)
-            res.writeHead(400).end(JSON.stringify({ error: publicCode(e) }));
+            res
+              .writeHead(400)
+              .end(
+                JSON.stringify({
+                  error: publicCode(e),
+                  retrySeconds: retrySeconds(e),
+                }),
+              );
         } finally {
           res.off("close", close);
         }
