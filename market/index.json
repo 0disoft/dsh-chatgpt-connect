@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "title": {
+    "en": "0disoft plugins",
+    "ko": "0disoft 플러그인"
+  },
+  "plugins": [
+    {
+      "name": "@0disoft/dsh-chatgpt-connect",
+      "title": "ChatGPT Connect",
+      "description": {
+        "en": "Connect a ChatGPT account to DeepSeek Harness with browser sign-in, model discovery and streamed tool calls.",
+        "ko": "ChatGPT 계정으로 로그인하고 모델 목록을 동기화해 하네스 도구를 사용합니다."
+      },
+      "author": "0disoft",
+      "homepage": "https://github.com/0disoft/dsh-chatgpt-connect#readme",
+      "repository": {
+        "url": "https://github.com/0disoft/dsh-chatgpt-connect"
+      },
+      "versions": [
+        {
+          "version": "0.7.0-alpha.1",
+          "publishTimestamp": 1797040975,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/0disoft/dsh-chatgpt-connect",
+            "commit": "b99ae529e820e2efd241a3f93e5035a0987a4286"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5 || 0.3.0-alpha.1"
+          }
+        }
+      ]
+    }
+  ]
+}
