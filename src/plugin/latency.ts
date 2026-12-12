@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS latency_daily(
  id TEXT NOT NULL,day TEXT NOT NULL,model TEXT NOT NULL,kind TEXT NOT NULL,
  bucket INTEGER NOT NULL,n INTEGER NOT NULL,
  PRIMARY KEY(id,day,model,kind,bucket)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS latency_rollup ON latency_daily(id,model,kind,bucket,day,n);
 CREATE TRIGGER IF NOT EXISTS clear_latency AFTER DELETE ON usage_daily BEGIN
  DELETE FROM latency_daily WHERE id=OLD.id AND day=OLD.day AND model=OLD.model;
 END;`;
@@ -78,12 +79,16 @@ export function latency(
   id: string,
   from: string,
   through: string,
+  fullWindow = false,
 ) {
   const all = pair(),
     models = new Map<string, ReturnType<typeof pair>>();
+  // Only the full retention window benefits from scanning in bucket order.
+  // Shorter windows use the date range in the primary key.
+  const index = fullWindow ? "INDEXED BY latency_rollup" : "";
   const rows = db
     .prepare(
-      `SELECT model,kind,bucket,SUM(n) AS samples FROM latency_daily WHERE id=? AND day BETWEEN ? AND ? GROUP BY model,kind,bucket`,
+      `SELECT model,kind,bucket,SUM(n) AS samples FROM latency_daily ${index} WHERE id=? AND day BETWEEN ? AND ? GROUP BY model,kind,bucket`,
     )
     .iterate(id, from, through);
   for (const row of rows) {

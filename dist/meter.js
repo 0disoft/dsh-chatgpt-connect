@@ -152,7 +152,7 @@ export function report(db, id, days, now, detail = true) {
         textMs: textN ? Math.round(text / textN) : null,
         generationMs: textN ? Math.round(generation / textN) : null,
     };
-    const hist = detail ? latency(db, id, from, through) : undefined;
+    const hist = detail ? latency(db, id, from, through, days === 30) : undefined;
     const interruptions = !detail
         ? []
         : db
