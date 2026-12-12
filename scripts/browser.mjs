@@ -108,12 +108,12 @@ try {
   };
   let watchedRevisions = 0;
   let summaries = 0,
-    details = 0;
+    detailReads = 0;
   page.on("request", (req) => {
     record(req, "start");
     const headers = req.headers();
     if (headers["x-connect-action"] === "usage-summary") summaries++;
-    if (headers["x-connect-action"] === "usage") details++;
+    if (headers["x-connect-action"] === "usage") detailReads++;
     if (
       headers["x-connect-action"] === "revision" &&
       headers["x-connect-since"] !== undefined
@@ -451,7 +451,7 @@ try {
   await visible("Recent");
   const usage = page.locator(".cg-usage").first();
   assert.ok(summaries > 0);
-  assert.equal(details, 0);
+  assert.equal(detailReads, 0);
   await usage.getByText("Local usage", { exact: true }).click();
   await usage
     .locator(".cg-metrics")
@@ -462,7 +462,7 @@ try {
   await usage.getByText("Avg first text", { exact: true }).waitFor();
   await usage.getByText("Avg after first text", { exact: true }).waitFor();
   await visible("Compare models");
-  assert.ok(details > 0);
+  assert.ok(detailReads > 0);
   await usage
     .locator(".cg-latency")
     .first()
@@ -515,8 +515,13 @@ try {
   await click("한국어");
   await visible("응답 테스트 통과");
   await visible("총 토큰");
-  if (process.env.USAGE_PREVIEW)
+  if (process.env.USAGE_PREVIEW) {
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 1280, height: 2200 });
+    await usage.evaluate((node) => node.scrollIntoView({ block: "center" }));
     await usage.screenshot({ path: resolve(process.env.USAGE_PREVIEW) });
+    await page.setViewportSize(viewport);
+  }
   if (process.env.UI_PREVIEW)
     await page
       .locator(".cgpc")
