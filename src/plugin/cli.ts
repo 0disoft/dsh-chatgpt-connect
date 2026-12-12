@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { csv } from "./export.ts";
 import { matrix, support, inspectHarness, supported } from "./harness.ts";
 import { preferences } from "./preferences.ts";
 import { hostRoot, moduleVersion } from "./platform.ts";
@@ -121,6 +122,8 @@ async function diagnostics(command: string, args: string[], explicit?: string) {
     const binding = await selected(explicit);
     host.provider = profileDirectory() && !explicit ? "configured" : "unknown";
     const catalog = new Catalog(binding.session);
+    catalog.onDiscovery = (models) =>
+      prefs.observeCatalog(binding.accountId, models);
     catalog.options = () => prefs.options(binding.accountId);
     catalog.onAttempt = (model, attempt) =>
       prefs.record(binding.accountId, model, attempt);
@@ -207,23 +210,25 @@ async function main() {
   }
   const [flag] = args;
   if (command === "usage") {
-    if (
-      args.length &&
-      !(
-        args.length === 2 &&
-        flag === "--days" &&
-        ["1", "7", "30"].includes(args[1])
-      )
-    )
-      throw Error("INVALID_REQUEST");
+    let days = 7,
+      format = "json";
+    const seen = new Set<string>();
+    for (let i = 0; i < args.length; i += 2) {
+      const key = args[i],
+        v = args[i + 1];
+      if (seen.has(key)) throw Error("INVALID_REQUEST");
+      seen.add(key);
+      if (key === "--days" && ["1", "7", "30"].includes(v)) days = Number(v);
+      else if (key === "--format" && ["json", "csv"].includes(v)) format = v;
+      else throw Error("INVALID_REQUEST");
+    }
     const { accountId } = await selected(explicit);
-    return console.log(
-      JSON.stringify(
-        { accountId, ...prefs.usage(accountId, Number(args[1] ?? 7)) },
-        null,
-        2,
-      ),
-    );
+    const data = prefs.usage(accountId, days);
+    if (format === "csv") {
+      process.stdout.write(csv(data));
+      return;
+    }
+    return console.log(JSON.stringify({ accountId, ...data }, null, 2));
   }
   if (command === "compatibility" && args.length <= 1) {
     const dir = hostRoot();
@@ -256,7 +261,7 @@ async function main() {
       ))
   ) {
     console.log(
-      "dsh-chatgpt-connect account add <id> [--browser|--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect accounts | login [--browser|--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days 1|7|30] | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).",
+      "dsh-chatgpt-connect account add <id> [--browser|--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect accounts | login [--browser|--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days 1|7|30] [--format json|csv] | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).",
     );
     if (command && command !== "--help") process.exitCode = 2;
     return;

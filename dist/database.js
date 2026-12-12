@@ -1,3 +1,4 @@
+import { operationalSchema } from "./operations.js";
 import { DatabaseSync } from "node:sqlite";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
@@ -54,7 +55,7 @@ export function database(dir, persistent = false) {
         try {
             db.exec("PRAGMA busy_timeout=1000");
             migrate(db);
-            db.exec(performanceSchema);
+            db.exec(performanceSchema + operationalSchema);
             return db;
         }
         catch (error) {

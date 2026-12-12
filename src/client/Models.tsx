@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { filterModels } from "../plugin/contract.ts";
+import { Presets, CatalogChanges } from "./ModelTools.tsx";
 import type { ConnectionState } from "./useConnection.ts";
 export function Models({
   t,
@@ -8,12 +11,17 @@ export function Models({
   run,
   query,
   filter,
-  list,
+  list: matching,
+  usage,
   selected,
   choose,
   tell,
 }: ConnectionState) {
+  const [images, setImages] = useState(false),
+    [min, setMin] = useState(""),
+    [mode, setMode] = useState("");
   if (!state) return null;
+  const list = filterModels(matching, usage, images, Number(min), mode);
   return (
     <>
       {" "}
@@ -34,6 +42,8 @@ export function Models({
               {new Date(state.updated).toLocaleString(ko ? "ko-KR" : "en-US")}
             </div>
           )}
+          <CatalogChanges changes={state.changes} t={t} />
+          <Presets state={state} run={run} t={t} disabled={disabled} />
           {state.models.length > 0 ? (
             <>
               <input
@@ -49,6 +59,68 @@ export function Models({
                   "Favorites and recent models appear first. Select a name to use it for testing.",
                 )}
               </p>
+              <details className="cg-tune">
+                <summary>
+                  {t("모델 필터", "Model filters")} · {list.length}/
+                  {state.models.length}
+                </summary>
+                <form onSubmit={(e) => e.preventDefault()}>
+                  <button
+                    type="button"
+                    aria-pressed={images}
+                    onClick={() => setImages(!images)}
+                  >
+                    {t("이미지 지원만", "Images only")}
+                  </button>
+                  <label>
+                    {t("최소 컨텍스트", "Minimum context")}
+                    <input
+                      type="number"
+                      min={0}
+                      value={min}
+                      onChange={(e) => setMin(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    {t("관측 통계", "Observed results")} {usage?.days}
+                    {t("일", " days")}
+                    <select
+                      value={mode}
+                      onChange={(e) => setMode(e.target.value)}
+                    >
+                      <option value="">{t("전체", "All")}</option>
+                      <option value="errors">
+                        {t("실패 또는 요청 제한", "Errors or limits")}
+                      </option>
+                      <option value="clean">
+                        {t("오류 없는 모델", "No observed errors")}
+                      </option>
+                      <option value="fast">
+                        {t("첫 텍스트 빠른 순", "First text, fastest")} (n ≥ 3)
+                      </option>
+                      <option value="speed">
+                        {t("생성 속도 높은 순", "Highest tok/s")} (n ≥ 3)
+                      </option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImages(false);
+                      setMin("");
+                      setMode("");
+                    }}
+                  >
+                    {t("필터 해제", "Clear filters")}
+                  </button>
+                </form>
+                <small>
+                  {t(
+                    "로컬 사용량에서 선택한 기간의 기록을 사용해요.",
+                    "Uses the period selected in Local usage.",
+                  )}
+                </small>
+              </details>
               <div className="cg-list">
                 {list.map((m) => (
                   <div key={m.id}>
@@ -104,82 +176,116 @@ export function Models({
                         .filter(Boolean)
                         .join(" · ")}
                     </div>
-                    {(m.limit || m.efforts.length > 0) && (
-                      <details className="cg-tune">
-                        <summary>
-                          {t("모델 설정", "Model settings")}
-                          {m.cap || m.effort
-                            ? " · " + t("사용자 지정", "Custom")
-                            : ""}
-                        </summary>
-                        <form
-                          key={JSON.stringify([state.accountId, m])}
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            const data = new FormData(e.currentTarget);
-                            void run(
-                              "configure",
-                              false,
-                              m.id,
-                              JSON.stringify({
-                                context: data.get("cap")
-                                  ? Number(data.get("cap"))
-                                  : undefined,
-                                effort: data.get("effort") || undefined,
-                              }),
-                            );
+                    <details className="cg-tune">
+                      <summary>
+                        {t("모델 설정", "Model settings")}
+                        {m.cap || m.effort
+                          ? " · " + t("사용자 지정", "Custom")
+                          : ""}
+                      </summary>
+                      <form
+                        key={JSON.stringify([state.accountId, m])}
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const data = new FormData(e.currentTarget);
+                          const save =
+                            (
+                              e.nativeEvent as SubmitEvent
+                            ).submitter?.getAttribute("name") === "save";
+                          const name = String(data.get("name") ?? "").trim();
+                          if (save && !name) {
+                            e.currentTarget
+                              .querySelector<HTMLInputElement>(
+                                'input[name="name"]',
+                              )
+                              ?.focus();
+                            return;
+                          }
+                          if (
+                            save &&
+                            state.presets?.some((p) => p.name === name) &&
+                            !confirm(
+                              t(
+                                "같은 이름의 프리셋을 덮어쓸까요?",
+                                "Replace this preset?",
+                              ),
+                            )
+                          )
+                            return;
+                          void run(
+                            save ? "preset" : "configure",
+                            false,
+                            m.id,
+                            JSON.stringify({
+                              name: save ? name : undefined,
+                              context: data.get("cap")
+                                ? Number(data.get("cap"))
+                                : undefined,
+                              effort: data.get("effort") || undefined,
+                            }),
+                          );
+                        }}
+                      >
+                        {m.limit && (
+                          <label>
+                            {t("컨텍스트 한도", "Context limit")}
+                            <input
+                              name="cap"
+                              type="number"
+                              min="1"
+                              max={m.limit}
+                              placeholder={String(m.limit)}
+                              defaultValue={m.cap}
+                              disabled={disabled}
+                            />
+                          </label>
+                        )}
+                        {m.efforts.length > 0 && (
+                          <label>
+                            {t("기본 추론 수준", "Reasoning effort")}
+                            <select
+                              name="effort"
+                              defaultValue={m.effort ?? ""}
+                              disabled={disabled}
+                            >
+                              <option value="">
+                                {t("모델 기본값", "Model default")}{" "}
+                                {m.defaultEffort}
+                              </option>
+                              {m.efforts.map((v) => (
+                                <option key={v} value={v}>
+                                  {v}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                        <button type="submit" disabled={disabled}>
+                          {t("적용", "Apply")}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={(e) => {
+                            e.currentTarget.form?.reset();
+                            void run("configure", false, m.id, "{}");
                           }}
                         >
-                          {m.limit && (
-                            <label>
-                              {t("컨텍스트 한도", "Context limit")}
-                              <input
-                                name="cap"
-                                type="number"
-                                min="1"
-                                max={m.limit}
-                                placeholder={String(m.limit)}
-                                defaultValue={m.cap}
-                                disabled={disabled}
-                              />
-                            </label>
-                          )}
-                          {m.efforts.length > 0 && (
-                            <label>
-                              {t("기본 추론 수준", "Reasoning effort")}
-                              <select
-                                name="effort"
-                                defaultValue={m.effort ?? ""}
-                                disabled={disabled}
-                              >
-                                <option value="">
-                                  {t("모델 기본값", "Model default")}{" "}
-                                  {m.defaultEffort}
-                                </option>
-                                {m.efforts.map((v) => (
-                                  <option key={v} value={v}>
-                                    {v}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          )}
-                          <button type="submit" disabled={disabled}>
-                            {t("적용", "Apply")}
-                          </button>
-                          <button
-                            type="button"
+                          {t("초기화", "Reset")}
+                        </button>
+                        <label>
+                          {t("프리셋 이름", "Preset name")}
+                          <input
+                            name="name"
+                            maxLength={48}
                             disabled={disabled}
-                            onClick={(e) => {
-                              e.currentTarget.form?.reset();
-                              void run("configure", false, m.id, "{}");
-                            }}
-                          >
-                            {t("초기화", "Reset")}
-                          </button>
-                        </form>
-                      </details>
-                    )}
+                          />
+                        </label>
+                        <button disabled={disabled} name="save" type="submit">
+                          {t("프리셋 저장", "Save preset")}
+                        </button>
+                      </form>
+                    </details>
                   </div>
                 ))}
                 {!list.length && (

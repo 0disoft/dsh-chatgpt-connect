@@ -10,7 +10,7 @@ import type { View } from "../plugin/contract.ts";
 import { publicCode } from "../plugin/errors.ts";
 type Reply<A extends Action> = A extends "revision"
   ? number
-  : A extends "usage" | "clear-usage"
+  : A extends "usage" | "clear-usage" | "budget"
     ? import("../plugin/meter.ts").UsageReport
     : View;
 export async function send<A extends Action>(
@@ -154,6 +154,7 @@ export function useConnection(compact: boolean) {
       }
       delete data.url;
       dispatch({ type: "result", op, data, quiet });
+      if (op === "configure" && !data.error) choose(target);
     } catch (e) {
       popup?.close();
       if (ticket === seq.current) {
@@ -280,9 +281,17 @@ export function useConnection(compact: boolean) {
     managing,
   ]);
   const disabled = Boolean(busy);
+  const [stats, setStats] = useState<{
+    account: string;
+    data?: import("../plugin/meter.ts").UsageReport;
+  }>();
+  const usage =
+    active && stats?.account === state?.accountId ? stats?.data : undefined;
 
   return {
     t,
+    usage,
+    setStats,
     managing,
     manage,
     state,

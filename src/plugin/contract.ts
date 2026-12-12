@@ -2,6 +2,8 @@ import type { Preferences } from "./preferences.ts";
 import type { Report } from "./doctor.ts";
 export interface View {
   revision?: number;
+  presets?: import("./operations.ts").Preset[];
+  changes?: import("./operations.ts").Changes;
   accountId?: string;
   prefs?: Preferences;
   accounts?: {
@@ -57,6 +59,9 @@ const actions = {
   rename: "account",
   test: "model",
   configure: "model",
+  preset: "model",
+  "delete-preset": "model",
+  budget: "period",
   favorite: "model",
   unfavorite: "model",
   recent: "model",
@@ -64,7 +69,10 @@ const actions = {
   "clear-usage": "period",
 } as const;
 export type Action = keyof typeof actions;
-export type PanelAction = Exclude<Action, "usage" | "clear-usage" | "revision">;
+export type PanelAction = Exclude<
+  Action,
+  "usage" | "clear-usage" | "revision" | "budget"
+>;
 export function requestHeaders(
   op: Action,
   account: string,
@@ -115,7 +123,7 @@ export function parseRequest(
     list = read("list");
   if (
     !["", "0", "1"].includes(list) ||
-    (label && op !== "rename") ||
+    (label && !["rename", "preset", "delete-preset", "budget"].includes(op)) ||
     (settings && op !== "configure")
   )
     invalid();
@@ -155,8 +163,44 @@ type TargetAction = {
 export type PanelArgs =
   | [op: Exclude<PanelAction, TargetAction> | "test", quiet?: boolean]
   | [
-      op: Exclude<TargetAction, "configure" | "rename" | "test">,
+      op: Exclude<
+        TargetAction,
+        "configure" | "preset" | "delete-preset" | "rename" | "test"
+      >,
       quiet: boolean,
       target: string,
     ]
-  | [op: "configure" | "rename", quiet: boolean, target: string, value: string];
+  | [
+      op: "configure" | "preset" | "delete-preset" | "rename",
+      quiet: boolean,
+      target: string,
+      value: string,
+    ];
+
+export function filterModels(
+  list: View["models"],
+  stats: import("./meter.ts").UsageReport | undefined,
+  image: boolean,
+  min: number,
+  mode: string,
+) {
+  const samples = new Map(stats?.models.map((m) => [m.model, m]));
+  const visible = list.filter((m) => {
+    if ((image && !m.image) || (min > 0 && (m.context ?? 0) < min))
+      return false;
+    const s = samples.get(m.id);
+    if (mode === "errors") return s && s.failed + s.limited > 0;
+    if (mode === "clean")
+      return s && s.requests > s.cancelled && !s.failed && !s.limited;
+    if (mode === "fast") return s && s.textSamples >= 3;
+    if (mode === "speed") return s && s.speedSamples >= 3;
+    return true;
+  });
+  if (mode === "fast")
+    visible.sort(
+      (a, b) => samples.get(a.id)!.textMs! - samples.get(b.id)!.textMs!,
+    );
+  if (mode === "speed")
+    visible.sort((a, b) => samples.get(b.id)!.tps! - samples.get(a.id)!.tps!);
+  return visible;
+}

@@ -1,3 +1,4 @@
+import * as ops from "./operations.js";
 import { record, report } from "./meter.js";
 import { transaction, database } from "./database.js";
 import { slotId } from "./vault.js";
@@ -37,6 +38,11 @@ export function preferences(dir, persistent = false) {
     };
     return {
         close,
+        budget: (id, value) => use((db) => transaction(db, () => ops.setBudget(db, slotId(id), value))),
+        presets: (id) => use((db) => ops.presets(db, slotId(id))),
+        preset: (id, name, model, value) => use((db) => transaction(db, () => ops.preset(db, slotId(id), name, model, value))),
+        observeCatalog: (id, models) => use((db) => transaction(db, () => ops.observeCatalog(db, slotId(id), models))),
+        changes: (id) => use((db) => ops.changes(db, slotId(id))),
         revision: (id) => use((db) => Number(db
             .prepare("SELECT revision FROM settings_revision WHERE id=?")
             .get(slotId(id))?.revision ?? 0)),
@@ -81,6 +87,12 @@ export function preferences(dir, persistent = false) {
         recent: (id, model) => edit(id, remember(model)),
         forget: (id) => use((db) => transaction(db, () => {
             db.prepare("DELETE FROM prefs WHERE id=?").run(slotId(id));
+            for (const table of [
+                "local_limits",
+                "model_presets",
+                "catalog_history",
+            ])
+                db.prepare("DELETE FROM " + table + " WHERE id=?").run(id);
             // A deleted override must never fall through to a different, billable account.
             db.prepare("UPDATE cli SET account='' WHERE account=?").run(id);
             db.prepare("DELETE FROM model_options WHERE id=?").run(id);

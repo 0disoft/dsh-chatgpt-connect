@@ -103,6 +103,7 @@ export class Catalog {
   private changing = false;
   attachments?: () => Attachments | undefined;
   options?: () => Map<string, ModelOptions>;
+  onDiscovery?: (models: LlmResolvedModelInfo[]) => void;
   private original?: LlmResolvedModelInfo[];
   private byId = new Map<string, LlmResolvedModelInfo>();
   supportsImages(id: string) {
@@ -356,6 +357,10 @@ export class Catalog {
         version !== this.generation
       )
         throw new LlmError("ChatGPT account changed", "AUTH");
+      // Local history must never interfere with a successful discovery.
+      try {
+        this.onDiscovery?.(original);
+      } catch {}
       this.original = original;
       this.byId = new Map(original.map((m) => [m.id, m]));
       const models = this.project(original);

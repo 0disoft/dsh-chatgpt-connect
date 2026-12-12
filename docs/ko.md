@@ -9,7 +9,7 @@ DeepSeek Harness에서 ChatGPT 계정을 브라우저로 연결해 모델을 선
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.17.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.18.0.tgz"
 dsh web --host 127.0.0.1 --port 3081
 ```
 
@@ -31,8 +31,8 @@ dsh web --host 127.0.0.1 --port 3081
 PowerShell에서 설치 파일의 SHA256을 확인한 뒤 설치합니다. 설치한 프로필의 CLI에서 `login --browser`를 실행하면 기본 브라우저를 엽니다. Windows 실기기 검증은 아직 진행 전입니다.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.17.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.17.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.18.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.18.0.tgz"
 ```
 
 긴 인증 정보는 암호화한 뒤 자격 증명 관리자에 나눠 저장합니다. 이전 버전은 이 형식을 읽지 못하므로 다운그레이드하기 전에 현재 버전에서 로그아웃하세요. 삭제된 계정을 가리키던 CLI는 자동으로 다른 계정을 사용하지 않습니다. `account use <id>`로 계정을 선택하거나 `account reset`으로 프로필 기본값을 사용하세요.
@@ -50,3 +50,18 @@ dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.17.0.tgz"
 모델 목록을 불러오다 일시적인 오류가 발생하면 한 번 더 시도합니다. 추론 요청은 자동으로 다시 보내지 않습니다. 429 또는 503 응답의 유효한 Retry-After 값이 있으면 최대 7일 범위에서 대기 시간을 안내합니다. 연결이 끊기면 부분 응답과 이전 도구 실행 결과를 확인한 뒤 다시 요청하세요. 조립 중인 도구 호출은 완료 처리하지 않습니다.
 
 로컬 사용량에서 요청 전송부터 첫 이벤트와 첫 텍스트까지 걸린 평균 시간, 첫 텍스트부터 종료까지의 평균 시간, 실패한 요청의 중단 단계를 확인할 수 있습니다. 각 평균에는 해당 단계에 도달한 요청만 포함합니다. 기존 기록은 평균 계산에서 제외합니다.
+
+## 로컬 예산과 모델 비교
+
+**로컬 사용량 → 로컬 예산 설정**에서 오늘과 오늘을 포함한 최근 7일의 토큰·요청 수를 지정합니다. 날짜 기준은 UTC입니다. 빈칸은 경고를 끕니다. 설정 화면이 열려 있으면 사용량을 분마다 확인합니다. 이 기기에서 플러그인이 관측한 기록만 사용하며 공식 구독 잔여량을 계산하거나 요청을 차단하지 않습니다.
+
+**모델 필터**에서 이미지 지원, 최소 컨텍스트, 실패 또는 요청 제한 기록과 성능을 조합할 수 있습니다. 첫 텍스트와 속도 순위는 선택한 기간에 해당 표본이 3건 이상인 모델만 포함합니다. 생성 속도는 v0.18부터 첫 텍스트 이후 시간이 양수인 완료 요청의 출력 토큰 합계(추론 포함)를 해당 시간 합계로 나눈 추정치입니다. 실패율은 전체 요청 중 실패한 비율이며 요청 제한과 취소는 따로 집계합니다.
+
+**모델 설정**에서 이름을 입력해 계정별로 최대 32개 작업 프리셋을 저장할 수 있습니다. 적용하면 해당 모델의 컨텍스트·추론 기본 설정과 테스트 대상이 변경됩니다. 채팅 모델은 하네스에서 직접 선택합니다. 최근 모델 변경은 서로 달랐던 마지막 두 서버 목록을 비교합니다.
+
+CSV·JSON은 화면에서 내보내거나 CLI에서 저장할 수 있습니다. CSV의 일별 행과 모델별 행은 동일한 요청을 각각 집계하므로 서로 더하지 마세요. 공유 전 모델 식별자와 계정 정보를 확인하세요.
+
+```sh
+dsh-chatgpt-connect usage --days 7 --format csv > usage.csv
+dsh-chatgpt-connect usage --days 30 --format json > usage.json
+```

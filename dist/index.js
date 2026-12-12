@@ -133,6 +133,7 @@ export function apply(ctx, config = {}) {
     const prefs = preferences(undefined, true);
     catalog.revision = () => prefs.revision(binding.accountId);
     catalog.attachments = () => ctx.get?.("attachments");
+    catalog.onDiscovery = (models) => prefs.observeCatalog(binding.accountId, models);
     catalog.options = () => prefs.options(binding.accountId);
     catalog.onAttempt = (model, attempt) => prefs.record(binding.accountId, model, attempt);
     catalog.order = () => {

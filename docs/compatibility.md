@@ -26,7 +26,7 @@ A runner pass covers that runner only. Check the desktop session and keyring pro
 - **LOGIN_REQUIRED** — Sign in through the correct profile. A failed model request requires an explicit retry.
 - **Upgrade failure** — Stop the profile, retain its configuration and private data, and install the previous verified archive into the same profile. Restart and check the selected account and model. Do not use Forget for rollback. Named profiles need 0.10 or later. Earlier versions can ignore newer preferences.
 
-The transition suite covers 0.10.0 through 0.16.0. The first version predates aliases. The suite checks compatible alias edits, keyring registration identity, profile patches and survival of newer model settings and usage after rollback and reinstall.
+The transition suite covers 0.10.0 through 0.17.0. The first version predates aliases. The suite checks compatible alias edits, keyring registration identity, profile patches and survival of newer model settings and usage after rollback and reinstall.
 
 
 ## Windows acceptance
@@ -44,3 +44,5 @@ On first use v0.16 upgrades the unversioned preferences database in a transactio
 The adapter and web routes share one lazy connection per profile. Successful attempts update usage and recent models together. A failed attempt updates usage only. If recording fails, the database transaction rolls back and inference is never replayed. Visible panels check the local revision every two seconds and pause while hidden. The adapter also watches revisions independently. Server catalog expiry, account changes and explicit sync remain independent.
 
 Version 0.17 adds stream_daily to schema 1. A deletion trigger removes matching timing aggregates whenever any compatible version clears or expires usage_daily rows. Existing positional inserts remain valid. Timing starts before request serialization and excludes model discovery and image preparation.
+
+Version 0.18 adds account-scoped limits, presets, the last two distinct model capability lists and daily throughput samples to schema 1. Older clients retain these settings during rollback. Clearing usage also clears the matching throughput samples through a database trigger. Use v0.18 or later to forget a registration completely, since earlier versions cannot remove the new settings tables. Model history begins with the first successful discovery after upgrade.

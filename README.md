@@ -4,7 +4,7 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.17.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.18.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -22,7 +22,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.17.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.18.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
@@ -109,14 +109,25 @@ Harness owns the file, shell, approval, PTC and delegation services. Choose nati
 
 Argument fragments stream as progress. The adapter verifies the offered name, IDs, object-shaped JSON and final response before closing tool blocks. Parallel calls keep independent argument buffers. A dropped stream cannot finalize an outstanding call. An error result is identified in the next turn. Each request uses a snapshot of the current tools. Removed schemas stay unavailable even when older calls and results are replayed. Hosted OpenAI tools remain outside this implementation.
 
+### Choosing models
+
+Under **Model settings**, enter a task name and save up to 32 presets per registration. Saving keeps current defaults. **Apply preset** updates context and reasoning defaults for the specified model and selects it for the connection test. Choose your chat model in Harness separately. Unsupported presets stay visible for deletion. The latest catalog comparison shows changes between the last two distinct successful lists, including advertised context, reasoning options and image support. Local caps do not affect this comparison.
+
+**Model filters** combine image support, minimum effective context and observed results for the selected usage period. Error filters count failures and rate limits. Speed and first-text rankings require at least three corresponding samples. They cannot measure answer quality.
+
 ### Local usage
 
-Expand **Local usage** in ChatGPT Connect settings to see today, 7 days or 30 days, including the current UTC day. The panel refreshes every minute while open and visible. Use **Refresh usage** for a fresh local read. The CLI returns the same daily and per-model aggregates as JSON without contacting OpenAI.
+Expand **Local usage** in ChatGPT Connect settings to see today, 7 days or 30 days, including the current UTC day. The settings panel refreshes local counts every minute while visible, even when Local usage is collapsed. Use **Refresh usage** for a fresh local read. The CLI returns the same daily and per-model aggregates as JSON without contacting OpenAI.
 
 ```sh
 dsh-chatgpt-connect usage
 dsh-chatgpt-connect usage --days 30 --account work
+dsh-chatgpt-connect usage --format csv --days 7 > usage.csv
 ```
+
+**Local budgets** lets you set token and request warnings for the UTC day and the last seven UTC days including today, independently of the display period. Leave a field blank to disable its warning. These thresholds never block requests, switch models or change accounts. Clearing usage keeps limits and presets. Forgetting the registration removes its limits, presets and catalog history.
+
+CSV exports have separate day and model rows. Each group describes the same requests. JSON includes budget progress and timing samples. Review model IDs before sharing. Per-model failure percentage divides failed attempts by all requests, with rate limits and cancellations counted separately. Estimated tokens/s divides reported output including reasoning by time after first text, using only completed attempts with both measurements and a positive interval since v0.18. Latency and speed are workload dependent.
 
 Counts start with v0.13.0 on this device. Each inference attempt counts once, including model tests and separate calls in a tool loop. Catalog reads, sign-in, mock responses and rejected local inputs do not count. Completed streams include output-limit stops. HTTP 429, other failures and cancellations have separate counters. Average elapsed time covers the request and stream across all outcomes.
 
@@ -178,8 +189,8 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 Windows support awaits native CI and desktop validation. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.17.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.17.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.18.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.18.0.tgz"
 ```
 
 Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
@@ -210,7 +221,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.17.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.18.0.tgz"
 dsh --profile demo --dump-config
 ```
 
@@ -243,7 +254,7 @@ The first two checks after installation require no account. The last command imp
 
 ## Upgrade verification
 
-To test a scoped 0.16.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
+To test a scoped 0.17.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
 
 ## Performance checks
 

@@ -1,0 +1,156 @@
+import type { DatabaseSync } from "node:sqlite";
+import type { LlmResolvedModelInfo } from "@deepseek-ai/dsh-llm";
+import type { ModelOptions } from "./preferences.ts";
+
+export type Preset = ModelOptions & { name: string; model: string };
+export const fields = [
+  "dayTokens",
+  "dayRequests",
+  "weekTokens",
+  "weekRequests",
+] as const;
+export type Budget = Partial<Record<(typeof fields)[number], number>>;
+type Entry = {
+  id: string;
+  context?: number;
+  efforts: string[];
+  defaultEffort?: string;
+  image: boolean;
+};
+export type Changes = {
+  added: string[];
+  removed: string[];
+  changed: { before: Entry; after: Entry }[];
+};
+
+export const operationalSchema = `
+CREATE TABLE IF NOT EXISTS model_presets(id TEXT,name TEXT,model TEXT,cap INTEGER,effort TEXT,PRIMARY KEY(id,name)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS local_limits(id TEXT PRIMARY KEY, limits TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS catalog_history(id TEXT PRIMARY KEY, current TEXT NOT NULL, previous TEXT);
+CREATE TABLE IF NOT EXISTS speed_daily(id TEXT,day TEXT,model TEXT,n INTEGER,output INTEGER,ms INTEGER,PRIMARY KEY(id,day,model)) WITHOUT ROWID;
+CREATE TRIGGER IF NOT EXISTS clear_speed AFTER DELETE ON usage_daily BEGIN
+ DELETE FROM speed_daily WHERE id=OLD.id AND day=OLD.day AND model=OLD.model;
+END;
+`;
+function bump(db: DatabaseSync, id: string) {
+  db.prepare(
+    "INSERT INTO settings_revision VALUES(?,1) ON CONFLICT(id) DO UPDATE SET revision=revision+1",
+  ).run(id);
+}
+export function budget(db: DatabaseSync, id: string): Budget {
+  return JSON.parse(
+    String(
+      db.prepare("SELECT limits FROM local_limits WHERE id=?").get(id)
+        ?.limits ?? "{}",
+    ),
+  );
+}
+export function setBudget(db: DatabaseSync, id: string, value: Budget) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.entries(value).some(
+      ([k, v]) =>
+        !fields.some((f) => f === k) || !Number.isSafeInteger(v) || v <= 0,
+    )
+  )
+    throw Error("INVALID_REQUEST");
+  db.prepare("INSERT OR REPLACE INTO local_limits VALUES(?,?)").run(
+    id,
+    JSON.stringify(value),
+  );
+  bump(db, id);
+}
+export function presets(db: DatabaseSync, id: string): Preset[] {
+  return db
+    .prepare(
+      "SELECT name,model,cap AS context,effort FROM model_presets WHERE id=? ORDER BY name",
+    )
+    .all(id)
+    .map((r) => ({
+      name: String(r.name),
+      model: String(r.model),
+      context: r.context === null ? undefined : Number(r.context),
+      effort: r.effort === null ? undefined : String(r.effort),
+    }));
+}
+export function preset(
+  db: DatabaseSync,
+  id: string,
+  name: string,
+  model: string,
+  options?: ModelOptions,
+) {
+  if (
+    !name.trim() ||
+    name.length > 48 ||
+    /[\p{Cc}\p{Cf}]/u.test(name) ||
+    !model
+  )
+    throw Error("INVALID_REQUEST");
+  if (options) {
+    if (
+      presets(db, id).length >= 32 &&
+      !db
+        .prepare("SELECT 1 FROM model_presets WHERE id=? AND name=?")
+        .get(id, name.trim())
+    )
+      throw Error("INVALID_REQUEST");
+    db.prepare("INSERT OR REPLACE INTO model_presets VALUES(?,?,?,?,?)").run(
+      id,
+      name.trim(),
+      model,
+      options.context ?? null,
+      options.effort ?? null,
+    );
+  } else
+    db.prepare(
+      "DELETE FROM model_presets WHERE id=? AND name=? AND model=?",
+    ).run(id, name.trim(), model);
+  bump(db, id);
+}
+// Compare server capabilities only. Ignore display order, preferences and favorites.
+export function observeCatalog(
+  db: DatabaseSync,
+  id: string,
+  models: LlmResolvedModelInfo[],
+) {
+  const entries: Entry[] = models.map((m) => ({
+    id: m.id,
+    context: m.context?.contextWindow,
+    efforts: m.reasoning?.efforts.map((e) => e.id).sort() ?? [],
+    defaultEffort: m.reasoning?.defaultEffort,
+    image: !!m.inputModalities?.includes("image"),
+  }));
+  const current = JSON.stringify(
+    entries.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+  );
+  const result = db
+    .prepare(
+      `INSERT INTO catalog_history(id,current) VALUES(?,?) ON CONFLICT(id)
+ DO UPDATE SET previous=current,current=excluded.current WHERE current<>excluded.current`,
+    )
+    .run(id, current);
+  if (result.changes) bump(db, id);
+}
+export function changes(db: DatabaseSync, id: string): Changes | undefined {
+  const row = db
+    .prepare("SELECT previous,current FROM catalog_history WHERE id=?")
+    .get(id);
+  if (!row?.previous) return;
+  const index = (json: unknown) =>
+    new Map((JSON.parse(String(json)) as Entry[]).map((e) => [e.id, e]));
+  const prev = index(row.previous),
+    next = index(row.current);
+  return {
+    added: [...next.keys()].filter((k) => !prev.has(k)),
+    removed: [...prev.keys()].filter((k) => !next.has(k)),
+    changed: [...next.values()].flatMap((after) => {
+      const before = prev.get(after.id);
+      return before && JSON.stringify(before) !== JSON.stringify(after)
+        ? [{ before, after }]
+        : [];
+    }),
+  };
+}

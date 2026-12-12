@@ -17,6 +17,9 @@ const actions = {
     rename: "account",
     test: "model",
     configure: "model",
+    preset: "model",
+    "delete-preset": "model",
+    budget: "period",
     favorite: "model",
     unfavorite: "model",
     recent: "model",
@@ -62,7 +65,7 @@ export function parseRequest(headers, account) {
         throw Error("SESSION_CHANGED");
     const model = decode(read("model")), target = read("target"), label = decode(read("label")), settings = read("options"), list = read("list");
     if (!["", "0", "1"].includes(list) ||
-        (label && op !== "rename") ||
+        (label && !["rename", "preset", "delete-preset", "budget"].includes(op)) ||
         (settings && op !== "configure"))
         invalid();
     if (actions[op] === "model") {
@@ -90,4 +93,26 @@ export function parseRequest(headers, account) {
 export function rankModels(models, order) {
     const ranks = new Map([...new Set(order)].map((id, index) => [id, index]));
     return models.sort((a, b) => (ranks.get(a.id) ?? Infinity) - (ranks.get(b.id) ?? Infinity));
+}
+export function filterModels(list, stats, image, min, mode) {
+    const samples = new Map(stats?.models.map((m) => [m.model, m]));
+    const visible = list.filter((m) => {
+        if ((image && !m.image) || (min > 0 && (m.context ?? 0) < min))
+            return false;
+        const s = samples.get(m.id);
+        if (mode === "errors")
+            return s && s.failed + s.limited > 0;
+        if (mode === "clean")
+            return s && s.requests > s.cancelled && !s.failed && !s.limited;
+        if (mode === "fast")
+            return s && s.textSamples >= 3;
+        if (mode === "speed")
+            return s && s.speedSamples >= 3;
+        return true;
+    });
+    if (mode === "fast")
+        visible.sort((a, b) => samples.get(a.id).textMs - samples.get(b.id).textMs);
+    if (mode === "speed")
+        visible.sort((a, b) => samples.get(b.id).tps - samples.get(a.id).tps);
+    return visible;
 }

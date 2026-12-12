@@ -62,8 +62,12 @@ export function modelView(catalog, prefs, panel, models) {
 export async function updateModel(op, model, settings, panel, prefs, catalog, signal) {
     if (!model)
         throw Error("UNKNOWN_MODEL");
+    if (op === "delete-preset") {
+        prefs.preset(panel.id, settings ?? "", model);
+        return;
+    }
     await catalog.resolve(model, signal, true);
-    if (op === "configure") {
+    if (op === "configure" || op === "preset") {
         const raw = catalog.advertised(model);
         let value;
         try {
@@ -76,7 +80,8 @@ export async function updateModel(op, model, settings, panel, prefs, catalog, si
             !value ||
             typeof value !== "object" ||
             Array.isArray(value) ||
-            Object.keys(value).some((k) => !["context", "effort"].includes(k)))
+            Object.keys(value).some((k) => !["context", "effort"].includes(k) &&
+                !(op === "preset" && k === "name")))
             throw Error("INVALID_MODEL_OPTIONS");
         const { context, effort } = value;
         if (context !== undefined &&
@@ -88,6 +93,12 @@ export async function updateModel(op, model, settings, panel, prefs, catalog, si
         if (effort !== undefined &&
             !raw.reasoning?.efforts.some((e) => e.id === effort))
             throw Error("INVALID_MODEL_OPTIONS");
+        if (op === "preset") {
+            if (typeof value.name !== "string")
+                throw Error("INVALID_REQUEST");
+            prefs.preset(panel.id, value.name, model, { context, effort });
+            return;
+        }
         prefs.configure(panel.id, model, { context, effort });
         catalog.reconfigure();
         return;
@@ -101,9 +112,19 @@ export async function updateModel(op, model, settings, panel, prefs, catalog, si
     }
     throw Error("INVALID_REQUEST");
 }
-export function usageAction(prefs, id, op, days) {
+export function usageAction(prefs, id, op, days, label) {
     if (![1, 7, 30].includes(days))
         throw Error("INVALID_REQUEST");
+    if (op === "budget") {
+        let value;
+        try {
+            value = JSON.parse(label ?? "");
+        }
+        catch {
+            throw Error("INVALID_REQUEST");
+        }
+        prefs.budget(id, value);
+    }
     if (op === "clear-usage")
         prefs.clearUsage(id);
     return prefs.usage(id, days);

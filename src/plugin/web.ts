@@ -141,8 +141,25 @@ export function controls(
         }
         if (accounts && (op === "switch" || op === "rename" || op === "remove"))
           return await accounts(op, target, label, signal);
-        if (["configure", "favorite", "unfavorite", "recent"].includes(op)) {
-          await updateModel(op, model, settings, panel, prefs, catalog, signal);
+        if (
+          [
+            "configure",
+            "preset",
+            "delete-preset",
+            "favorite",
+            "unfavorite",
+            "recent",
+          ].includes(op)
+        ) {
+          await updateModel(
+            op,
+            model,
+            op === "configure" ? settings : label,
+            panel,
+            prefs,
+            catalog,
+            signal,
+          );
           return await view(false, signal, true);
         }
       }
@@ -266,10 +283,16 @@ export function mount(
             res.end(JSON.stringify(prefs.revision(binding.accountId)));
             return;
           }
-          if (op === "usage" || op === "clear-usage") {
+          if (op === "usage" || op === "clear-usage" || op === "budget") {
             res.end(
               JSON.stringify(
-                usageAction(prefs, binding.accountId, op, Number(target)),
+                usageAction(
+                  prefs,
+                  binding.accountId,
+                  op,
+                  Number(target),
+                  label,
+                ),
               ),
             );
             return;
@@ -283,6 +306,10 @@ export function mount(
             settings,
           );
           if (!data.switched && !data.report && !data.url) {
+            if (data.connected) {
+              data.presets = prefs.presets(binding.accountId);
+              data.changes = prefs.changes(binding.accountId);
+            }
             const current = prefs.read(binding.accountId);
             const available = new Set(data.models.map((m) => m.id));
             data.prefs = {
@@ -301,14 +328,12 @@ export function mount(
           if (!res.destroyed) res.end(JSON.stringify(data));
         } catch (e) {
           if (!res.destroyed)
-            res
-              .writeHead(400)
-              .end(
-                JSON.stringify({
-                  error: publicCode(e),
-                  retrySeconds: retrySeconds(e),
-                }),
-              );
+            res.writeHead(400).end(
+              JSON.stringify({
+                error: publicCode(e),
+                retrySeconds: retrySeconds(e),
+              }),
+            );
         } finally {
           res.off("close", close);
         }

@@ -1,3 +1,4 @@
+import { budget, fields } from "./operations.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type { TokenUsage } from "@deepseek-ai/dsh-llm";
 
@@ -46,6 +47,24 @@ export function record(
 ) {
   const { outcome, tokens, elapsedMs } = attempt;
   prune(db, now);
+  // Match numerator and denominator only on timed completions with text and usage.
+  if (
+    outcome === "completed" &&
+    tokens &&
+    attempt.textMs !== undefined &&
+    elapsedMs > attempt.textMs
+  ) {
+    db.prepare(
+      `INSERT INTO speed_daily VALUES(?,?,?,1,?,?)
+  ON CONFLICT(id,day,model) DO UPDATE SET n=n+1,output=output+excluded.output,ms=ms+excluded.ms`,
+    ).run(
+      id,
+      date(now),
+      model,
+      tokens.outputTokens,
+      elapsedMs - attempt.textMs,
+    );
+  }
   db.prepare(
     `INSERT INTO usage_daily VALUES(?,?,?,1,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id,day,model) DO UPDATE SET
@@ -156,7 +175,38 @@ export function report(
     WHERE id=? AND day BETWEEN ? AND ? AND outcome='failed' GROUP BY stage ORDER BY stage`,
     )
     .all(id, from, through) as { stage: Phase; count: number }[];
+  const speeds = new Map(
+    db
+      .prepare(
+        `SELECT model,SUM(n) AS samples, ROUND(1000.0*SUM(output)/SUM(ms),2) AS tps FROM speed_daily WHERE id=? AND day BETWEEN ? AND ? GROUP BY model`,
+      )
+      .all(id, from, through)
+      .map((r) => [String(r.model), r]),
+  );
+  const texts = new Map(
+    db
+      .prepare(
+        `SELECT model,SUM(text_n) AS n,ROUND(SUM(text_ms)*1.0/SUM(text_n)) AS avg FROM stream_daily WHERE id=? AND day BETWEEN ? AND ? GROUP BY model`,
+      )
+      .all(id, from, through)
+      .map((r) => [String(r.model), r]),
+  );
+  const limits = budget(db, id);
+  const used = db
+    .prepare(
+      `SELECT COALESCE(SUM(CASE WHEN day=? THEN input+cached+output END),0) AS dayTokens,COALESCE(SUM(CASE WHEN day=? THEN requests END),0) AS dayRequests,COALESCE(SUM(input+cached+output),0) AS weekTokens,COALESCE(SUM(requests),0) AS weekRequests FROM usage_daily WHERE id=? AND day BETWEEN ? AND ?`,
+    )
+    .get(through, through, id, date(now, 6), through) as Record<
+    (typeof fields)[number],
+    number
+  >;
+  const alerts = fields.filter(
+    (k) => limits[k] !== undefined && used[k] >= limits[k]!,
+  );
   return {
+    limits,
+    used,
+    alerts,
     timing,
     interruptions,
     from,
@@ -164,9 +214,22 @@ export function report(
     timezone: "UTC",
     days,
     totals,
-    models: Array.from(models, ([model, value]) => ({ model, ...value })).sort(
-      (a, b) => b.total - a.total || b.requests - a.requests,
-    ),
+    models: Array.from(models, ([model, value]) => {
+      const speed = speeds.get(model),
+        text = texts.get(model);
+      const input = value.input + value.cached;
+      return {
+        model,
+        ...value,
+        avgMs: Math.round(value.elapsed / value.requests),
+        textMs: text?.avg == null ? null : Number(text.avg),
+        textSamples: Number(text?.n ?? 0),
+        tps: speed ? Number(speed.tps) : null,
+        speedSamples: Number(speed?.samples ?? 0),
+        cachePct: input ? Math.round((100 * value.cached) / input) : null,
+        failurePct: Math.round((100 * value.failed) / value.requests),
+      };
+    }).sort((a, b) => b.total - a.total || b.requests - a.requests),
     daily: Array.from(daily, ([day, value]) => ({ day, ...value })),
   };
 }

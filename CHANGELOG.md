@@ -1,5 +1,12 @@
 # Changes
 
+## 0.18.0
+
+- Added advisory local token and request budgets for today and the last seven UTC days.
+- Compare observed latency, speed, cache and failures by model. Filter by results, images and context.
+- Save task presets and review changes to advertised model capabilities.
+- Export daily and model aggregates to CSV or JSON from settings or the CLI.
+
 ## 0.17.0
 
 - Set independent header, first-event, idle and total deadlines for inference.

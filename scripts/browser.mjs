@@ -228,10 +228,15 @@ try {
   await row.locator("summary").click();
   await row.getByLabel("Context limit").fill("64000");
   await row.getByLabel("Reasoning effort").selectOption("low");
-  await row.getByRole("button", { name: "Apply" }).click();
+  await row.getByLabel("Preset name").fill("분석");
+  await row.getByRole("button", { name: "Save preset" }).click();
+  await page.getByText(/Task presets/).click();
+  await visible("분석");
+  assert.equal(await row.getByText(/Custom/).count(), 0);
+  await click("Apply preset");
   await row.getByText(/Custom/).waitFor();
   assert.match(await row.locator(".cg-muted").innerText(), /64,?000/);
-  await row.getByRole("button", { name: "Reset" }).click();
+  await row.getByRole("button", { name: "Reset", exact: true }).click();
   await row.getByText(/Custom/).waitFor({ state: "hidden" });
   assert.equal(await row.getByLabel("Context limit").inputValue(), "");
   // Edit the same registration through an independent process connection.
@@ -323,6 +328,10 @@ try {
   assert.ok(
     ["verified", "experimental"].includes(JSON.parse(report).harness.status),
   );
+  await page.getByText(/Model filters/).click();
+  await click("Images only");
+  assert.equal(await page.locator(".cg-list b").count(), 1);
+  await click("Clear filters");
   await click("Sync models");
   await visible("Models synced.");
   const search = page.getByRole("searchbox");
@@ -349,12 +358,27 @@ try {
   await usage.getByText("Avg first event", { exact: true }).waitFor();
   await usage.getByText("Avg first text", { exact: true }).waitFor();
   await usage.getByText("Avg after first text", { exact: true }).waitFor();
+  await visible("Compare models");
+  await usage.getByText("Local budgets", { exact: true }).click();
+  await usage.getByRole("spinbutton", { name: "Daily requests" }).fill("1");
+  await click("Save budgets");
+  await page.getByText(/Local budget reached/).waitFor();
+  for (const extension of ["csv", "json"]) {
+    const download = page.waitForEvent("download");
+    await click("Export " + extension.toUpperCase());
+    const file = await download;
+    const content = readFileSync(await file.path(), "utf8");
+    if (extension === "csv") assert.match(content, /"model".*"gpt-6.3-sol"/);
+    else assert.equal(JSON.parse(content).limits.dayRequests, 1);
+    assert.doesNotMatch(content, /test-access|example.com|분석/);
+  }
+  console.log("Presets, image filter, budget alert and both exports passed");
   await usage.getByRole("button", { name: "30 days", exact: true }).click();
   await usage
     .locator(".cg-days progress")
     .nth(29)
     .waitFor({ state: "attached" });
-  await usage.getByText("Daily tokens").click();
+  await usage.getByText("Daily tokens", { exact: true }).click();
   await page.waitForFunction(
     () => document.querySelectorAll(".cg-days progress").length === 30,
   );

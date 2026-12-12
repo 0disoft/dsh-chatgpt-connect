@@ -1,3 +1,4 @@
+import * as ops from "./operations.ts";
 import { record, report, type Attempt } from "./meter.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { transaction, database } from "./database.ts";
@@ -58,6 +59,21 @@ export function preferences(dir?: string, persistent = false) {
   };
   return {
     close,
+    budget: (id: string, value: ops.Budget) =>
+      use((db) => transaction(db, () => ops.setBudget(db, slotId(id), value))),
+    presets: (id: string) => use((db) => ops.presets(db, slotId(id))),
+    preset: (id: string, name: string, model: string, value?: ModelOptions) =>
+      use((db) =>
+        transaction(db, () => ops.preset(db, slotId(id), name, model, value)),
+      ),
+    observeCatalog: (
+      id: string,
+      models: Parameters<typeof ops.observeCatalog>[2],
+    ) =>
+      use((db) =>
+        transaction(db, () => ops.observeCatalog(db, slotId(id), models)),
+      ),
+    changes: (id: string) => use((db) => ops.changes(db, slotId(id))),
     revision: (id: string) =>
       use((db) =>
         Number(
@@ -124,6 +140,12 @@ export function preferences(dir?: string, persistent = false) {
       use((db) =>
         transaction(db, () => {
           db.prepare("DELETE FROM prefs WHERE id=?").run(slotId(id));
+          for (const table of [
+            "local_limits",
+            "model_presets",
+            "catalog_history",
+          ])
+            db.prepare("DELETE FROM " + table + " WHERE id=?").run(id);
           // A deleted override must never fall through to a different, billable account.
           db.prepare("UPDATE cli SET account='' WHERE account=?").run(id);
           db.prepare("DELETE FROM model_options WHERE id=?").run(id);

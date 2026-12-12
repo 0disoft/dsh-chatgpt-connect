@@ -110,7 +110,10 @@ function Panel({ compact = false }: { compact?: boolean }) {
               {...connection}
             />
           )}
-          <Models {...connection} />
+          <Models
+            key={"models:" + connection.state?.accountId}
+            {...connection}
+          />
           <Diagnostics {...connection} />
         </>
       )}
