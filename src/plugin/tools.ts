@@ -82,7 +82,15 @@ export class ToolStream {
   }
   private match(output: number, itemId?: string) {
     const c = this.calls.get(output);
-    if (!c || (itemId && c.itemId && c.itemId !== itemId)) invalid();
+    if (!c) invalid();
+    if (itemId !== undefined) {
+      if (typeof itemId !== "string" || !itemId) invalid();
+      if (c.itemId === undefined) {
+        if (this.itemIds.has(itemId)) invalid();
+        this.itemIds.add(itemId);
+        c.itemId = itemId;
+      } else if (c.itemId !== itemId) invalid();
+    }
     return c;
   }
   *start(output: number, item: WireCall): Generator<StreamChunk> {

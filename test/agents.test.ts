@@ -102,7 +102,27 @@ test("parallel fragment streams retain separate IDs, order and complete exactly 
     reason: { kind: "tool-calls" },
   });
 });
+const anonymousStart = (n: number) => ({
+  ...start(n),
+  item: { ...start(n).item, id: undefined },
+});
+test("a late item ID can be repeated through completion", async () => {
+  const chunks = await Array.fromAsync(
+    read(anonymousStart(0), delta(0, "{"), done(0), finish(call(0))),
+  );
+  assert.equal(chunks.at(-1)?.type, "finish");
+});
 const invalid: Record<string, unknown[]> = {
+  "late item ID conflicts with final item": [
+    anonymousStart(0),
+    { ...delta(0, "{"), item_id: "wrong" },
+    finish(call(0)),
+  ],
+  "duplicate late item ID": [
+    anonymousStart(0),
+    anonymousStart(1),
+    finish(call(0), { ...call(1), id: call(0).id }),
+  ],
   "duplicate provider item ID": [
     finish(call(0), { ...call(1), id: call(0).id }),
   ],
