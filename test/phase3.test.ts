@@ -401,3 +401,50 @@ test("old unauthorized streams cannot discard the current account catalog", asyn
   await catalog.snapshot();
   assert.equal(count, 2);
 });
+
+test("a stale catalog expires after one minute and a successful refresh restores the normal lifetime", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  let calls = 0;
+  const catalog = new Catalog(
+    async () => auth,
+    async () => {
+      calls++;
+      if (calls === 1) return list();
+      if (calls === 2)
+        return new Response(null, {
+          status: 503,
+          headers: { "retry-after": "60" },
+        });
+      return Response.json({ models: [{ ...row, slug: "replacement" }] });
+    },
+  );
+  t.after(() => catalog.dispose());
+  await catalog.snapshot();
+  const lastSuccess = catalog.updated;
+  assert.equal(lastSuccess, 1000);
+  t.mock.timers.tick(6 * 3600000);
+  assert.equal((await catalog.snapshot()).models[0].id, id);
+  assert.equal(catalog.stale, true);
+  assert.equal(catalog.updated, lastSuccess);
+  assert.equal(calls, 2);
+  t.mock.timers.tick(59999);
+  assert.equal((await catalog.resolve(id)).model.id, id);
+  assert.equal(calls, 2);
+  t.mock.timers.tick(1);
+  const recovered = await Promise.all([catalog.snapshot(), catalog.snapshot()]);
+  assert.equal(calls, 3);
+  for (const result of recovered)
+    assert.deepEqual(
+      result.models.map((m) => m.id),
+      ["replacement"],
+    );
+  assert.equal(catalog.stale, false);
+  assert.equal(catalog.updated, Date.now());
+  assert.equal(catalog.advertised(id), undefined);
+  t.mock.timers.tick(6 * 3600000 - 1);
+  assert.equal((await catalog.snapshot()).models[0].id, "replacement");
+  assert.equal(calls, 3);
+  t.mock.timers.tick(1);
+  await catalog.snapshot();
+  assert.equal(calls, 4);
+});
