@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { spawn } from "node:child_process";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -226,4 +227,43 @@ test("timing samples skip absent phases, share deletion and expire with usage", 
   p.record("work", "x", { ...ok, stage: "idle", firstMs: 10 }, now);
   p.usage("work", 30, now + day * 30);
   assert.equal(p.usage("work", 1, now).timing.firstMs, null);
+});
+
+test("a concurrent clear cannot split usage totals and budget counters", (t) => {
+  const { p, dir } = store(t);
+  p.record("work", "m", ok, now);
+  const writer = new DatabaseSync(join(dir, "preferences.sqlite"));
+  const clear = () => writer.exec("DELETE FROM usage_daily WHERE id='work'");
+  try {
+    writer.exec("PRAGMA busy_timeout=0");
+    let attempted = false;
+    const prepare = DatabaseSync.prototype.prepare;
+    // Interleave a real second connection after totals, before timing and budgets.
+    t.mock.method(
+      DatabaseSync.prototype,
+      "prepare",
+      function (this: DatabaseSync, sql: string) {
+        if (!attempted && sql.includes("AS firstMs")) {
+          attempted = true;
+          try {
+            clear();
+          } catch (error) {
+            assert.ok(
+              error instanceof Error &&
+                /database is locked/.test(error.message),
+            );
+          }
+        }
+        return prepare.call(this, sql);
+      },
+    );
+    const report = p.usage("work", 1, now);
+    assert.ok(attempted);
+    assert.equal(report.totals.requests, 1);
+    assert.equal(report.used.dayRequests, report.totals.requests);
+    clear();
+    assert.equal(p.usage("work", 1, now).totals.requests, 0);
+  } finally {
+    writer.close();
+  }
 });

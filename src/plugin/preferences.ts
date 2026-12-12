@@ -127,7 +127,7 @@ export function preferences(dir?: string, persistent = false) {
         });
       }),
     usage: (id: string, days = 7, now = Date.now()) =>
-      use((db) => report(db, slotId(id), days, now)),
+      use((db) => transaction(db, () => report(db, slotId(id), days, now))),
     clearUsage: (id: string) =>
       use((db) => {
         db.prepare("DELETE FROM usage_daily WHERE id=?").run(slotId(id));

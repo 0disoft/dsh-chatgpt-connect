@@ -72,7 +72,7 @@ export function preferences(dir, persistent = false) {
                     change(db, id, remember(model));
             });
         }),
-        usage: (id, days = 7, now = Date.now()) => use((db) => report(db, slotId(id), days, now)),
+        usage: (id, days = 7, now = Date.now()) => use((db) => transaction(db, () => report(db, slotId(id), days, now))),
         clearUsage: (id) => use((db) => {
             db.prepare("DELETE FROM usage_daily WHERE id=?").run(slotId(id));
         }),
