@@ -176,8 +176,14 @@ async function diagnostics(command: string, args: string[], explicit?: string) {
     if (report.error) process.exitCode = 1;
   }
 }
+function validLoginArgs(args: string[]) {
+  return (
+    !args.length ||
+    (args.length === 1 && ["--firefox", "--browser"].includes(args[0]))
+  );
+}
 async function main() {
-  let [command, ...args] = process.argv.slice(2);
+  const [command, ...args] = process.argv.slice(2);
   let explicit: string | undefined;
   const at = args.indexOf("--account");
   if (at >= 0) {
@@ -244,20 +250,12 @@ async function main() {
       return console.log(JSON.stringify({ reset: true }));
     }
     const target = slotId(id);
-    if (
-      action === "add" &&
-      (!rest.length ||
-        (rest.length === 1 && ["--firefox", "--browser"].includes(rest[0])))
-    ) {
+    if (action === "add" && validLoginArgs(rest)) {
       if (await (await registration(target).manager()).registered())
         throw Error("ACCOUNT_EXISTS");
-      command = "login";
-      explicit = target;
-      args = rest;
+      return runSession("login", target, rest[0]);
     } else if (action === "remove" && !rest.length) {
-      command = "forget";
-      explicit = target;
-      args = [];
+      return runSession("forget", target);
     } else if (action === "alias" && rest.length === 1) {
       if (!(await (await registration(target).manager()).registered()))
         throw Error("LOGIN_REQUIRED");
@@ -313,21 +311,24 @@ async function main() {
       (args.length === 2 || (args.length === 3 && args[2] === "--tool")))
   )
     return diagnostics(command, args, explicit);
+  if (command === "login" && validLoginArgs(args))
+    return runSession(command, explicit, flag);
   if (
-    !["login", "status", "logout", "forget"].includes(command) ||
-    (args.length &&
-      !(
-        args.length === 1 &&
-        command === "login" &&
-        ["--firefox", "--browser"].includes(flag)
-      ))
-  ) {
-    console.log(
-      "dsh-chatgpt-connect account add <id> [--browser|--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect backup <file> [--include-usage] | restore <file> [--apply] [--include-usage] | check-update | accounts | login [--browser|--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days 1|7|30] [--format json|csv] | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).",
-    );
-    if (command && command !== "--help") process.exitCode = 2;
-    return;
-  }
+    !args.length &&
+    (command === "status" || command === "logout" || command === "forget")
+  )
+    return runSession(command, explicit);
+  console.log(
+    "dsh-chatgpt-connect account add <id> [--browser|--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect backup <file> [--include-usage] | restore <file> [--apply] [--include-usage] | check-update | accounts | login [--browser|--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days 1|7|30] [--format json|csv] | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).",
+  );
+  if (command && command !== "--help") process.exitCode = 2;
+}
+
+async function runSession(
+  command: "login" | "status" | "logout" | "forget",
+  explicit?: string,
+  flag?: string,
+) {
   const binding = await selected(explicit);
   const session = await binding.manager();
   if (command === "login") {
