@@ -518,8 +518,14 @@ try {
   if (process.env.USAGE_PREVIEW) {
     const viewport = page.viewportSize();
     await page.setViewportSize({ width: 1280, height: 2200 });
+    // Expand the host's fixed-height settings viewport only for the capture.
+    const style = await page.addStyleTag({
+      content:
+        "*:has(.cg-usage) { max-height: 2100px !important; height: auto !important; overflow: visible !important; }",
+    });
     await usage.evaluate((node) => node.scrollIntoView({ block: "center" }));
     await usage.screenshot({ path: resolve(process.env.USAGE_PREVIEW) });
+    await style.evaluate((node) => node.remove());
     await page.setViewportSize(viewport);
   }
   if (process.env.UI_PREVIEW)
