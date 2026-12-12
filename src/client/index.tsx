@@ -1,14 +1,15 @@
+import { languages, resolveLocale } from "../plugin/locale.ts";
 import { Setup } from "./Setup.tsx";
 import { Usage } from "./Usage.tsx";
 import { Accounts } from "./Accounts.tsx";
 import type { ComponentType } from "react";
-import { useConnection, languageKey } from "./useConnection.ts";
+import { useConnection, type HostLocale } from "./useConnection.ts";
 import { Account } from "./Account.tsx";
 import { Models } from "./Models.tsx";
 import { Diagnostics, Feedback } from "./Diagnostics.tsx";
 import manifest from "../../package.json" with { type: "json" };
 import css from "./style.css";
-export const inject = ["slots"];
+export const inject = ["slots", "locale"];
 type Slots = {
   inject: (name: string, fn: () => unknown) => void;
   register: (
@@ -16,7 +17,7 @@ type Slots = {
     component: ComponentType<any>,
   ) => () => void;
 };
-export function apply(ctx: { slots: Slots }) {
+export function apply(ctx: { slots: Slots; locale?: HostLocale }) {
   function add(name: string, component: ComponentType<any>, options = {}) {
     ctx.slots.inject(name, () =>
       ctx.slots.register(
@@ -25,9 +26,12 @@ export function apply(ctx: { slots: Slots }) {
       ),
     );
   }
-  add("settings.section", Panel, { label: () => "ChatGPT", order: 15 });
+  add("settings.section", () => <Panel host={ctx.locale} />, {
+    label: () => "ChatGPT",
+    order: 15,
+  });
   add("settings.section.icon", Icon);
-  add("settings.models.footer", () => <Panel compact />);
+  add("settings.models.footer", () => <Panel compact host={ctx.locale} />);
 }
 function Icon({ size = 18 }: { size?: number }) {
   return (
@@ -45,11 +49,17 @@ function Icon({ size = 18 }: { size?: number }) {
     </svg>
   );
 }
-function Panel({ compact = false }: { compact?: boolean }) {
-  const connection = useConnection(compact);
-  const { t, ko, expanded, expand, disabled, language } = connection;
+function Panel({
+  compact = false,
+  host,
+}: {
+  compact?: boolean;
+  host?: HostLocale;
+}) {
+  const connection = useConnection(compact, host);
+  const { t, expanded, expand, disabled, language, preference } = connection;
   return (
-    <section className="cgpc" lang={ko ? "ko" : "en"} data-compact={compact}>
+    <section className="cgpc" lang={t.locale} data-compact={compact}>
       <style>{css}</style>
       <div className="cg-row">
         <strong>
@@ -69,16 +79,18 @@ function Panel({ compact = false }: { compact?: boolean }) {
           </button>
         ) : (
           <div className="cg-lang">
-            {["한국어", "EN"].map((v, i) => (
+            <button
+              aria-pressed={!preference}
+              onClick={() => language(undefined)}
+            >
+              {t("자동", "Auto")}
+            </button>
+            {Object.entries(languages).map(([id, v]) => (
               <button
                 key={v}
-                aria-pressed={ko === (i === 0)}
-                onClick={() => {
-                  language(i === 0);
-                  try {
-                    localStorage.setItem(languageKey, i === 0 ? "ko" : "en");
-                  } catch {}
-                }}
+                lang={id}
+                aria-pressed={preference === id}
+                onClick={() => language(resolveLocale(id))}
               >
                 {v}
               </button>

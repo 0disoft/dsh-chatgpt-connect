@@ -1,3 +1,4 @@
+import { translator, resolveLocale } from "./locale.js";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, linkSync, unlinkSync, lstatSync, } from "node:fs";
 import { homedir } from "node:os";
@@ -99,6 +100,8 @@ export async function listen(host, timeout = 600000, existing, signal) {
             res.setHeader("X-Content-Type-Options", "nosniff");
             res.setHeader("Referrer-Policy", "no-referrer");
             res.setHeader("Content-Type", "text/plain; charset=utf-8");
+            const t = translator(resolveLocale(req.headers["accept-language"]?.split(/[,;]/)[0]));
+            res.setHeader("Content-Language", t.locale);
             let u;
             try {
                 u = new URL(req.url, origin);
@@ -114,7 +117,7 @@ export async function listen(host, timeout = 600000, existing, signal) {
                 u.pathname !== "/auth/callback" ||
                 p.get("state") !== pending.state ||
                 ["state", "code", "client_id", "error"].some((k) => p.getAll(k).length > 1)) {
-                res.writeHead(400).end("Invalid callback");
+                res.writeHead(400).end(t("잘못된 콜백입니다.", "Invalid callback"));
                 return;
             }
             const client = p.get("client_id") ?? existing, code = p.get("code");
@@ -126,11 +129,11 @@ export async function listen(host, timeout = 600000, existing, signal) {
                 !code) {
                 res
                     .writeHead(400)
-                    .end("Authorization incomplete. Return to the terminal.");
+                    .end(t("승인을 완료하지 못했습니다. 터미널로 돌아가세요.", "Authorization incomplete. Return to the terminal."));
                 reject(Error("CONSENT_INCOMPLETE"));
             }
             else {
-                res.end("Callback received. Return to the application to confirm sign-in.");
+                res.end(t("응답을 받았습니다. 앱으로 돌아가 로그인을 확인하세요.", "Callback received. Return to the application to confirm sign-in."));
                 resolve({ client, code });
             }
             finish();

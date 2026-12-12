@@ -1,5 +1,14 @@
 # ChatGPT Connect 한국어 가이드
 
+[English](../README.md) · [한국어](ko.md) · [简体中文](zh-Hans.md) · [हिन्दी](hi.md) · [Español](es.md) · [Français](fr.md)
+
+설정 → ChatGPT에서 언어를 선택하면 이 브라우저에 저장됩니다. 자동을 선택하면 하네스 언어를 따르고, 해당 언어 팩이 없어 영어로 표시되는 경우 브라우저 언어를 사용합니다. CLI는 `--lang`, `LC_ALL`, `LC_MESSAGES`, `LANG` 순으로 언어를 결정합니다. 지원하지 않는 언어는 영어로 표시됩니다.
+
+```sh
+dsh-chatgpt-connect doctor --lang ko
+dsh-chatgpt-connect --help --lang ko
+```
+
 DeepSeek Harness에서 ChatGPT 계정을 브라우저로 연결해 모델을 선택하는 독립 플러그인입니다. 워크스페이스 정책과 플랜에 따라 사용 가능한 모델이 달라집니다.
 
 ## 처음 연결하기

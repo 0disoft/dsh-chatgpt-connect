@@ -163,6 +163,35 @@ try {
   await click("로그인 취소");
   await visible("연결 안 됨");
   if (!tab.isClosed()) await tab.close();
+  for (const [name, lang, status, doctor] of [
+    ["简体中文", "zh-Hans", "未连接", "运行诊断"],
+    ["हिन्दी", "hi", "डिस्कनेक्ट है", "निदान चलाएँ"],
+    ["Español", "es", "Desconectado", "Ejecutar diagnóstico"],
+    ["Français", "fr", "Déconnecté", "Lancer le diagnostic"],
+  ]) {
+    await click(name);
+    await visible(status);
+    await page
+      .locator('.cgpc[lang="' + lang + '"]')
+      .getByRole("button", { name: doctor, exact: true })
+      .first()
+      .waitFor();
+    assert.equal(
+      await page.evaluate(() =>
+        localStorage.getItem("dsh-chatgpt-connect.language"),
+      ),
+      lang,
+    );
+  }
+  await click("Automatique");
+  await visible("연결 안 됨");
+  assert.equal(
+    await page.evaluate(() =>
+      localStorage.getItem("dsh-chatgpt-connect.language"),
+    ),
+    null,
+  );
+  console.log("Six languages and automatic selection verified");
   await click("EN");
   await visible("Disconnected");
   await store.write({

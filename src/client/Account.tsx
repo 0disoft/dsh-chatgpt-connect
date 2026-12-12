@@ -2,7 +2,6 @@ import type { ConnectionState } from "./useConnection.ts";
 export function Account({
   t,
   state,
-  ko,
   pending,
   active,
   errorCode,
@@ -57,7 +56,7 @@ export function Account({
           {state.expires && (
             <div className="cg-muted">
               {t("토큰 만료", "Token expires")}{" "}
-              {new Date(state.expires).toLocaleString(ko ? "ko-KR" : "en-US")}
+              {new Date(state.expires).toLocaleString(t.locale)}
             </div>
           )}
         </>

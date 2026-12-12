@@ -6,7 +6,6 @@ import type { ConnectionState } from "./useConnection.ts";
 export function Models({
   t,
   state,
-  ko,
   active,
   disabled,
   run,
@@ -44,7 +43,7 @@ export function Models({
           {state.updated && (
             <div className="cg-muted">
               {t("최근 동기화", "Last synced")}{" "}
-              {new Date(state.updated).toLocaleString(ko ? "ko-KR" : "en-US")}
+              {new Date(state.updated).toLocaleString(t.locale)}
             </div>
           )}
           <CatalogChanges changes={state.changes} t={t} />
@@ -173,8 +172,9 @@ export function Models({
                           : t("텍스트 전용", "Text only"),
                         m.context
                           ? t(
-                              m.context.toLocaleString() + " 토큰",
-                              m.context.toLocaleString() + " tokens",
+                              "{n} 토큰",
+                              "{n} tokens",
+                              m.context.toLocaleString(t.locale),
                             )
                           : null,
                         m.efforts.join(" / "),
@@ -182,7 +182,7 @@ export function Models({
                         .filter(Boolean)
                         .join(" · ")}
                     </div>
-                    <CheckSummary model={m} t={t} ko={ko} />
+                    <CheckSummary model={m} t={t} />
                     <ModelSettings
                       label={
                         t("모델 설정", "Model settings") +
@@ -323,7 +323,7 @@ export function Models({
                 )}
               </div>
               <ConnectionTest
-                {...{ t, ko, selected, disabled, state, choose, tell, run }}
+                {...{ t, selected, disabled, state, choose, tell, run }}
               />
             </>
           ) : (
@@ -367,7 +367,6 @@ function ModelSettings({
 
 function ConnectionTest({
   t,
-  ko,
   selected,
   disabled,
   state,
@@ -376,7 +375,7 @@ function ConnectionTest({
   run,
 }: Pick<
   ConnectionState,
-  "t" | "ko" | "selected" | "disabled" | "choose" | "tell" | "run"
+  "t" | "selected" | "disabled" | "choose" | "tell" | "run"
 > & { state: NonNullable<ConnectionState["state"]> }) {
   return (
     <>
@@ -438,7 +437,7 @@ function ConnectionTest({
           {t("도구 호출 검사", "Test tool call")}
         </button>
       </div>
-      {selected && <CheckSummary model={selected} t={t} ko={ko} detailed />}
+      {selected && <CheckSummary model={selected} t={t} detailed />}
     </>
   );
 }

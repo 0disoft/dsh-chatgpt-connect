@@ -2,7 +2,7 @@
 
 An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT registration per Harness profile, discover its available models and use screenshots, streamed text and tools in native or PTC mode.
 
-[한국어](docs/ko.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+[한국어](docs/ko.md) · [简体中文](docs/zh-Hans.md) · [हिन्दी](docs/hi.md) · [Español](docs/es.md) · [Français](docs/fr.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 **v0.24.2** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
@@ -91,7 +91,7 @@ Run `TEST_KEYRING=1 npm run verify:release` on a Linux desktop with Secret Servi
 
 Open **Settings → ChatGPT** or expand **ChatGPT Connect** at the bottom of **Settings → Models**. The web controls require the authenticated local Harness browser on the same machine as the OAuth callback. They are available in account and profile modes. Allow the sign-in tab to open, choose the intended workspace and return to the panel to see the result. Cancel an unfinished attempt before trying again.
 
-- Switch between 한국어 and EN in the ChatGPT section. The browser stores only the plugin language preference. Email is masked before saving, when provided by a new sign-in.
+- Choose a language in Settings → ChatGPT. Auto follows Harness and falls back to the browser when Harness lacks the browser language and defaults to English. An explicit choice is stored in this browser. The CLI accepts `--lang en|ko|zh-Hans|hi|es|fr` before or after the command. It otherwise checks `LC_ALL`, `LC_MESSAGES`, then `LANG`. Unrecognized languages use English. Commands, error codes, JSON and CSV fields stay unchanged. Email is masked before saving, when provided by a new sign-in.
 - Refresh status checks the keyring session. Sync models refreshes the catalog without inference. Search matches display names and IDs.
 - Test response sends a single synthetic request after confirmation. It may consume plan allowance or credits. The selection is limited to the test and leaves the chat model unchanged.
 - Sign out removes local tokens and attempts revocation. Forget account also removes the local registration. These operations affect every profile sharing this account on this computer.

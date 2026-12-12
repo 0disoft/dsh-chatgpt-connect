@@ -39,7 +39,8 @@ export function Limits({
               </span>
               <progress aria-label={names[key]} max={limit} value={value} />
               <b>
-                {value.toLocaleString()} / {limit.toLocaleString()}
+                {value.toLocaleString(t.locale)} /{" "}
+                {limit.toLocaleString(t.locale)}
               </b>
             </div>
             {top && value > 0 && (
@@ -50,8 +51,8 @@ export function Limits({
             )}
             {etaUtc && (
               <small>
-                {t("예상 도달", "Estimated crossing")} · {localTime(etaUtc)} (
-                {utcTime(etaUtc)})
+                {t("예상 도달", "Estimated crossing")} · {localTime(t, etaUtc)}{" "}
+                ({utcTime(etaUtc)})
               </small>
             )}
           </div>
@@ -60,7 +61,11 @@ export function Limits({
       {data.progress.length > 0 && (
         <small>
           {t("다음 UTC 날짜 시작", "Next UTC day")} ·{" "}
-          {localTime(new Date(Date.parse(data.through) + dayMs).toISOString())}.{" "}
+          {localTime(
+            t,
+            new Date(Date.parse(data.through) + dayMs).toISOString(),
+          )}
+          .{" "}
           {t(
             "직전 7일 중 3일 이상 사용한 경우 7일 평균 속도로 예산 도달 시점을 추정해요.",
             "Estimates use the preceding 7 full days at a steady rate with at least 3 active days.",
@@ -106,8 +111,8 @@ export function Limits({
     </>
   );
 }
-function localTime(iso: string) {
-  return new Date(iso).toLocaleString(undefined, { timeZoneName: "short" });
+function localTime(t: T, iso: string) {
+  return new Date(iso).toLocaleString(t.locale, { timeZoneName: "short" });
 }
 function utcTime(iso: string) {
   return iso.slice(0, 16).replace("T", " ") + " UTC";
@@ -169,8 +174,8 @@ function Downloads({
           }}
         >
           {model
-            ? t("모델 " + kind, "Model " + kind)
-            : t(kind + " 내보내기", "Export " + kind)}
+            ? t("모델 {n}", "Model {n}", kind)
+            : t("{n} 내보내기", "Export {n}", kind)}
         </button>
       ))}
     </div>
@@ -198,11 +203,11 @@ function Distribution({ value, t }: { value: UsageReport["latency"]; t: T }) {
     </div>
   );
 }
-function change(n: number, old: number) {
+function change(t: T, n: number, old: number) {
   const diff = n - old;
   return (
     (diff > 0 ? "+" : "") +
-    diff.toLocaleString() +
+    diff.toLocaleString(t.locale) +
     (old
       ? " (" + (diff > 0 ? "+" : "") + ((diff * 100) / old).toFixed(1) + "%)"
       : "")
@@ -221,9 +226,9 @@ function Trend({
     <small>
       {previous?.requests
         ? t("이전 대비 요청 ", "Request change ") +
-          change(current.requests, previous.requests) +
+          change(t, current.requests, previous.requests) +
           t(" · 토큰 ", " · Token change ") +
-          change(current.total, previous.total)
+          change(t, current.total, previous.total)
         : t("이전 기간 기록 없음", "No previous activity recorded")}
     </small>
   );
@@ -268,8 +273,10 @@ export function Comparison({ data, t }: { data: UsageReport; t: T }) {
       ) : (
         <small>
           {t(
-            retentionDays + "일 보관으로 이전 " + data.days + "일 비교 불가",
-            "Previous " + data.days + " days outside retention",
+            "{limit}일 보관으로 이전 {n}일 비교 불가",
+            "Previous {n} days outside retention",
+            data.days,
+            retentionDays,
           )}
         </small>
       )}
@@ -291,7 +298,7 @@ export function Comparison({ data, t }: { data: UsageReport; t: T }) {
           <div className="cg-row">
             <strong>{m.model}</strong>
             <b>
-              {m.requests} {t("건", "req")} · {m.total.toLocaleString()}{" "}
+              {m.requests} {t("건", "req")} · {m.total.toLocaleString(t.locale)}{" "}
               {t("토큰", "tokens")}
             </b>
           </div>

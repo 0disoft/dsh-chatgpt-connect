@@ -13,7 +13,6 @@ export function Usage({
   usage: data,
   setStats,
   t,
-  ko,
   disabled,
   state,
 }: ConnectionState & { account: string }) {
@@ -22,7 +21,7 @@ export function Usage({
     [failed, fail] = useState(false);
   const expanded = useRef(false);
   const request = useRef<AbortController | null>(null);
-  const format = (n: number) => n.toLocaleString(ko ? "ko-KR" : "en-US");
+  const format = (n: number) => n.toLocaleString(t.locale);
   const show = (data?: ConnectionState["usage"]) => setStats({ account, data });
   async function load(clear = false, limits?: Budget) {
     request.current?.abort();
@@ -111,7 +110,7 @@ export function Usage({
                   }
                 }}
               >
-                {n === 1 ? t("오늘", "Today") : t(n + "일", n + " days")}
+                {n === 1 ? t("오늘", "Today") : t("{n}일", "{n} days", n)}
               </button>
             ))}
           </div>
@@ -214,8 +213,9 @@ export function Usage({
                 {v.reported < v.requests && (
                   <p role="status">
                     {t(
-                      `${v.requests - v.reported}건은 토큰 정보가 없어 합계에서 제외했어요.`,
-                      `Token counts unavailable for ${v.requests - v.reported} requests.`,
+                      "{n}건은 토큰 정보가 없어 합계에서 제외했어요.",
+                      "Token counts unavailable for {n} requests.",
+                      v.requests - v.reported,
                     )}
                   </p>
                 )}
@@ -253,10 +253,7 @@ export function Usage({
             )}
             <div className="cg-row">
               <small>
-                {t(
-                  "최대 " + retentionDays + "일 보관",
-                  retentionDays + "-day history",
-                )}
+                {t("최대 {n}일 보관", "{n}-day history", retentionDays)}
               </small>
               <button
                 className="cg-link"

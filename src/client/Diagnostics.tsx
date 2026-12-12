@@ -1,3 +1,4 @@
+import { diagnosticLabels } from "../plugin/locale.ts";
 import { useState } from "react";
 import { hints, publicCode } from "../plugin/errors.ts";
 import type { ConnectionState } from "./useConnection.ts";
@@ -8,7 +9,6 @@ export function Feedback({
   t,
   retrySeconds,
   errorCode,
-  ko,
   notice,
   busy,
 }: ConnectionState) {
@@ -17,12 +17,9 @@ export function Feedback({
     <div aria-live="polite">
       {code ? (
         <p className="cg-alert">
-          <b>{code}</b> · {hints[code][ko ? 0 : 1]}
+          <b>{code}</b> · {t(hints[code][0], hints[code][1])}
           {retrySeconds && (code === "RATE_LIMIT" || code === "SERVER")
-            ? t(
-                " 권장 대기 시간 " + retrySeconds + "초",
-                " Suggested wait " + retrySeconds + " s",
-              )
+            ? t(" 권장 대기 시간 {n}초", " Suggested wait {n} s", retrySeconds)
             : null}
         </p>
       ) : notice ? (
@@ -41,28 +38,13 @@ export function Feedback({
 }
 export function Diagnostics({
   t,
-  ko,
   disabled,
   run,
   pending,
   report,
 }: ConnectionState) {
   const [copy, setCopy] = useState("");
-  const labels: Record<keyof Checks, string> = {
-    installation: t("플러그인 설치", "Plugin installation"),
-    compatibility: t("하네스 연동", "Harness integration"),
-    provider: t("모델 공급자 등록", "Provider registration"),
-    keyring: t("운영체제 키링", "OS keyring"),
-    login: t("ChatGPT 로그인", "ChatGPT sign-in"),
-    models: t("모델 목록", "Model catalog"),
-  };
-  const statuses = {
-    ok: t("정상", "Passed"),
-    failed: t("확인 필요", "Failed"),
-    skipped: t("건너뜀", "Skipped"),
-    unknown: t("미확인", "Unknown"),
-    configured: t("설정됨", "Configured"),
-  };
+  const { labels, statuses, support } = diagnosticLabels(t);
   async function copyReport() {
     try {
       await navigator.clipboard.writeText(
@@ -107,14 +89,7 @@ export function Diagnostics({
           {report.harness && (
             <small>
               DSH LLM {report.harness.version} ·{" "}
-              {
-                {
-                  verified: t("검증 완료", "Verified"),
-                  experimental: t("실험 지원", "Experimental"),
-                  unverified: t("미검증", "Unverified"),
-                  unsupported: t("미지원", "Unsupported"),
-                }[report.harness.status]
-              }
+              {support[report.harness.status] ?? report.harness.status}
             </small>
           )}
           {(Object.keys(labels) as (keyof Checks)[]).map((key) => (
@@ -138,7 +113,8 @@ export function Diagnostics({
           ))}
           {report.error && (
             <p className="cg-alert">
-              <b>{report.error}</b> · {hints[report.error][ko ? 0 : 1]}
+              <b>{report.error}</b> ·{" "}
+              {t(hints[report.error][0], hints[report.error][1])}
             </p>
           )}
           <div className="cg-actions">

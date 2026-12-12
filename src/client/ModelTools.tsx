@@ -6,7 +6,7 @@ export function CatalogChanges({ changes, t }: { changes?: Changes; t: T }) {
   if (!changes) return null;
   const describe = (e: Changes["changed"][number]["after"]) =>
     [
-      e.context?.toLocaleString() ?? "—",
+      e.context?.toLocaleString(t.locale) ?? "—",
       e.efforts.join("/") || "—",
       e.defaultEffort ?? "—",
       e.image ? t("이미지", "Images") : t("텍스트", "Text"),
@@ -54,7 +54,8 @@ type Model = View["models"][number];
 type Options = Pick<Preset, "context" | "effort">;
 export function describe(value: Options, t: T) {
   return [
-    value.context?.toLocaleString() ?? t("기본 컨텍스트", "Default context"),
+    value.context?.toLocaleString(t.locale) ??
+      t("기본 컨텍스트", "Default context"),
     value.effort ?? t("기본 추론", "Default effort"),
   ].join(" · ");
 }
@@ -62,12 +63,11 @@ export function describe(value: Options, t: T) {
 export function CheckSummary({
   model,
   t,
-  ko,
   detailed = false,
 }: {
   model: Model;
   t: T;
-  ko: boolean;
+
   detailed?: boolean;
 }) {
   return (
@@ -122,8 +122,7 @@ export function CheckSummary({
                   : t("불일치", "Mismatch")}
               {check &&
                 detailed &&
-                " · " +
-                  new Date(check.at).toLocaleString(ko ? "ko-KR" : "en-US")}
+                " · " + new Date(check.at).toLocaleString(t.locale)}
             </small>
           );
         })}

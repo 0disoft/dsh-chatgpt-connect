@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { translator, resolveLocale, diagnosticLabels } from "./locale.ts";
 import { usagePeriodLabels, defaultUsageDays } from "./usage-period.ts";
 import { restoreFlags } from "./restore.ts";
 import { checkUpdate } from "./update.ts";
@@ -19,14 +20,17 @@ import { hints, publicCode, retrySeconds } from "./errors.ts";
 import { environment, diagnose, type Checks } from "./doctor.ts";
 
 const json = (path: string) => JSON.parse(readFileSync(path, "utf8"));
-const language = (
-  process.env.LC_ALL ||
-  process.env.LC_MESSAGES ||
-  process.env.LANG ||
-  ""
-).startsWith("ko")
-  ? 0
-  : 1;
+const argv = process.argv.slice(2);
+const langAt = argv.indexOf("--lang");
+const override = langAt >= 0 ? argv.splice(langAt, 2)[1] : undefined;
+const t = translator(
+  resolveLocale(
+    override ||
+      process.env.LC_ALL ||
+      process.env.LC_MESSAGES ||
+      process.env.LANG,
+  ),
+);
 const root = dirname(fileURLToPath(import.meta.url));
 const pkg = json(
   join(root, basename(root) === "dist" ? ".." : "../..", "package.json"),
@@ -151,7 +155,7 @@ async function diagnostics(command: string, args: string[], explicit?: string) {
     const { checkModel } = await import("./check.ts");
     if (!(await checkModel(catalog, args[1], args[2] === "--tool")))
       throw Error("MISMATCH");
-    console.log("Model check passed.");
+    console.log(t("모델 검사 통과.", "Model check passed."));
   } catch (e) {
     if (command !== "doctor") throw e;
     print({
@@ -174,11 +178,20 @@ async function diagnostics(command: string, args: string[], explicit?: string) {
     if (args.includes("--json")) console.log(JSON.stringify(data));
     else {
       console.log("ChatGPT Connect", pkg.version, data.environment);
-      if (harness) console.log("DSH", harness.version, harness.status);
-      for (const [key, value] of Object.entries(report.checks))
-        console.log(key, value);
+      const { labels, statuses, support } = diagnosticLabels(t);
+      if (harness)
+        console.log(
+          "DSH",
+          harness.version,
+          support[harness.status] ?? harness.status,
+        );
+      for (const key of Object.keys(report.checks) as (keyof Checks)[])
+        console.log(labels[key], statuses[report.checks[key]]);
       if (report.error)
-        console.log(report.error, hints[report.error][language]);
+        console.log(
+          report.error,
+          t(hints[report.error][0], hints[report.error][1]),
+        );
     }
     if (report.error) process.exitCode = 1;
   }
@@ -190,7 +203,12 @@ function validLoginArgs(args: string[]) {
   );
 }
 async function main() {
-  const [command, ...args] = process.argv.slice(2);
+  const [command, ...args] = argv;
+  if (
+    langAt >= 0 &&
+    (!override || override.startsWith("-") || argv.includes("--lang"))
+  )
+    throw Error("INVALID_REQUEST");
   let explicit: string | undefined;
   const at = args.indexOf("--account");
   if (at >= 0) {
@@ -315,9 +333,28 @@ async function main() {
   )
     return runSession(command, explicit);
   console.log(
-    "dsh-chatgpt-connect account add <id> [--browser|--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect backup <file> [--include-usage] | restore <file> [--only alias,favorites,models,presets,budget,usage] [--merge] [--apply] [--include-usage]\nRestore previews by default. Merge keeps destination conflicts. Usage requires --include-usage and cannot be merged.\n | check-update | accounts | login [--browser|--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days " +
+    "dsh-chatgpt-connect account add <id> [--browser|--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\n" +
+      t(
+        "account use는 CLI 기본값만 바꿉니다. Harness 프로필은 설정에서 전환하세요.",
+        "The account use command sets a CLI preference only. Switch the Harness profile in Settings.",
+      ) +
+      "\ndsh-chatgpt-connect backup <file> [--include-usage] | restore <file> [--only alias,favorites,models,presets,budget,usage] [--merge] [--apply] [--include-usage]\n" +
+      t(
+        "복원은 기본적으로 미리보기입니다. 병합 시 기존 값을 유지합니다. 사용량은 --include-usage가 필요하며 병합할 수 없습니다.",
+        "Restore previews by default. Merge keeps destination conflicts. Usage requires --include-usage and cannot be merged.",
+      ) +
+      "\n | check-update | accounts | login [--browser|--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days " +
       usagePeriodLabels.join("|") +
-      "] [--format json|csv] | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).",
+      "] [--format json|csv] | test --model <id> [--tool] | --version [--lang en|ko|zh-Hans|hi|es|fr]\n" +
+      t(
+        "특정 계정을 지정하려면 --account <id>를 추가하세요.",
+        "Append --account <id> to target a specific registration.",
+      ) +
+      "\n" +
+      t(
+        "테스트는 플랜 요청 1회, --tool 사용 시 최대 2회를 사용합니다.",
+        "Test uses plan allowance (one request, up to two with --tool).",
+      ),
   );
   if (command && command !== "--help") process.exitCode = 2;
 }
@@ -334,10 +371,17 @@ async function runSession(
     process.once("SIGINT", () => abort.abort());
     const result = await session.login(async (url) => {
       console.log(
-        "Continue with ChatGPT. Choose your workspace and approve plan usage. No inference will run.",
+        t(
+          "ChatGPT에서 워크스페이스를 선택하고 플랜 사용을 승인하세요. 추론 요청은 보내지 않아요.",
+          "Continue with ChatGPT. Choose your workspace and approve plan usage. No inference will run.",
+        ),
       );
       if (flag) await openBrowser(url, flag === "--firefox");
-      else console.log("Open privately in your browser:", url);
+      else
+        console.log(
+          t("브라우저에서 비공개로 여세요.", "Open privately in your browser:"),
+          url,
+        );
     }, abort.signal);
     console.log(JSON.stringify(result));
   } else if (command === "status")
@@ -355,7 +399,10 @@ async function runSession(
     console.log(JSON.stringify(result));
     if (result.revoked === false) {
       console.error(
-        "Remote revocation unconfirmed. Disconnect the app in ChatGPT settings.",
+        t(
+          "원격 권한 취소를 확인하지 못했어요. ChatGPT 설정에서 앱 연결을 해제하세요.",
+          "Remote revocation unconfirmed. Disconnect the app in ChatGPT settings.",
+        ),
       );
       process.exitCode = 1;
     }
@@ -365,13 +412,11 @@ main()
   .finally(() => prefs.close())
   .catch((e) => {
     const code = publicCode(e);
-    console.error(code, hints[code][language]);
+    console.error(code, t(hints[code][0], hints[code][1]));
     const seconds = retrySeconds(e);
     if (seconds)
       console.error(
-        language === 0
-          ? seconds + "초 후 다시 시도하세요."
-          : "Retry after " + seconds + " s.",
+        t("{n}초 후 다시 시도하세요.", "Retry after {n} s.", seconds),
       );
     process.exitCode = 1;
   });

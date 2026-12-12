@@ -1,3 +1,4 @@
+import { translator, resolveLocale, type Locale } from "../plugin/locale.ts";
 import { panelRequests, confirmProfile } from "./requests.ts";
 import {
   rankModels,
@@ -38,18 +39,45 @@ export async function send<A extends Action>(
     });
   return data;
 }
-export const languageKey = "dsh-chatgpt-connect.language";
-function initial() {
+const languageKey = "dsh-chatgpt-connect.language";
+export type HostLocale = {
+  getLocale(): { active: string; locales: readonly { id: string }[] };
+  subscribe(listener: () => void): () => void;
+};
+function savedLanguage() {
   try {
     const saved = localStorage.getItem(languageKey);
-    if (saved) return saved === "ko";
+    if (saved) return resolveLocale(saved);
   } catch {}
-  return navigator.language.startsWith("ko");
 }
-export function useConnection(compact: boolean) {
+function hostLanguage(host?: HostLocale) {
+  const browser = resolveLocale(navigator.language);
+  const snapshot = host?.getLocale();
+  if (!snapshot) return browser;
+  const active = resolveLocale(snapshot.active);
+  // Harness may fall back to English when no language pack covers the browser.
+  return active === "en" &&
+    !snapshot.locales.some(({ id }) => resolveLocale(id) === browser)
+    ? browser
+    : active;
+}
+export function useConnection(compact: boolean, host?: HostLocale) {
+  const [preference, setPreference] = useState(savedLanguage);
+  const [automatic, setAutomatic] = useState(() => hostLanguage(host));
+  useEffect(
+    () => host?.subscribe(() => setAutomatic(hostLanguage(host))),
+    [host],
+  );
+  function language(next?: Locale) {
+    setPreference(next);
+    try {
+      if (next) localStorage.setItem(languageKey, next);
+      else localStorage.removeItem(languageKey);
+    } catch {}
+  }
   const listKey =
     "dsh-chatgpt-connect.accounts." + (compact ? "footer" : "panel");
-  const [ko, language] = useState(initial),
+  const locale = preference ?? automatic,
     [expanded, expand] = useState(!compact);
   const [
     {
@@ -84,7 +112,7 @@ export function useConnection(compact: boolean) {
   const [requests] = useState(panelRequests);
   const failures = useRef(0);
   const authTab = useRef<Window | null>(null);
-  const t = (k: string, e: string) => (ko ? k : e);
+  const t = translator(locale);
   const selected =
     state?.models.find((m) => m.id === chosen) ??
     state?.models.find((m) => m.id === state.prefs?.recent[0]) ??
@@ -303,8 +331,8 @@ export function useConnection(compact: boolean) {
     managing,
     manage,
     state,
-    ko,
     language,
+    preference,
     disabled,
     active,
     pending,

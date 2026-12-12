@@ -43,6 +43,11 @@
   "icon": "./icon.svg",
   "files": [
     "icon.svg",
+    "docs/es.md",
+    "docs/fr.md",
+    "docs/hi.md",
+    "docs/ko.md",
+    "docs/zh-Hans.md",
     "dist/*.js",
     "cordis.patch.yml"
   ],
