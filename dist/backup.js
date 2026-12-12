@@ -1,3 +1,4 @@
+import { validBucket } from "./latency.js";
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, readSync, unlinkSync, writeFileSync, } from "node:fs";
 import { presetLimits } from "./contract.js";
 import { budget, presets, preset, setBudget, validBudget, } from "./operations.js";
@@ -5,6 +6,7 @@ const tables = {
     usage_daily: "day,model,requests,completed,failed,cancelled,limited,reported,input,cached,output,reasoning,elapsed",
     stream_daily: "day,model,stage,outcome,n,first_n,first_ms,text_n,text_ms,generation_ms",
     speed_daily: "day,model,n,output,ms",
+    latency_daily: "day,model,kind,bucket,n",
 };
 const names = Object.keys(tables);
 const format = "dsh-chatgpt-connect/settings";
@@ -123,9 +125,12 @@ function validate(data, usage) {
     if (data.usage !== undefined) {
         object(data.usage, names.join(","));
         const parents = new Map();
+        const distributions = new Map();
         const stageCounts = new Map();
         for (const table of names) {
             const list = data.usage[table];
+            if (table === "latency_daily" && list === undefined)
+                continue;
             rows(list, 50000);
             const seen = new Set();
             const keys = tables[table].split(",");
@@ -138,13 +143,15 @@ function validate(data, usage) {
                     new Date(row.day).toISOString().slice(0, 10) === row.day &&
                     row.day <= day());
                 const base = JSON.stringify([row.day, row.model]);
-                const key = JSON.stringify([base, row.stage, row.outcome]);
+                const key = table === "latency_daily"
+                    ? JSON.stringify([base, row.kind, row.bucket])
+                    : JSON.stringify([base, row.stage, row.outcome]);
                 requireValid(!seen.has(key));
                 seen.add(key);
                 if (table === "stream_daily")
                     requireValid(["headers", "first", "idle", "total"].some((v) => v === row.stage) &&
                         ["completed", "failed", "limited", "cancelled"].some((v) => v === row.outcome));
-                for (const k of keys.slice(table === "stream_daily" ? 4 : 2)) {
+                for (const k of keys.slice(table === "stream_daily" ? 4 : table === "latency_daily" ? 3 : 2)) {
                     const n = row[k];
                     requireValid(typeof n === "number" && Number.isSafeInteger(n) && n >= 0);
                 }
@@ -163,7 +170,15 @@ function validate(data, usage) {
                 const parent = parents.get(base);
                 const samples = Number(row.n);
                 requireValid(parent && samples > 0);
-                if (table === "speed_daily") {
+                if (table === "latency_daily") {
+                    requireValid((row.kind === "text" || row.kind === "completion") &&
+                        validBucket(Number(row.bucket)));
+                    const counts = distributions.get(base) ?? { text: 0, completion: 0 };
+                    counts[row.kind] += samples;
+                    requireValid(counts[row.kind] <= Number(parent.completed));
+                    distributions.set(base, counts);
+                }
+                else if (table === "speed_daily") {
                     requireValid(samples <= Number(parent.completed) &&
                         samples <= Number(parent.reported) &&
                         Number(row.ms) > 0);
@@ -181,6 +196,8 @@ function validate(data, usage) {
                 }
             }
         }
+        for (const counts of distributions.values())
+            requireValid(counts.text <= counts.completion);
     }
 }
 export function snapshot(db, id, p, withUsage) {
@@ -247,7 +264,7 @@ export function restore(db, id, input, apply, withUsage) {
                 ") VALUES(?" +
                 ",?".repeat(keys.length) +
                 ")");
-            for (const r of data.usage[t])
+            for (const r of data.usage[t] ?? [])
                 if (String(r.day) >= day(29))
                     stmt.run(id, ...keys.map((k) => r[k]));
         }

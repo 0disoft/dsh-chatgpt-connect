@@ -1,5 +1,5 @@
 import type { UsageReport } from "./meter.ts";
-export function csv(report: UsageReport) {
+export function csv(report: UsageReport, model?: string) {
   const counts = [
     "requests",
     "completed",
@@ -22,25 +22,56 @@ export function csv(report: UsageReport) {
     "speedSamples",
     "cachePct",
     "failurePct",
+    "successPct",
+    "limitedPct",
+    "tokenSharePct",
   ] as const;
+  const extra = [
+    "textP50Ms",
+    "textP95Ms",
+    "textN",
+    "completionP50Ms",
+    "completionP95Ms",
+    "completionN",
+    "previousRequests",
+    "previousTokens",
+  ];
   const rows = [
-    ["group", "from_utc", "through_utc", "model", ...counts, ...metrics],
-    ...report.daily.map((d) => [
+    [
+      "group",
+      "from_utc",
+      "through_utc",
+      "model",
+      ...counts,
+      ...metrics,
+      ...extra,
+    ],
+    ...(model === undefined ? report.daily : []).map((d) => [
       "day",
       d.day,
       d.day,
       "",
       ...counts.map((k) => d[k]),
       ...metrics.map(() => ""),
+      ...extra.map(() => ""),
     ]),
-    ...report.models.map((m) => [
-      "model",
-      report.from,
-      report.through,
-      m.model,
-      ...counts.map((k) => m[k]),
-      ...metrics.map((k) => m[k]),
-    ]),
+    ...report.models
+      .filter((m) => model === undefined || model === m.model)
+      .map((m) => [
+        "model",
+        report.from,
+        report.through,
+        m.model,
+        ...counts.map((k) => m[k]),
+        ...metrics.map((k) => m[k]),
+        ...[m.latency?.text, m.latency?.completion].flatMap((v) => [
+          v?.p50 ?? null,
+          v?.p95 ?? null,
+          v?.n ?? null,
+        ]),
+        m.previous?.requests ?? null,
+        m.previous?.total ?? null,
+      ]),
   ];
   function field(v: string | number | null) {
     const text = String(v ?? "");

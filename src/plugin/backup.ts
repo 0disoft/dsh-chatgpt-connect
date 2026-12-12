@@ -1,3 +1,4 @@
+import { validBucket } from "./latency.ts";
 import {
   closeSync,
   constants,
@@ -26,6 +27,7 @@ const tables = {
   stream_daily:
     "day,model,stage,outcome,n,first_n,first_ms,text_n,text_ms,generation_ms",
   speed_daily: "day,model,n,output,ms",
+  latency_daily: "day,model,kind,bucket,n",
 };
 const names = Object.keys(tables) as (keyof typeof tables)[];
 const format = "dsh-chatgpt-connect/settings";
@@ -166,9 +168,14 @@ function validate(data: unknown, usage: boolean) {
   if (data.usage !== undefined) {
     object(data.usage, names.join(","));
     const parents = new Map<string, Record<string, unknown>>();
+    const distributions = new Map<
+      string,
+      { text: number; completion: number }
+    >();
     const stageCounts = new Map<string, number>();
     for (const table of names) {
       const list = data.usage[table];
+      if (table === "latency_daily" && list === undefined) continue;
       rows(list, 50000);
       const seen = new Set<string>();
       const keys = tables[table].split(",");
@@ -183,7 +190,10 @@ function validate(data: unknown, usage: boolean) {
             row.day <= day(),
         );
         const base = JSON.stringify([row.day, row.model]);
-        const key = JSON.stringify([base, row.stage, row.outcome]);
+        const key =
+          table === "latency_daily"
+            ? JSON.stringify([base, row.kind, row.bucket])
+            : JSON.stringify([base, row.stage, row.outcome]);
         requireValid(!seen.has(key));
         seen.add(key);
         if (table === "stream_daily")
@@ -195,7 +205,9 @@ function validate(data: unknown, usage: boolean) {
                 (v) => v === row.outcome,
               ),
           );
-        for (const k of keys.slice(table === "stream_daily" ? 4 : 2)) {
+        for (const k of keys.slice(
+          table === "stream_daily" ? 4 : table === "latency_daily" ? 3 : 2,
+        )) {
           const n = row[k];
           requireValid(
             typeof n === "number" && Number.isSafeInteger(n) && n >= 0,
@@ -218,7 +230,16 @@ function validate(data: unknown, usage: boolean) {
         const parent = parents.get(base);
         const samples = Number(row.n);
         requireValid(parent && samples > 0);
-        if (table === "speed_daily") {
+        if (table === "latency_daily") {
+          requireValid(
+            (row.kind === "text" || row.kind === "completion") &&
+              validBucket(Number(row.bucket)),
+          );
+          const counts = distributions.get(base) ?? { text: 0, completion: 0 };
+          counts[row.kind] += samples;
+          requireValid(counts[row.kind] <= Number(parent.completed));
+          distributions.set(base, counts);
+        } else if (table === "speed_daily") {
           requireValid(
             samples <= Number(parent.completed) &&
               samples <= Number(parent.reported) &&
@@ -239,6 +260,8 @@ function validate(data: unknown, usage: boolean) {
         }
       }
     }
+    for (const counts of distributions.values())
+      requireValid(counts.text <= counts.completion);
   }
 }
 export function snapshot(
@@ -326,7 +349,7 @@ export function restore(
           ",?".repeat(keys.length) +
           ")",
       );
-      for (const r of data.usage![t])
+      for (const r of data.usage![t] ?? [])
         if (String(r.day) >= day(29)) stmt.run(id, ...keys.map((k) => r[k]));
     }
   }

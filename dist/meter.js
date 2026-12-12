@@ -1,3 +1,5 @@
+import { latencySchema, sample, latency, distribution } from "./latency.js";
+import { progress } from "./budgets.js";
 import { accountingStatement, budget, fields } from "./operations.js";
 export const schema = `CREATE TABLE IF NOT EXISTS usage_daily(
 id TEXT NOT NULL, day TEXT NOT NULL, model TEXT NOT NULL,
@@ -9,7 +11,8 @@ PRIMARY KEY(id,day,model)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS usage_expiry ON usage_daily(day);`;
 // Additive schema keeps the positional INSERT in older clients working.
 // Link retention and deletion to usage_daily, even during rollback.
-export const performanceSchema = `
+export const performanceSchema = latencySchema +
+    `
 CREATE TABLE IF NOT EXISTS stream_daily(
  id TEXT NOT NULL, day TEXT NOT NULL, model TEXT NOT NULL,
  stage TEXT NOT NULL, outcome TEXT NOT NULL, n INTEGER NOT NULL,
@@ -43,6 +46,12 @@ requests=requests+1,completed=completed+excluded.completed,failed=failed+exclude
 cancelled=cancelled+excluded.cancelled,limited=limited+excluded.limited,reported=reported+excluded.reported,
 input=input+excluded.input,cached=cached+excluded.cached,output=output+excluded.output,
 reasoning=reasoning+excluded.reasoning,elapsed=elapsed+excluded.elapsed`).run(id, date(now), model, Number(outcome === "completed"), Number(outcome === "failed"), Number(outcome === "cancelled"), Number(outcome === "limited"), Number(!!tokens), tokens?.inputTokens ?? 0, tokens?.cacheReadTokens ?? 0, tokens?.outputTokens ?? 0, tokens?.reasoningTokens ?? 0, elapsedMs);
+    if (outcome === "completed") {
+        const day = date(now);
+        sample(db, id, day, model, "completion", elapsedMs);
+        if (attempt.textMs !== undefined)
+            sample(db, id, day, model, "text", attempt.textMs);
+    }
     if (attempt.stage) {
         const { firstMs, textMs, stage } = attempt;
         accountingStatement(db, `INSERT INTO stream_daily VALUES(?,?,?,?,?,1,?,?,?,?,?)
@@ -73,48 +82,109 @@ function add(target, row) {
     for (const key of keys)
         target[key] += row[key];
 }
-export function report(db, id, days, now) {
+const sums = keys
+    .filter((k) => k !== "total")
+    .map((k) => "SUM(" + k + ") AS " + k)
+    .join(",") + ",SUM(input+cached+output) AS total";
+function aggregate(db, id, from, through) {
+    const byModel = db
+        .prepare(`SELECT model,${sums} FROM usage_daily WHERE id=? AND day BETWEEN ? AND ? GROUP BY model ORDER BY MIN(day),model`)
+        .all(id, from, through);
+    const totals = empty();
+    const models = new Map();
+    for (const { model, ...value } of byModel) {
+        add(totals, value);
+        models.set(model, value);
+    }
+    return { models, totals };
+}
+export function report(db, id, days, now, detail = true) {
     if (![1, 7, 30].includes(days))
         throw Error("INVALID_REQUEST");
     prune(db, now);
     const through = date(now), from = date(now, days - 1);
-    const totals = empty(), models = new Map(), daily = new Map();
-    for (let i = days - 1; i >= 0; i--)
+    const { totals, models } = aggregate(db, id, from, through);
+    const previous = detail && days * 2 <= 30
+        ? aggregate(db, id, date(now, days * 2 - 1), date(now, days))
+        : undefined;
+    const limits = budget(db, id);
+    const window = Math.max(days, 8);
+    const daily = new Map();
+    for (let i = window - 1; i >= 0; i--)
         daily.set(date(now, i), empty());
-    for (const row of db
-        .prepare(`SELECT *,input+cached+output AS total FROM usage_daily WHERE id=? AND day BETWEEN ? AND ? ORDER BY day,model`)
-        .iterate(id, from, through)) {
-        const model = models.get(row.model) ?? empty();
-        add(model, row);
-        models.set(row.model, model);
-        add(daily.get(row.day), row);
-        add(totals, row);
+    for (const { day, ...value } of db
+        .prepare(`SELECT day,${sums} FROM usage_daily WHERE id=? AND day BETWEEN ? AND ? GROUP BY day`)
+        .all(id, date(now, window - 1), through))
+        daily.set(day, value);
+    const history = [...daily.values()].slice(-8);
+    const today = history[7];
+    const used = {
+        dayTokens: today.total,
+        dayRequests: today.requests,
+        weekTokens: 0,
+        weekRequests: 0,
+    };
+    for (const d of history.slice(1)) {
+        used.weekTokens += d.total;
+        used.weekRequests += d.requests;
     }
-    const timing = db
-        .prepare(`SELECT
-    ROUND(SUM(first_ms)*1.0/SUM(first_n)) AS firstMs,
-    ROUND(SUM(text_ms)*1.0/SUM(text_n)) AS textMs,
-    ROUND(SUM(generation_ms)*1.0/SUM(text_n)) AS generationMs
-    FROM stream_daily WHERE id=? AND day BETWEEN ? AND ?`)
-        .get(id, from, through);
-    const interruptions = db
-        .prepare(`SELECT stage,SUM(n) AS count FROM stream_daily
-    WHERE id=? AND day BETWEEN ? AND ? AND outcome='failed' GROUP BY stage ORDER BY stage`)
+    const timingRows = db
+        .prepare(`SELECT model,SUM(first_ms) AS firstMs,SUM(first_n) AS firstN,
+    SUM(text_ms) AS textMs,SUM(text_n) AS n,SUM(generation_ms) AS generationMs
+    FROM stream_daily WHERE id=? AND day BETWEEN ? AND ? GROUP BY model`)
         .all(id, from, through);
+    const texts = new Map();
+    let first = 0, firstN = 0, text = 0, textN = 0, generation = 0;
+    for (const r of timingRows) {
+        const n = Number(r.n);
+        first += Number(r.firstMs);
+        firstN += Number(r.firstN);
+        text += Number(r.textMs);
+        textN += n;
+        generation += Number(r.generationMs);
+        texts.set(String(r.model), {
+            n,
+            avg: n ? Math.round(Number(r.textMs) / n) : null,
+        });
+    }
+    const timing = {
+        firstMs: firstN ? Math.round(first / firstN) : null,
+        textMs: textN ? Math.round(text / textN) : null,
+        generationMs: textN ? Math.round(generation / textN) : null,
+    };
+    const hist = detail ? latency(db, id, from, through) : undefined;
+    const interruptions = !detail
+        ? []
+        : db
+            .prepare(`SELECT stage,SUM(n) AS count FROM stream_daily
+    WHERE id=? AND day BETWEEN ? AND ? AND outcome='failed' GROUP BY stage ORDER BY stage`)
+            .all(id, from, through);
     const speeds = new Map(db
         .prepare(`SELECT model,SUM(n) AS samples, ROUND(1000.0*SUM(output)/SUM(ms),2) AS tps FROM speed_daily WHERE id=? AND day BETWEEN ? AND ? GROUP BY model`)
         .all(id, from, through)
         .map((r) => [String(r.model), r]));
-    const texts = new Map(db
-        .prepare(`SELECT model,SUM(text_n) AS n,ROUND(SUM(text_ms)*1.0/SUM(text_n)) AS avg FROM stream_daily WHERE id=? AND day BETWEEN ? AND ? GROUP BY model`)
-        .all(id, from, through)
-        .map((r) => [String(r.model), r]));
-    const limits = budget(db, id);
-    const used = db
-        .prepare(`SELECT COALESCE(SUM(CASE WHEN day=? THEN input+cached+output END),0) AS dayTokens,COALESCE(SUM(CASE WHEN day=? THEN requests END),0) AS dayRequests,COALESCE(SUM(input+cached+output),0) AS weekTokens,COALESCE(SUM(requests),0) AS weekRequests FROM usage_daily WHERE id=? AND day BETWEEN ? AND ?`)
-        .get(through, through, id, date(now, 6), through);
+    const contributors = detail && Object.keys(limits).length
+        ? db
+            .prepare(`
+      SELECT model,SUM(CASE WHEN day=? THEN input+cached+output ELSE 0 END) AS dayTokens,
+        SUM(CASE WHEN day=? THEN requests ELSE 0 END) AS dayRequests,
+        SUM(input+cached+output) AS weekTokens,SUM(requests) AS weekRequests
+      FROM usage_daily WHERE id=? AND day BETWEEN ? AND ? GROUP BY model`)
+            .all(through, through, id, date(now, 6), through)
+        : [];
     const alerts = fields.filter((k) => limits[k] !== undefined && used[k] >= limits[k]);
     return {
+        detail,
+        latency: hist?.overall,
+        previous: previous
+            ? {
+                from: date(now, days * 2 - 1),
+                through: date(now, days),
+                totals: previous.totals,
+            }
+            : null,
+        progress: progress(limits, used, history, now),
+        contributors,
         limits,
         used,
         alerts,
@@ -131,6 +201,15 @@ export function report(db, id, days, now) {
             return {
                 model,
                 ...value,
+                latency: hist ? distribution(hist.models.get(model)) : undefined,
+                previous: previous?.models.get(model) ?? null,
+                tokenSharePct: totals.total
+                    ? Math.round((1000 * value.total) / totals.total) / 10
+                    : null,
+                successPct: value.requests > value.cancelled
+                    ? Math.round((1000 * value.completed) / (value.requests - value.cancelled)) / 10
+                    : null,
+                limitedPct: Math.round((1000 * value.limited) / value.requests) / 10,
                 avgMs: Math.round(value.elapsed / value.requests),
                 textMs: text?.avg == null ? null : Number(text.avg),
                 textSamples: Number(text?.n ?? 0),
@@ -140,6 +219,6 @@ export function report(db, id, days, now) {
                 failurePct: Math.round((100 * value.failed) / value.requests),
             };
         }).sort((a, b) => b.total - a.total || b.requests - a.requests),
-        daily: Array.from(daily, ([day, value]) => ({ day, ...value })),
+        daily: Array.from(daily, ([day, value]) => ({ day, ...value })).slice(-days),
     };
 }

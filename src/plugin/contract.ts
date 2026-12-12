@@ -80,6 +80,7 @@ const actions = {
   unfavorite: "model",
   recent: "model",
   usage: "period",
+  "usage-summary": "period",
   "clear-usage": "period",
 } as const;
 export type Action = keyof typeof actions;

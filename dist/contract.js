@@ -32,6 +32,7 @@ const actions = {
     unfavorite: "model",
     recent: "model",
     usage: "period",
+    "usage-summary": "period",
     "clear-usage": "period",
 };
 export function isAction(value) {

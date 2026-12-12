@@ -107,9 +107,13 @@ try {
     if (trace.length > 24) trace.shift();
   };
   let watchedRevisions = 0;
+  let summaries = 0,
+    details = 0;
   page.on("request", (req) => {
     record(req, "start");
     const headers = req.headers();
+    if (headers["x-connect-action"] === "usage-summary") summaries++;
+    if (headers["x-connect-action"] === "usage") details++;
     if (
       headers["x-connect-action"] === "revision" &&
       headers["x-connect-since"] !== undefined
@@ -446,6 +450,8 @@ try {
   await visible("Response verified");
   await visible("Recent");
   const usage = page.locator(".cg-usage").first();
+  assert.ok(summaries > 0);
+  assert.equal(details, 0);
   await usage.getByText("Local usage", { exact: true }).click();
   await usage
     .locator(".cg-metrics")
@@ -456,6 +462,23 @@ try {
   await usage.getByText("Avg first text", { exact: true }).waitFor();
   await usage.getByText("Avg after first text", { exact: true }).waitFor();
   await visible("Compare models");
+  assert.ok(details > 0);
+  await usage
+    .locator(".cg-latency")
+    .first()
+    .getByText(/Completion · n=1 · small sample/)
+    .waitFor();
+  await usage
+    .getByRole("combobox", { name: "Sort comparison" })
+    .selectOption("p95");
+  const single = page.waitForEvent("download");
+  await click("Model JSON");
+  const selected = JSON.parse(
+    readFileSync(await (await single).path(), "utf8"),
+  );
+  assert.equal(selected.model.model, "gpt-6.3-sol");
+  assert.equal(selected.model.latency.text.n, 1);
+  assert.equal(selected.daily, undefined);
   await usage.getByText("Local budgets", { exact: true }).click();
   await usage.getByRole("spinbutton", { name: "Daily requests" }).fill("1");
   await click("Save budgets");
@@ -467,6 +490,8 @@ try {
     const content = readFileSync(await file.path(), "utf8");
     if (extension === "csv") assert.match(content, /"model".*"gpt-6.3-sol"/);
     else assert.equal(JSON.parse(content).limits.dayRequests, 1);
+    if (extension === "csv") assert.match(content, /completionP95Ms/);
+    else assert.equal(JSON.parse(content).latency.completion.n, 1);
     assert.doesNotMatch(
       content,
       /test-access|example.com|분석|개발|Review settings/,

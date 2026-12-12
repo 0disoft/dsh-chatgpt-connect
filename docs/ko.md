@@ -11,7 +11,7 @@ DeepSeek Harness에서 ChatGPT 계정을 브라우저로 연결해 모델을 선
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.22.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.23.0.tgz"
 dsh web --host 127.0.0.1 --port 3081
 ```
 
@@ -33,8 +33,8 @@ dsh web --host 127.0.0.1 --port 3081
 PowerShell에서 설치 파일의 SHA256을 확인한 뒤 설치합니다. 설치한 프로필의 CLI에서 `login --browser`를 실행하면 기본 브라우저를 엽니다. Windows 실기기 검증은 아직 진행 전입니다.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.22.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.22.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.23.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.23.0.tgz"
 ```
 
 긴 인증 정보는 암호화한 뒤 자격 증명 관리자에 나눠 저장합니다. 이전 버전은 이 형식을 읽지 못하므로 다운그레이드하기 전에 현재 버전에서 로그아웃하세요. 삭제된 계정을 가리키던 CLI는 자동으로 다른 계정을 사용하지 않습니다. `account use <id>`로 계정을 선택하거나 `account reset`으로 프로필 기본값을 사용하세요.
@@ -54,6 +54,10 @@ dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.22.0.tgz"
 로컬 사용량에서 요청 전송부터 첫 이벤트와 첫 텍스트까지 걸린 평균 시간, 첫 텍스트부터 종료까지의 평균 시간, 실패한 요청의 중단 단계를 확인할 수 있습니다. 각 평균에는 해당 단계에 도달한 요청만 포함합니다. 기존 기록은 평균 계산에서 제외합니다.
 
 ## 로컬 예산과 모델 비교
+
+**모델별 비교**에서 토큰, 요청 수, 완료 P95로 정렬하고 모델별 CSV와 JSON을 받을 수 있습니다. 오늘과 7일은 진행 중인 기간을 직전 전체 기간과 비교합니다. 30일은 보관 범위 때문에 비교하지 않습니다. 성공률의 분모에서 취소는 제외합니다. 첫 텍스트와 완료 P50·P95는 v0.23 이후 완료 요청의 지연시간 구간 상한입니다. 첫 텍스트가 없으면 해당 표본에서 제외합니다. 표본 수가 20건 미만이면 값의 변동이 클 수 있습니다. 이전 백업도 복원할 수 있지만 이전 버전은 새 사용량 백업을 거부할 수 있습니다.
+
+예산 50%, 80%, 100%에서 경고하고 해당 예산 기간에 가장 많이 사용한 모델을 표시합니다. 직전 7일 중 3일 이상 사용한 경우 7일 평균으로 예상 도달 시각을 계산합니다. 일일 예산은 UTC 자정까지, 7일 예산은 자정마다 가장 오래된 날짜를 빼며 오늘 포함 최대 7일간 예측합니다. 예상 도달 시각이 없으면 표시하지 않습니다.
 
 **로컬 사용량 → 로컬 예산 설정**에서 오늘과 오늘을 포함한 최근 7일의 토큰·요청 수를 지정합니다. 날짜 기준은 UTC입니다. 빈칸은 경고를 끕니다. 설정 화면이 열려 있으면 사용량을 분마다 확인합니다. 이 기기에서 플러그인이 관측한 기록만 사용하며 공식 구독 잔여량을 계산하거나 요청을 차단하지 않습니다.
 

@@ -1,5 +1,12 @@
 # Changes
 
+## 0.23.0
+
+- Record bounded first-text and completion histograms, including optional backup and restore.
+- Compare model outcomes, token share and recent periods. Export individual models as CSV or JSON.
+- Show 50%, 80% and 100% local warnings, top contributors and projected threshold times.
+- Aggregate usage in SQLite and defer detailed reads until the panel opens.
+
 ## 0.22.0
 
 - Compare model capabilities with effective defaults and inspect the last completed response and tool checks.

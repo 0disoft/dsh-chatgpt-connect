@@ -99,7 +99,7 @@ try {
     });
   }
   if (previous) {
-    if (store && /^0\.(1[1-9]|2[01])\./.test(old.version)) {
+    if (store && /^0\.(1[1-9]|2[0-2])\./.test(old.version)) {
       cli("account", "alias", "default", "before");
       assert.equal(prefs.read("default").alias, "before");
     }
@@ -186,7 +186,7 @@ export function apply(ctx){
       assert.equal(cli("status").connected, true);
       assert.equal((await secondary.read()).revision, "work-original");
     }
-    if (store && /^0\.(1[1-9]|2[01])\./.test(old.version)) {
+    if (store && /^0\.(1[1-9]|2[0-2])\./.test(old.version)) {
       cli("account", "alias", "default", "after");
       assert.equal(prefs.read("default").alias, "after");
     }
@@ -203,6 +203,7 @@ export function apply(ctx){
   check(before, manifest.version);
   if (previous) {
     assert.equal(prefs.usage("default").totals.requests, 1);
+    assert.equal(prefs.usage("default").latency?.completion.n, 1);
     assert.deepEqual(prefs.usage("default").alerts, ["dayRequests"]);
     assert.equal(prefs.presets("default")[0].context, 4096);
     assert.equal(prefs.presets("default")[0].description, "Rollback sample");

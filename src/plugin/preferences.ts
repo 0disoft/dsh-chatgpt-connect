@@ -140,8 +140,10 @@ export function preferences(dir?: string, persistent = false) {
           if (attempt.outcome === "completed") change(db, id, remember(model));
         });
       }),
-    usage: (id: string, days = 7, now = Date.now()) =>
-      use((db) => transaction(db, () => report(db, slotId(id), days, now))),
+    usage: (id: string, days = 7, now = Date.now(), detail = true) =>
+      use((db) =>
+        transaction(db, () => report(db, slotId(id), days, now, detail)),
+      ),
     clearUsage: (id: string) =>
       use((db) => {
         db.prepare("DELETE FROM usage_daily WHERE id=?").run(slotId(id));

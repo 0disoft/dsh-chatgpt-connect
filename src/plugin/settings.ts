@@ -212,5 +212,5 @@ export function usageAction(
     prefs.budget(id, value);
   }
   if (op === "clear-usage") prefs.clearUsage(id);
-  return prefs.usage(id, days);
+  return prefs.usage(id, days, Date.now(), op !== "usage-summary");
 }

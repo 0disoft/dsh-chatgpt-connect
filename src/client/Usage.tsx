@@ -15,6 +15,7 @@ export function Usage({
   const [days, period] = useState(7),
     [busy, loading] = useState(false),
     [failed, fail] = useState(false);
+  const expanded = useRef(false);
   const request = useRef<AbortController | null>(null);
   const format = (n: number) => n.toLocaleString(ko ? "ko-KR" : "en-US");
   const show = (data?: ConnectionState["usage"]) => setStats({ account, data });
@@ -26,7 +27,13 @@ export function Usage({
     fail(false);
     try {
       const result = await send(
-        clear ? "clear-usage" : limits ? "budget" : "usage",
+        clear
+          ? "clear-usage"
+          : limits
+            ? "budget"
+            : expanded.current
+              ? "usage"
+              : "usage-summary",
         controller.signal,
         account,
         String(days),
@@ -68,7 +75,22 @@ export function Usage({
           {data.alerts.map((k) => labels(t)[k]).join(", ")}
         </p>
       )}
-      <details className="cg-card cg-usage">
+      {data?.progress
+        .filter((p) => p.stage >= 50 && p.stage < 100)
+        .map((p) => (
+          <p className="cg-alert" key={p.key} role="status">
+            {t("로컬 예산 경고", "Local budget warning")} · {labels(t)[p.key]}{" "}
+            {p.percent}%
+          </p>
+        ))}
+      <details
+        className="cg-card cg-usage"
+        onToggle={(e) => {
+          expanded.current = e.currentTarget.open;
+          if (expanded.current && !data?.detail && !clearing.current)
+            void load();
+        }}
+      >
         <summary>{t("로컬 사용량", "Local usage")}</summary>
         <div className="cg-row">
           <div className="cg-lang">
@@ -110,8 +132,10 @@ export function Usage({
             )}
           </p>
         )}
-        {busy && !data && <p role="status">{t("불러오는 중…", "Loading…")}</p>}
-        {data && v && (
+        {busy && !data?.detail && (
+          <p role="status">{t("불러오는 중…", "Loading…")}</p>
+        )}
+        {data?.detail && v && (
           <>
             <small>
               {data.from} – {data.through} UTC
