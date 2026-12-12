@@ -313,3 +313,95 @@ test(
     );
   },
 );
+
+test("CLI restore only replaces existing usage on explicit apply and rolls back a late failure", (t) => {
+  const { root, dir, p } = setup(t);
+  p.rename("dest", "old");
+  p.record("dest", "old-model", {
+    outcome: "completed",
+    stage: "idle",
+    firstMs: 10,
+    textMs: 15,
+    elapsedMs: 215,
+    tokens: { inputTokens: 20, outputTokens: 40 },
+  });
+  const source = p.backup("work", true);
+  const before = p.backup("dest", true);
+  assert.equal(before.usage?.speed_daily.length, 1);
+  const file = join(root, "history.json");
+  function cli(command: string, account: string, ...flags: string[]) {
+    return spawnSync(
+      process.execPath,
+      ["src/plugin/cli.ts", command, file, "--account", account, ...flags],
+      {
+        env: {
+          ...process.env,
+          HOME: root,
+          USERPROFILE: root,
+          DSH_ROOT: join(root, "absent"),
+        },
+        encoding: "utf8",
+      },
+    );
+  }
+  const backup = cli("backup", "work", "--include-usage");
+  assert.equal(backup.status, 0, backup.stderr);
+  const preview = cli("restore", "dest", "--include-usage");
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.equal(JSON.parse(preview.stdout).applied, false);
+  assert.deepEqual(p.backup("dest", true), before);
+
+  const db = new DatabaseSync(join(dir, "preferences.sqlite"));
+  try {
+    db.exec(
+      "CREATE TRIGGER reject_sample BEFORE INSERT ON speed_daily WHEN NEW.id='dest' BEGIN SELECT RAISE(ABORT,'fixture'); END;",
+    );
+    assert.equal(
+      cli("restore", "dest", "--apply", "--include-usage").status,
+      1,
+    );
+    assert.deepEqual(p.backup("dest", true), before);
+    db.exec("DROP TRIGGER reject_sample");
+  } finally {
+    db.close();
+  }
+  const settings = cli("restore", "dest", "--apply");
+  assert.equal(settings.status, 0, settings.stderr);
+  assert.deepEqual(p.backup("dest", true), { ...source, usage: before.usage });
+  const full = cli("restore", "dest", "--apply", "--include-usage");
+  assert.equal(full.status, 0, full.stderr);
+  assert.deepEqual(p.backup("dest", true), source);
+  assert.deepEqual(p.backup("work", true), source);
+  assert.deepEqual(p.read("dest").recent, ["old-model"]);
+});
+
+test("restore ages all three usage tables against the destination UTC day", (t) => {
+  const now = Date.UTC(2026, 0, 20);
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const { p } = setup(t);
+  const day = 86400000;
+  p.record(
+    "work",
+    "boundary",
+    {
+      outcome: "completed",
+      stage: "idle",
+      firstMs: 1,
+      textMs: 2,
+      elapsedMs: 10,
+      tokens: { inputTokens: 1, outputTokens: 1 },
+    },
+    now + day,
+  );
+  t.mock.timers.tick(day);
+  const saved = p.backup("work", true);
+  assert.equal(saved.usage?.usage_daily.length, 2);
+  t.mock.timers.tick(29 * day);
+  p.restore("dest", saved, true, true);
+  const result = p.backup("dest", true);
+  for (const table of ["usage_daily", "stream_daily", "speed_daily"])
+    assert.deepEqual(
+      result.usage?.[table].map((row) => row.model),
+      ["boundary"],
+    );
+});
