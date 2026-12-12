@@ -148,3 +148,52 @@ test("a rolling forecast drops expiring requests before a midnight crossing", (t
   p.usage("work", 30, now + 30 * day);
   assert.equal(p.usage("work", 30, now).latency?.completion.n, 0);
 });
+
+test("percentiles pool repeated buckets across UTC days and models only inside the selected account and window", (t) => {
+  const p = fixture(t);
+  function record(
+    model: string,
+    age: number,
+    count: number,
+    elapsedMs: number,
+    textMs: number,
+    account = "work",
+  ) {
+    for (let i = 0; i < count; i++)
+      p.record(account, model, { ...ok, elapsedMs, textMs }, now - age * day);
+  }
+  record("a", 7, 1, 1000, 100);
+  record("a", 6, 8, 100, 10);
+  record("a", 0, 2, 100, 10);
+  record("a", 0, 9, 500, 50);
+  record("a", 0, 1, 1000, 100);
+  record("b", 1, 1, 500, 50);
+  record("b", 1, 1, 1000, 100);
+  record("a", 0, 1, 1000, 100, "other");
+
+  const today = p.usage("work", 1, now);
+  assert.deepEqual(today.latency, {
+    completion: { n: 12, p50: 500, p95: 1000 },
+    text: { n: 12, p50: 50, p95: 100 },
+  });
+  const week = p.usage("work", 7, now);
+  // For a, ranks 10 and 19 are exactly the ends of the first two buckets.
+  assert.deepEqual(week.models.find((m) => m.model === "a")?.latency, {
+    completion: { n: 20, p50: 100, p95: 500 },
+    text: { n: 20, p50: 10, p95: 50 },
+  });
+  assert.deepEqual(week.models.find((m) => m.model === "b")?.latency, {
+    completion: { n: 2, p50: 500, p95: 1000 },
+    text: { n: 2, p50: 50, p95: 100 },
+  });
+  assert.deepEqual(week.latency, {
+    completion: { n: 22, p50: 500, p95: 1000 },
+    text: { n: 22, p50: 50, p95: 100 },
+  });
+  const month = p.usage("work", 30, now);
+  assert.deepEqual(month.models.find((m) => m.model === "a")?.latency, {
+    completion: { n: 21, p50: 500, p95: 1000 },
+    text: { n: 21, p50: 50, p95: 100 },
+  });
+  assert.equal(month.latency?.completion.n, 23);
+});
