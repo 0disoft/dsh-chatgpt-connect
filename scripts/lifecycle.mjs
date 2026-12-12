@@ -9,7 +9,7 @@ import {
   rmSync,
   existsSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { preferences } from "../dist/preferences.js";
@@ -72,7 +72,8 @@ const selected =
 try {
   const start = previous ? resolve(previous) : archive;
   const old = JSON.parse(
-    execFileSync("tar", ["xOf", start, "package/package.json"], {
+    execFileSync("tar", ["xOf", basename(start), "package/package.json"], {
+      cwd: dirname(start),
       encoding: "utf8",
     }),
   );
