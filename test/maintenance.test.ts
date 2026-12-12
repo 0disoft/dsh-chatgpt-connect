@@ -1,7 +1,16 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { readBackupFile } from "../src/plugin/backup.ts";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
@@ -239,4 +248,28 @@ test("restore bounds timing and speed samples by the matching daily attempts", (
   assert.equal(model.requests, 2);
   assert.equal(model.textSamples, 1);
   assert.equal(model.speedSamples, 1);
+});
+
+test("restore enforces the byte limit on a regular file and rejects links", (t) => {
+  const { root, p } = setup(t);
+  const path = join(root, "settings.json");
+  const text = JSON.stringify(p.backup("work"));
+  const padding = 8 * 1024 * 1024 - Buffer.byteLength(text);
+  writeFileSync(path, text + " ".repeat(padding));
+  assert.deepEqual(readBackupFile(path), JSON.parse(text));
+  assert.throws(() => readBackupFile(root), /INVALID_BACKUP/);
+  if (process.platform !== "win32") {
+    const link = join(root, "linked.json");
+    symlinkSync(path, link);
+    assert.throws(() => readBackupFile(link), /INVALID_BACKUP/);
+  }
+  appendFileSync(path, " ");
+  const result = spawnSync(
+    process.execPath,
+    ["src/plugin/cli.ts", "restore", path, "--account", "dest", "--apply"],
+    { env: { ...process.env, HOME: root, USERPROFILE: root }, encoding: "utf8" },
+  );
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /INVALID_BACKUP/);
+  assert.equal(p.revision("dest"), 0);
 });

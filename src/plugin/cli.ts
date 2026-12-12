@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { checkUpdate } from "./update.ts";
-import { writeFileSync, lstatSync } from "node:fs";
+import { writeFileSync } from "node:fs";
+import { backupLimit, readBackupFile } from "./backup.ts";
 import { csv } from "./export.ts";
 import { matrix, support, inspectHarness, supported } from "./harness.ts";
 import { preferences } from "./preferences.ts";
@@ -211,11 +212,10 @@ async function main() {
     const usage = flags.includes("--include-usage"),
       apply = flags.includes("--apply");
     const { accountId } = await selected(explicit);
-    const limit = 8 * 1024 * 1024;
     if (command === "backup") {
       const text =
         JSON.stringify(prefs.backup(accountId, usage), null, 2) + "\n";
-      if (Buffer.byteLength(text) > limit) throw Error("INVALID_BACKUP");
+      if (Buffer.byteLength(text) > backupLimit) throw Error("INVALID_BACKUP");
       try {
         writeFileSync(file, text, { flag: "wx", mode: 0o600 });
       } catch {
@@ -225,9 +225,7 @@ async function main() {
     }
     let input;
     try {
-      const info = lstatSync(file);
-      if (!info.isFile() || info.size > limit) throw Error();
-      input = JSON.parse(readFileSync(file, "utf8"));
+      input = readBackupFile(file);
     } catch {
       throw Error("INVALID_BACKUP");
     }

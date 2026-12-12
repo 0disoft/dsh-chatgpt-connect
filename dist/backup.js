@@ -1,3 +1,4 @@
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, } from "node:fs";
 import { budget, presets, preset, setBudget } from "./operations.js";
 const tables = {
     usage_daily: "day,model,requests,completed,failed,cancelled,limited,reported,input,cached,output,reasoning,elapsed",
@@ -12,6 +13,37 @@ function day(offset = 0) {
 function requireValid(ok) {
     if (!ok)
         throw Error("INVALID_BACKUP");
+}
+export const backupLimit = 8 * 1024 * 1024;
+export function readBackupFile(file) {
+    const expected = lstatSync(file, { bigint: true });
+    requireValid(expected.isFile() && expected.size <= backupLimit);
+    const fd = openSync(file, constants.O_RDONLY |
+        (constants.O_NOFOLLOW ?? 0) |
+        (constants.O_NONBLOCK ?? 0));
+    try {
+        // Bind the path check to the opened file, including on platforms without O_NOFOLLOW.
+        const opened = fstatSync(fd, { bigint: true });
+        requireValid(opened.isFile() &&
+            opened.dev === expected.dev &&
+            opened.ino === expected.ino &&
+            opened.size === expected.size &&
+            opened.mtimeNs === expected.mtimeNs);
+        const size = Number(opened.size);
+        const data = Buffer.alloc(size);
+        let offset = 0;
+        while (offset < size) {
+            const n = readSync(fd, data, offset, size - offset, offset);
+            requireValid(n > 0);
+            offset += n;
+        }
+        const final = fstatSync(fd, { bigint: true });
+        requireValid(final.size === opened.size && final.mtimeNs === opened.mtimeNs);
+        return JSON.parse(data.toString("utf8"));
+    }
+    finally {
+        closeSync(fd);
+    }
 }
 function object(value, keys) {
     requireValid(value &&
