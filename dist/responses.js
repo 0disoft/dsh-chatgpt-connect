@@ -60,9 +60,11 @@ export async function* generate(catalog, options, prepared) {
             clock.close();
             if (e instanceof LlmError && e.code === "AUTH") {
                 // Repair the session for the next turn without replaying a billed POST.
-                if (e.failure.status === 401 && !options.signal?.aborted)
-                    await catalog.recover(auth);
-                catalog.clear(auth.scope);
+                const renewed = e.failure.status === 401 && !options.signal?.aborted
+                    ? await catalog.recover(auth)
+                    : null;
+                if (!renewed)
+                    catalog.clear(auth.scope);
             }
             throw e;
         }

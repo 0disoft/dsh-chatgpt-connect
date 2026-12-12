@@ -104,3 +104,34 @@ test("host IDs use persistent UUIDs and reject malformed files", (t) => {
     assert.throws(() => hostID(dir), /HOST_ID/);
   }
 });
+
+test("a renewed 401 leaves an accepted parallel stream alive without replay", async () => {
+  let state = expired;
+  let posts = 0;
+  const c = new Catalog(
+    async (failed) => {
+      if (failed) state = updated;
+      return state;
+    },
+    async (_, init) => {
+      if (init?.method === "GET") return visible();
+      if (++posts === 2) return new Response(null, { status: 401 });
+      return new Response(
+        'data: {"type":"response.output_text.delta","delta":"ok"}\n\n' +
+          'data: {"type":"response.completed","response":{"status":"completed","output":[]}}\n\n',
+      );
+    },
+  );
+  const options = { model, provider, messages: [] };
+  const peer = generate(c, options);
+  try {
+    assert.equal((await peer.next()).value?.type, "block-start");
+    assert.equal((await peer.next()).value?.type, "text-delta");
+    await assert.rejects(Array.fromAsync(generate(c, options)), { code: "AUTH" });
+    assert.equal((await Array.fromAsync(peer)).at(-1)?.type, "finish");
+    assert.equal((await c.resolve(model)).auth.access, updated.access);
+    assert.equal(posts, 2);
+  } finally {
+    await peer.return(undefined);
+  }
+});
