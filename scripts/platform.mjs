@@ -1,4 +1,5 @@
 import { hostRoot } from "../src/plugin/platform.ts";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -16,13 +17,18 @@ export const installedCli = (profile) =>
     "dist",
     "cli.js",
   );
+const preload = fileURLToPath(new URL("./isolated-home.cjs", import.meta.url));
 export const isolated = (root) => ({
-  // Keep macOS Keychain on the runner's user domain while the CLI and
-  // Harness store all fixture files and registration IDs in the temporary home.
   ...(process.platform === "darwin"
-    ? { CFFIXED_USER_HOME: process.env.CFFIXED_USER_HOME || process.env.HOME }
-    : {}),
-  HOME: root,
-  USERPROFILE: root,
+    ? {
+        CONNECT_FIXTURE_HOME: root,
+        NODE_OPTIONS: [
+          process.env.NODE_OPTIONS,
+          "--require=" + JSON.stringify(preload),
+        ]
+          .filter(Boolean)
+          .join(" "),
+      }
+    : { HOME: root, USERPROFILE: root }),
   DSH_ROOT: dir,
 });
