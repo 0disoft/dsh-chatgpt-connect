@@ -149,3 +149,33 @@ test("typed dispatch publishes committed budget edits and external model changes
   assert.equal(catalog.updated, updated);
   assert.equal(gets, 1);
 });
+
+test("forget notifies other profiles even without prefs or model options", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "connect-forget-"));
+  const reader = preferences(dir, true),
+    writer = preferences(dir, true);
+  const feed = new RevisionFeed(() => reader.revision("work"));
+  t.after(() => {
+    feed.close();
+    reader.close();
+    writer.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  for (const seed of [
+    () => writer.preset("work", "task", "model", {}),
+    () => writer.budget("work", { dayRequests: 2 }),
+    () => writer.observeCatalog("work", []),
+    () => writer.record("work", "model", { outcome: "failed", elapsedMs: 1 }),
+  ]) {
+    seed();
+    const before = feed.sample();
+    const pending = feed.wait(before, new AbortController().signal);
+    writer.forget("work");
+    const after = feed.sample();
+    assert.ok(after > before);
+    assert.equal(await pending, after);
+    assert.equal(reader.revision("other"), 0);
+    writer.forget("work");
+    assert.equal(feed.sample(), after);
+  }
+});

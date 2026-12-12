@@ -91,17 +91,26 @@ export function preferences(dir, persistent = false) {
         }),
         recent: (id, model) => edit(id, remember(model)),
         forget: (id) => use((db) => transaction(db, () => {
-            db.prepare("DELETE FROM prefs WHERE id=?").run(slotId(id));
+            const removedPrefs = db
+                .prepare("DELETE FROM prefs WHERE id=?")
+                .run(slotId(id)).changes;
+            let removedOther = false;
             for (const table of [
                 "local_limits",
                 "model_presets",
                 "catalog_history",
+                "usage_daily",
             ])
-                db.prepare("DELETE FROM " + table + " WHERE id=?").run(id);
+                if (db.prepare("DELETE FROM " + table + " WHERE id=?").run(id).changes)
+                    removedOther = true;
             // A deleted override must never fall through to a different, billable account.
             db.prepare("UPDATE cli SET account='' WHERE account=?").run(id);
-            db.prepare("DELETE FROM model_options WHERE id=?").run(id);
-            db.prepare("DELETE FROM usage_daily WHERE id=?").run(id);
+            const removedOptions = db
+                .prepare("DELETE FROM model_options WHERE id=?")
+                .run(id).changes;
+            // Only prefs and model_options have automatic revision triggers.
+            if (removedOther && !removedPrefs && !removedOptions)
+                ops.bump(db, id);
         })),
         cli: (name) => use((db) => {
             const id = db
