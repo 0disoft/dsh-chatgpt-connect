@@ -1,3 +1,4 @@
+import { record, report, schema } from "./meter.js";
 import { DatabaseSync } from "node:sqlite";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
@@ -11,6 +12,7 @@ export function preferences(dir) {
         const db = new DatabaseSync(path);
         try {
             db.exec(`PRAGMA busy_timeout=1000;
+    ${schema}
     CREATE TABLE IF NOT EXISTS prefs(id TEXT PRIMARY KEY,alias TEXT NOT NULL DEFAULT '',favorites TEXT NOT NULL DEFAULT '[]',recent TEXT NOT NULL DEFAULT '[]');
     CREATE TABLE IF NOT EXISTS model_options(id TEXT,model TEXT,cap INTEGER,effort TEXT,PRIMARY KEY(id,model));
     CREATE TABLE IF NOT EXISTS cli(name TEXT PRIMARY KEY,account TEXT NOT NULL);`);
@@ -68,6 +70,13 @@ export function preferences(dir) {
             else
                 db.prepare("INSERT OR REPLACE INTO model_options VALUES(?,?,?,?)").run(slotId(id), model, value.context ?? null, value.effort ?? null);
         }),
+        record: (id, model, attempt, now = Date.now()) => use((db) => {
+            record(db, slotId(id), model, attempt, now);
+        }),
+        usage: (id, days = 7, now = Date.now()) => use((db) => report(db, slotId(id), days, now)),
+        clearUsage: (id) => use((db) => {
+            db.prepare("DELETE FROM usage_daily WHERE id=?").run(slotId(id));
+        }),
         read: (id) => use((db) => read(db, id)),
         rename: (id, label) => edit(id, (p) => {
             if (label.length > 48 || /[\p{Cc}\p{Cf}]/u.test(label))
@@ -86,6 +95,7 @@ export function preferences(dir) {
             db.exec("BEGIN IMMEDIATE");
             db.prepare("DELETE FROM prefs WHERE id=?").run(slotId(id));
             db.prepare("DELETE FROM model_options WHERE id=?").run(id);
+            db.prepare("DELETE FROM usage_daily WHERE id=?").run(id);
             db.exec("COMMIT");
         }),
         cli: (name) => use((db) => db.prepare("SELECT account FROM cli WHERE name=?").get(name)

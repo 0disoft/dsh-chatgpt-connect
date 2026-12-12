@@ -53,6 +53,7 @@ assert.deepEqual(list, [
   "package/dist/http.js",
   "package/dist/images.js",
   "package/dist/index.js",
+  "package/dist/meter.js",
   "package/dist/payload.js",
   "package/dist/preferences.js",
   "package/dist/refresh.js",

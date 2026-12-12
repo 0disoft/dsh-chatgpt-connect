@@ -2,7 +2,7 @@
 
 An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT registration per Harness profile, discover its available models and use screenshots, streamed text and tools in native or PTC mode.
 
-**v0.12.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.13.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -18,7 +18,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.12.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.13.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
@@ -101,6 +101,21 @@ Harness owns the file, shell, approval, PTC and delegation services. Choose nati
 
 Argument fragments stream as progress. The adapter verifies the offered name, IDs, object-shaped JSON and final response before closing tool blocks. Parallel calls keep independent argument buffers. A dropped stream cannot finalize an outstanding call. An error result is identified in the next turn. Each request uses a snapshot of the current tools. Removed schemas stay unavailable even when older calls and results are replayed. Hosted OpenAI tools remain outside this implementation.
 
+### Local usage
+
+Expand **Local usage** in ChatGPT Connect settings to see today, 7 days or 30 days, including the current UTC day. The panel refreshes every minute while open and visible. Use **Refresh usage** for a fresh local read. The CLI returns the same daily and per-model aggregates as JSON without contacting OpenAI.
+
+```sh
+dsh-chatgpt-connect usage
+dsh-chatgpt-connect usage --days 30 --account work
+```
+
+Counts start with v0.13.0 on this device. Each inference attempt counts once, including model tests and separate calls in a tool loop. Catalog reads, sign-in, mock responses and rejected local inputs do not count. Completed streams include output-limit stops. HTTP 429, other failures and cancellations have separate counters. Average elapsed time covers the request and stream across all outcomes.
+
+Total tokens equal uncached input plus cached input plus output. Reasoning is included in output. Cached input percentage uses all reported input as its denominator. Missing usage is excluded from token sums. These local figures cannot determine subscription balance or cost. Interrupted processes and unavailable storage can leave gaps.
+
+The local preferences database stores daily aggregates by registration and model with no prompts, responses, image data or credentials. Profiles sharing a registration share the history. Reads and writes prune days older than the 30-day window. Sign-out retains history. **Clear history** removes all periods for the current registration. Forgetting the registration also clears its history.
+
 ### Screenshots and model settings
 
 In ChatGPT Connect settings, expand **Model settings** under a model. Enter a smaller context window in tokens or select a supported reasoning level, then choose **Apply**. The window guides Harness context management. An explicit turn effort takes precedence. **Reset** restores the account catalog defaults. Preferences follow the registration across profiles and survive sign-out. Forgetting the registration removes them. Refresh the catalog in other running profiles to pick up changes. Unsupported saved values are ignored after a catalog change.
@@ -172,7 +187,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.12.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.13.0.tgz"
 dsh --profile demo --dump-config
 ```
 
@@ -205,7 +220,7 @@ The first two checks after installation require no account. The last command imp
 
 ## Upgrade verification
 
-To test a scoped 0.11.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
+To test a scoped 0.12.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
 
 ## Performance checks
 

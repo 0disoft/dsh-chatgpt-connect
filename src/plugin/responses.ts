@@ -5,6 +5,7 @@ import {
   type StreamChunk,
 } from "@deepseek-ai/dsh-llm";
 import type { Catalog } from "./catalog.ts";
+import type { Attempt } from "./meter.ts";
 import { prepareImages } from "./images.ts";
 import { request } from "./http.ts";
 import { payload } from "./payload.ts";
@@ -37,6 +38,20 @@ export async function* generate(
     );
     signal.throwIfAborted();
     const body = payload({ ...options, tools: offered }, model, urls);
+    const start = performance.now();
+    let saved = false,
+      tokens: Attempt["tokens"];
+    function save(outcome: Attempt["outcome"]) {
+      if (saved) return;
+      saved = true;
+      try {
+        catalog.onAttempt?.(body.model, {
+          outcome,
+          tokens,
+          elapsedMs: Math.round(performance.now() - start),
+        });
+      } catch {}
+    }
     try {
       const res = await request(
         "responses",
@@ -47,7 +62,9 @@ export async function* generate(
       );
       for await (const chunk of decode(res, signal, offered)) {
         signal.throwIfAborted();
+        if (chunk.type === "usage") tokens = chunk.usage;
         if (chunk.type === "finish") {
+          save("completed");
           // A local preference write must never fail a completed inference.
           try {
             catalog.onModel?.(model.id);
@@ -56,6 +73,13 @@ export async function* generate(
         yield chunk;
       }
     } catch (e) {
+      save(
+        signal.aborted
+          ? "cancelled"
+          : e instanceof LlmError && e.code === "RATE_LIMIT"
+            ? "limited"
+            : "failed",
+      );
       if (e instanceof LlmError && e.code === "AUTH") {
         // Repair the session for the next turn without replaying a billed POST.
         if (e.failure.status === 401 && !options.signal?.aborted)
@@ -63,6 +87,9 @@ export async function* generate(
         catalog.clear(auth.scope);
       }
       throw e;
+    } finally {
+      // Includes early consumer return. Accounting must never trigger a retry.
+      save("cancelled");
     }
   } finally {
     leave();

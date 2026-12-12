@@ -265,3 +265,42 @@
 .cgpc .cg-tune input {
   width: 115px;
 }
+.cgpc .cg-usage summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.cgpc .cg-usage[open] > * + * {
+  margin-top: 9px;
+}
+.cgpc .cg-usage {
+  font-variant-numeric: tabular-nums;
+}
+.cgpc .cg-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr));
+  gap: 8px;
+}
+.cgpc .cg-metrics div {
+  display: grid;
+  background: #8882;
+  padding: 10px;
+  border-radius: 9px;
+}
+.cgpc .cg-metrics b {
+  font-size: 18px;
+}
+.cgpc .cg-days {
+  max-height: 190px;
+  overflow: auto;
+}
+.cgpc .cg-days div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  font-size: 13px;
+}
+.cgpc .cg-days progress {
+  width: 100%;
+  accent-color: #4887ef;
+}

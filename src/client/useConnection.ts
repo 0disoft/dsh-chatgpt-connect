@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import type { View } from "../plugin/web.ts";
 import { publicCode } from "../plugin/errors.ts";
-async function send(
+export async function send<T = View>(
   op: string,
   model = "",
   signal?: AbortSignal,
@@ -9,7 +9,7 @@ async function send(
   target = "",
   label = "",
   showAccounts = false,
-): Promise<View> {
+): Promise<T> {
   const r = await fetch("./chatgpt-connect/settings", {
     method: "POST",
     signal,

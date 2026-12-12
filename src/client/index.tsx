@@ -1,3 +1,4 @@
+import { Usage } from "./Usage.tsx";
 import { Accounts } from "./Accounts.tsx";
 import type { ComponentType } from "react";
 import { useConnection, languageKey } from "./useConnection.ts";
@@ -102,6 +103,13 @@ function Panel({ compact = false }: { compact?: boolean }) {
           <Account {...connection} />
           <Accounts key={connection.state?.accountId} {...connection} />
           <Feedback {...connection} />
+          {connection.active && connection.state?.accountId && (
+            <Usage
+              key={"usage:" + connection.state.accountId}
+              account={connection.state.accountId}
+              {...connection}
+            />
+          )}
           <Models {...connection} />
           <Diagnostics {...connection} />
         </>

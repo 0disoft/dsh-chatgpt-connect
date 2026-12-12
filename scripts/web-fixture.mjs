@@ -81,6 +81,12 @@ export function apply(ctx) {
             type: "response.completed",
             response: {
               status: "completed",
+              usage: {
+                input_tokens: 1200,
+                input_tokens_details: { cached_tokens: 900 },
+                output_tokens: 150,
+                output_tokens_details: { reasoning_tokens: 50 },
+              },
               output: [
                 { type: "message", content: [{ type: "output_text", text }] },
               ],

@@ -196,6 +196,8 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
   const prefs = preferences();
   catalog.attachments = () => ctx.get?.("attachments");
   catalog.options = () => prefs.options(binding.accountId);
+  catalog.onAttempt = (model, attempt) =>
+    prefs.record(binding.accountId, model, attempt);
   catalog.order = () => {
     const p = prefs.read(binding.accountId);
     return [...p.favorites, ...p.recent];

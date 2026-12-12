@@ -144,6 +144,7 @@ export class Catalog {
     }
   }
   order?: () => string[];
+  onAttempt?: (model: string, attempt: import("./meter.ts").Attempt) => void;
   onModel?: (id: string) => void;
   enter() {
     if (this.changing || this.disposed)

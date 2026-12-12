@@ -104,6 +104,7 @@ try {
     check(before, manifest.version);
     if (store) {
       assert.equal(cli("status").connected, true);
+      assert.equal(cli("usage", "--days", "1").totals.requests, 0);
       secondary = await keyring(
         join(root, ".config", "dsh-chatgpt-connect"),
         "work",

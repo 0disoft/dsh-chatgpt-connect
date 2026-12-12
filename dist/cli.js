@@ -121,6 +121,7 @@ async function diagnostics(command, args, explicit) {
         host.provider = profileDirectory() && !explicit ? "configured" : "unknown";
         const catalog = new Catalog(binding.session);
         catalog.options = () => prefs.options(binding.accountId);
+        catalog.onAttempt = (model, attempt) => prefs.record(binding.accountId, model, attempt);
         if (command === "doctor")
             return print(await diagnose(host, binding.manager, catalog));
         if (command === "models") {
@@ -210,6 +211,15 @@ async function main() {
             throw Error("INVALID_REQUEST");
     }
     const [flag] = args;
+    if (command === "usage") {
+        if (args.length &&
+            !(args.length === 2 &&
+                flag === "--days" &&
+                ["1", "7", "30"].includes(args[1])))
+            throw Error("INVALID_REQUEST");
+        const { accountId } = await selected(explicit);
+        return console.log(JSON.stringify({ accountId, ...prefs.usage(accountId, Number(args[1] ?? 7)) }, null, 2));
+    }
     if (command === "--version" && !args.length)
         return console.log(pkg.version);
     if ((command === "doctor" &&
@@ -224,7 +234,7 @@ async function main() {
     if (!["login", "status", "logout", "forget"].includes(command) ||
         (args.length &&
             !(args.length === 1 && command === "login" && flag === "--firefox"))) {
-        console.log("dsh-chatgpt-connect account add <id> [--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect accounts | login [--firefox] | status | logout | forget | doctor [--json] | models | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).");
+        console.log("dsh-chatgpt-connect account add <id> [--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect accounts | login [--firefox] | status | logout | forget | doctor [--json] | models | usage [--days 1|7|30] | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).");
         if (command && command !== "--help")
             process.exitCode = 2;
         return;

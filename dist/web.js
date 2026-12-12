@@ -361,6 +361,14 @@ export function mount(ctx, catalog, binding, registered) {
                         req.headers["x-connect-account"] !== binding.accountId)
                         throw Error("SESSION_CHANGED");
                     const target = String(req.headers["x-connect-target"] ?? "");
+                    if (op === "usage" || op === "clear-usage") {
+                        if (!["1", "7", "30"].includes(target))
+                            throw Error("INVALID_REQUEST");
+                        if (op === "clear-usage")
+                            prefs.clearUsage(binding.accountId);
+                        res.end(JSON.stringify(prefs.usage(binding.accountId, Number(target))));
+                        return;
+                    }
                     const label = decodeURIComponent(String(req.headers["x-connect-label"] ?? ""));
                     const data = await ui.action(op, model, signal, target, label, String(req.headers["x-connect-options"] ?? ""));
                     if (!data.switched && !data.report && !data.url) {

@@ -123,6 +123,7 @@ export class Catalog {
         }
     }
     order;
+    onAttempt;
     onModel;
     enter() {
         if (this.changing || this.disposed)

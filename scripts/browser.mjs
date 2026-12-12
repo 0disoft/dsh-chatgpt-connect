@@ -148,6 +148,12 @@ try {
   if (!draft.isClosed()) await draft.close();
   await visible("Connected");
   assert.equal((await store.read()).grant.access, "test-access");
+  await page.bringToFront();
+  await page.getByRole("textbox", { name: "New account ID" }).fill("demo");
+  await page
+    .locator("button:enabled")
+    .filter({ hasText: /^Add account$/ })
+    .waitFor();
   const consent = context.waitForEvent("page", { timeout: 15000 });
   await click("Add account");
   const approval = await consent;
@@ -283,8 +289,28 @@ try {
   await click("Test response");
   await visible("Response verified");
   await visible("Recent");
+  const usage = page.locator(".cg-usage").first();
+  await usage.getByText("Local usage", { exact: true }).click();
+  await usage
+    .locator(".cg-metrics")
+    .getByText("1,350", { exact: true })
+    .waitFor();
+  await visible("75%");
+  await click("30 days");
+  await usage.getByText("Daily tokens").click();
+  await page.waitForFunction(
+    () => document.querySelectorAll(".cg-days progress").length === 30,
+  );
+  await click("Today");
+  await usage
+    .locator(".cg-metrics")
+    .getByText("1,350", { exact: true })
+    .waitFor();
   await click("한국어");
   await visible("응답 테스트 통과");
+  await visible("총 토큰");
+  if (process.env.USAGE_PREVIEW)
+    await usage.screenshot({ path: resolve(process.env.USAGE_PREVIEW) });
   if (process.env.UI_PREVIEW)
     await page
       .locator(".cgpc")
@@ -299,6 +325,10 @@ try {
       .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   );
   await page.setViewportSize({ width: 1280, height: 940 });
+  page.once("dialog", (d) => d.accept());
+  await click("사용량 기록 삭제");
+  await visible("이 기간의 요청이 없어요.");
+  console.log("Local usage, date range, token totals and deletion passed");
   await page.getByText("Models", { exact: true }).first().click();
   await click("계정 관리");
   await visible("연결됨");
