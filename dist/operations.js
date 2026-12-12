@@ -1,3 +1,4 @@
+import { presetLimits } from "./contract.js";
 // Only fixed statements used for request accounting. Bind values on every call.
 const accounting = new WeakMap();
 export function accountingStatement(db, sql) {
@@ -35,11 +36,17 @@ export function budget(db, id) {
     return JSON.parse(String(db.prepare("SELECT limits FROM local_limits WHERE id=?").get(id)
         ?.limits ?? "{}"));
 }
+export function validBudget(value) {
+    return (value !== null &&
+        typeof value === "object" &&
+        !Array.isArray(value) &&
+        Object.entries(value).every(([k, v]) => fields.some((f) => f === k) &&
+            typeof v === "number" &&
+            Number.isSafeInteger(v) &&
+            v > 0));
+}
 export function setBudget(db, id, value) {
-    if (!value ||
-        typeof value !== "object" ||
-        Array.isArray(value) ||
-        Object.entries(value).some(([k, v]) => !fields.some((f) => f === k) || !Number.isSafeInteger(v) || v <= 0))
+    if (!validBudget(value))
         throw Error("INVALID_REQUEST");
     db.prepare("INSERT OR REPLACE INTO local_limits VALUES(?,?)").run(id, JSON.stringify(value));
     bump(db, id);
@@ -57,12 +64,12 @@ export function presets(db, id) {
 }
 export function preset(db, id, name, model, options) {
     if (!name.trim() ||
-        name.length > 48 ||
+        name.length > presetLimits.nameLength ||
         /[\p{Cc}\p{Cf}]/u.test(name) ||
         !model)
         throw Error("INVALID_REQUEST");
     if (options) {
-        if (presets(db, id).length >= 32 &&
+        if (presets(db, id).length >= presetLimits.count &&
             !db
                 .prepare("SELECT 1 FROM model_presets WHERE id=? AND name=?")
                 .get(id, name.trim()))

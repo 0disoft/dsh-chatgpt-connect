@@ -1,5 +1,6 @@
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, readSync, unlinkSync, writeFileSync, } from "node:fs";
-import { budget, presets, preset, setBudget } from "./operations.js";
+import { presetLimits } from "./contract.js";
+import { budget, presets, preset, setBudget, validBudget, } from "./operations.js";
 const tables = {
     usage_daily: "day,model,requests,completed,failed,cancelled,limited,reported,input,cached,output,reasoning,elapsed",
     stream_daily: "day,model,stage,outcome,n,first_n,first_ms,text_n,text_ms,generation_ms",
@@ -89,11 +90,9 @@ function validate(data, usage) {
     for (const model of data.favorites)
         text(model);
     requireValid(new Set(data.favorites).size === data.favorites.length);
-    object(data.budget, "dayTokens,dayRequests,weekTokens,weekRequests");
-    for (const n of Object.values(data.budget))
-        requireValid(typeof n === "number" && Number.isSafeInteger(n) && n > 0);
+    requireValid(validBudget(data.budget));
     rows(data.models);
-    rows(data.presets, 32);
+    rows(data.presets, presetLimits.count);
     for (const [kind, list] of [
         ["models", data.models],
         ["presets", data.presets],
@@ -105,7 +104,7 @@ function validate(data, usage) {
                 : "name,model,context,effort");
             text(row.model);
             const key = kind === "models" ? row.model : row.name;
-            text(key, kind === "models" ? 512 : 48);
+            text(key, kind === "models" ? 512 : presetLimits.nameLength);
             requireValid(!seen.has(key) && key.trim() === key);
             seen.add(key);
             if (row.context !== undefined)

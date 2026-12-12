@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { filterModels } from "../plugin/contract.ts";
+import { filterModels, presetLimits } from "../plugin/contract.ts";
 import { Presets, CatalogChanges } from "./ModelTools.tsx";
 import type { ConnectionState } from "./useConnection.ts";
 export function Models({
@@ -277,7 +277,7 @@ export function Models({
                           {t("프리셋 이름", "Preset name")}
                           <input
                             name="name"
-                            maxLength={48}
+                            maxLength={presetLimits.nameLength}
                             disabled={disabled}
                           />
                         </label>

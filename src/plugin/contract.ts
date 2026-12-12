@@ -1,5 +1,6 @@
 import type { Preferences } from "./preferences.ts";
 import type { Report } from "./doctor.ts";
+export const presetLimits = { nameLength: 48, count: 32 } as const;
 export interface View {
   revision?: number;
   presets?: import("./operations.ts").Preset[];

@@ -10,7 +10,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import { budget, presets, preset, setBudget } from "./operations.ts";
+import { presetLimits } from "./contract.ts";
+import {
+  budget,
+  presets,
+  preset,
+  setBudget,
+  validBudget,
+} from "./operations.ts";
 import type { Preferences } from "./preferences.ts";
 
 const tables = {
@@ -118,11 +125,9 @@ function validate(data: unknown, usage: boolean) {
   rows(data.favorites);
   for (const model of data.favorites) text(model);
   requireValid(new Set(data.favorites).size === data.favorites.length);
-  object(data.budget, "dayTokens,dayRequests,weekTokens,weekRequests");
-  for (const n of Object.values(data.budget))
-    requireValid(typeof n === "number" && Number.isSafeInteger(n) && n > 0);
+  requireValid(validBudget(data.budget));
   rows(data.models);
-  rows(data.presets, 32);
+  rows(data.presets, presetLimits.count);
   for (const [kind, list] of [
     ["models", data.models],
     ["presets", data.presets],
@@ -137,7 +142,7 @@ function validate(data: unknown, usage: boolean) {
       );
       text(row.model);
       const key = kind === "models" ? row.model : row.name;
-      text(key, kind === "models" ? 512 : 48);
+      text(key, kind === "models" ? 512 : presetLimits.nameLength);
       requireValid(!seen.has(key) && key.trim() === key);
       seen.add(key);
       if (row.context !== undefined)

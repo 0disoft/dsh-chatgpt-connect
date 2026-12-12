@@ -1,3 +1,4 @@
+export const presetLimits = { nameLength: 48, count: 32 };
 // Browser-safe wire contract. The server still verifies peer ownership before parsing.
 const actions = {
     status: "none",

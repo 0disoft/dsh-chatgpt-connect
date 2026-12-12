@@ -1,3 +1,4 @@
+import { presetLimits } from "./contract.ts";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type { LlmResolvedModelInfo } from "@deepseek-ai/dsh-llm";
 import type { ModelOptions } from "./preferences.ts";
@@ -61,17 +62,22 @@ export function budget(db: DatabaseSync, id: string): Budget {
     ),
   );
 }
-export function setBudget(db: DatabaseSync, id: string, value: Budget) {
-  if (
-    !value ||
-    typeof value !== "object" ||
-    Array.isArray(value) ||
-    Object.entries(value).some(
+export function validBudget(value: unknown): value is Budget {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.entries(value).every(
       ([k, v]) =>
-        !fields.some((f) => f === k) || !Number.isSafeInteger(v) || v <= 0,
+        fields.some((f) => f === k) &&
+        typeof v === "number" &&
+        Number.isSafeInteger(v) &&
+        v > 0,
     )
-  )
-    throw Error("INVALID_REQUEST");
+  );
+}
+export function setBudget(db: DatabaseSync, id: string, value: Budget) {
+  if (!validBudget(value)) throw Error("INVALID_REQUEST");
   db.prepare("INSERT OR REPLACE INTO local_limits VALUES(?,?)").run(
     id,
     JSON.stringify(value),
@@ -100,14 +106,14 @@ export function preset(
 ) {
   if (
     !name.trim() ||
-    name.length > 48 ||
+    name.length > presetLimits.nameLength ||
     /[\p{Cc}\p{Cf}]/u.test(name) ||
     !model
   )
     throw Error("INVALID_REQUEST");
   if (options) {
     if (
-      presets(db, id).length >= 32 &&
+      presets(db, id).length >= presetLimits.count &&
       !db
         .prepare("SELECT 1 FROM model_presets WHERE id=? AND name=?")
         .get(id, name.trim())
