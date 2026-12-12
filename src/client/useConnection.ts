@@ -2,6 +2,7 @@ import { panelRequests, confirmProfile } from "./requests.ts";
 import {
   rankModels,
   requestHeaders,
+  usesSelectedModel,
   type Action,
   type Reply,
   type PanelArgs,
@@ -120,7 +121,7 @@ export function useConnection(compact: boolean) {
         op,
         signal,
         state?.accountId,
-        op === "test" || op === "test-tool" ? selected?.id : target,
+        usesSelectedModel(op) ? selected?.id : target,
         label,
         managing || op === "accounts",
       );

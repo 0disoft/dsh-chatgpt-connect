@@ -4,6 +4,7 @@ import { inspectHarness, supported } from "./harness.ts";
 import { moduleVersion } from "./platform.ts";
 import {
   isUsageAction,
+  valueChannel,
   isAction,
   type PanelAction,
   type Command,
@@ -214,7 +215,7 @@ export function controls(
           await updateModel(
             op,
             model,
-            op === "configure" ? settings : label,
+            valueChannel(op) === "options" ? settings : label,
             panel,
             prefs,
             catalog,

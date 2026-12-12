@@ -1,7 +1,7 @@
 import * as runtime from "@deepseek-ai/dsh-llm";
 import { inspectHarness, supported } from "./harness.js";
 import { moduleVersion } from "./platform.js";
-import { isUsageAction, isAction, } from "./contract.js";
+import { isUsageAction, valueChannel, isAction, } from "./contract.js";
 import { signIn } from "./signin.js";
 import { accountActions, modelView, updateModel, usageAction, } from "./settings.js";
 import { preferences } from "./preferences.js";
@@ -160,7 +160,7 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
                 case "recent":
                     if (!panel)
                         return invalid();
-                    await updateModel(op, model, op === "configure" ? settings : label, panel, prefs, catalog, signal);
+                    await updateModel(op, model, valueChannel(op) === "options" ? settings : label, panel, prefs, catalog, signal);
                     return await view(false, signal, true);
                 case "logout":
                 case "forget":

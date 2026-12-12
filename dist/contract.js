@@ -4,46 +4,52 @@ export const presetLimits = {
     descriptionLength: 160,
     count: 32,
 };
-// Browser-safe wire contract. The server still verifies peer ownership before parsing.
 const actions = {
-    status: "none",
-    doctor: "none",
-    accounts: "none",
-    login: "none",
-    cancel: "none",
-    logout: "none",
-    forget: "none",
-    sync: "none",
-    local: "none",
-    revision: "none",
-    add: "account",
-    reconnect: "account",
-    remove: "account",
-    switch: "account",
-    rename: "account",
-    test: "model",
-    "test-tool": "model",
-    "edit-preset": "model",
-    configure: "model",
-    repair: "model",
-    preset: "model",
-    "delete-preset": "model",
-    budget: "period",
-    favorite: "model",
-    unfavorite: "model",
-    recent: "model",
-    usage: "period",
-    "usage-summary": "period",
-    "clear-usage": "period",
+    status: { target: "none" },
+    doctor: { target: "none" },
+    accounts: { target: "none" },
+    login: { target: "none" },
+    cancel: { target: "none" },
+    logout: { target: "none" },
+    forget: { target: "none" },
+    sync: { target: "none" },
+    local: { target: "none" },
+    revision: { target: "none" },
+    add: { target: "account" },
+    reconnect: { target: "account" },
+    remove: { target: "account" },
+    switch: { target: "account" },
+    rename: { target: "account", value: "label" },
+    test: { target: "model", selected: true },
+    "test-tool": { target: "model", selected: true },
+    "edit-preset": { target: "model", value: "label" },
+    configure: { target: "model", value: "options" },
+    repair: { target: "model" },
+    preset: { target: "model", value: "label" },
+    "delete-preset": { target: "model", value: "label" },
+    budget: { target: "period", value: "label" },
+    favorite: { target: "model" },
+    unfavorite: { target: "model" },
+    recent: { target: "model" },
+    usage: { target: "period" },
+    "usage-summary": { target: "period" },
+    "clear-usage": { target: "period" },
 };
 export function isAction(value) {
     return Object.hasOwn(actions, value);
 }
 export function isUsageAction(op) {
-    return actions[op] === "period";
+    return actions[op].target === "period";
+}
+export function valueChannel(op) {
+    const spec = actions[op];
+    return "value" in spec ? spec.value : undefined;
+}
+export function usesSelectedModel(op) {
+    return "selected" in actions[op];
 }
 export function requestHeaders(op, account, target = "", label = "", list = false, since) {
-    const model = actions[op] === "model";
+    const model = actions[op].target === "model";
     return {
         "x-chatgpt-connect": "1",
         "x-connect-action": op,
@@ -51,7 +57,7 @@ export function requestHeaders(op, account, target = "", label = "", list = fals
         "x-connect-account": account,
         "x-connect-model": model ? encodeURIComponent(target) : "",
         "x-connect-target": model ? "" : target,
-        ...(op === "configure"
+        ...(valueChannel(op) === "options"
             ? { "x-connect-options": label }
             : { "x-connect-label": encodeURIComponent(label) }),
         "x-connect-list": list ? "1" : "0",
@@ -88,17 +94,16 @@ export function parseRequest(headers, account) {
         invalid();
     const model = decode(read("model")), target = read("target"), label = decode(read("label")), settings = read("options"), list = read("list");
     if (!["", "0", "1"].includes(list) ||
-        (label &&
-            !["rename", "preset", "edit-preset", "delete-preset", "budget"].includes(op)) ||
-        (settings && op !== "configure"))
+        (label && valueChannel(op) !== "label") ||
+        (settings && valueChannel(op) !== "options"))
         invalid();
-    if (actions[op] === "model") {
+    if (actions[op].target === "model") {
         if (!model.trim() || target || /[\p{Cc}]/u.test(model))
             invalid();
     }
     else if (model)
         invalid();
-    switch (actions[op]) {
+    switch (actions[op].target) {
         case "none":
             if (target)
                 invalid();

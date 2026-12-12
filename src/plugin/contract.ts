@@ -53,42 +53,47 @@ export interface View {
   revoked?: boolean | null;
 }
 // Browser-safe wire contract. The server still verifies peer ownership before parsing.
+type ActionSpec = {
+  target: "none" | "account" | "model" | "period";
+  value?: "label" | "options";
+  selected?: true;
+};
 const actions = {
-  status: "none",
-  doctor: "none",
-  accounts: "none",
-  login: "none",
-  cancel: "none",
-  logout: "none",
-  forget: "none",
-  sync: "none",
-  local: "none",
-  revision: "none",
-  add: "account",
-  reconnect: "account",
-  remove: "account",
-  switch: "account",
-  rename: "account",
-  test: "model",
-  "test-tool": "model",
-  "edit-preset": "model",
-  configure: "model",
-  repair: "model",
-  preset: "model",
-  "delete-preset": "model",
-  budget: "period",
-  favorite: "model",
-  unfavorite: "model",
-  recent: "model",
-  usage: "period",
-  "usage-summary": "period",
-  "clear-usage": "period",
-} as const;
+  status: { target: "none" },
+  doctor: { target: "none" },
+  accounts: { target: "none" },
+  login: { target: "none" },
+  cancel: { target: "none" },
+  logout: { target: "none" },
+  forget: { target: "none" },
+  sync: { target: "none" },
+  local: { target: "none" },
+  revision: { target: "none" },
+  add: { target: "account" },
+  reconnect: { target: "account" },
+  remove: { target: "account" },
+  switch: { target: "account" },
+  rename: { target: "account", value: "label" },
+  test: { target: "model", selected: true },
+  "test-tool": { target: "model", selected: true },
+  "edit-preset": { target: "model", value: "label" },
+  configure: { target: "model", value: "options" },
+  repair: { target: "model" },
+  preset: { target: "model", value: "label" },
+  "delete-preset": { target: "model", value: "label" },
+  budget: { target: "period", value: "label" },
+  favorite: { target: "model" },
+  unfavorite: { target: "model" },
+  recent: { target: "model" },
+  usage: { target: "period" },
+  "usage-summary": { target: "period" },
+  "clear-usage": { target: "period" },
+} as const satisfies Record<string, ActionSpec>;
 export type Action = keyof typeof actions;
-type ActionsFor<T extends (typeof actions)[Action]> = {
-  [K in Action]: (typeof actions)[K] extends T ? K : never;
+type ActionsFor<Spec extends Partial<ActionSpec>> = {
+  [K in Action]: (typeof actions)[K] extends Spec ? K : never;
 }[Action];
-export type UsageAction = ActionsFor<"period">;
+export type UsageAction = ActionsFor<{ target: "period" }>;
 export type PanelAction = Exclude<Action, UsageAction | "revision">;
 export type Reply<A extends Action> = A extends "revision"
   ? number
@@ -100,7 +105,14 @@ export function isAction(value: string): value is Action {
   return Object.hasOwn(actions, value);
 }
 export function isUsageAction(op: Action): op is UsageAction {
-  return actions[op] === "period";
+  return actions[op].target === "period";
+}
+export function valueChannel(op: Action) {
+  const spec = actions[op];
+  return "value" in spec ? spec.value : undefined;
+}
+export function usesSelectedModel(op: Action) {
+  return "selected" in actions[op];
 }
 export function requestHeaders(
   op: Action,
@@ -110,7 +122,7 @@ export function requestHeaders(
   list = false,
   since?: number,
 ) {
-  const model = actions[op] === "model";
+  const model = actions[op].target === "model";
   return {
     "x-chatgpt-connect": "1",
     "x-connect-action": op,
@@ -118,7 +130,7 @@ export function requestHeaders(
     "x-connect-account": account,
     "x-connect-model": model ? encodeURIComponent(target) : "",
     "x-connect-target": model ? "" : target,
-    ...(op === "configure"
+    ...(valueChannel(op) === "options"
       ? { "x-connect-options": label }
       : { "x-connect-label": encodeURIComponent(label) }),
     "x-connect-list": list ? "1" : "0",
@@ -162,17 +174,14 @@ export function parseRequest(
     list = read("list");
   if (
     !["", "0", "1"].includes(list) ||
-    (label &&
-      !["rename", "preset", "edit-preset", "delete-preset", "budget"].includes(
-        op,
-      )) ||
-    (settings && op !== "configure")
+    (label && valueChannel(op) !== "label") ||
+    (settings && valueChannel(op) !== "options")
   )
     invalid();
-  if (actions[op] === "model") {
+  if (actions[op].target === "model") {
     if (!model.trim() || target || /[\p{Cc}]/u.test(model)) invalid();
   } else if (model) invalid();
-  switch (actions[op]) {
+  switch (actions[op].target) {
     case "none":
       if (target) invalid();
       break;
@@ -205,32 +214,18 @@ export function rankModels<T extends { id: string }>(
   );
 }
 
-type TargetAction = ActionsFor<"model" | "account">;
+type TargetAction = Exclude<
+  ActionsFor<{ target: "model" | "account" }>,
+  ActionsFor<{ selected: true }>
+>;
+type ValueAction = Extract<
+  TargetAction,
+  ActionsFor<{ value: "label" | "options" }>
+>;
 export type PanelArgs =
-  | [
-      op: Exclude<PanelAction, TargetAction> | "test" | "test-tool",
-      quiet?: boolean,
-    ]
-  | [
-      op: Exclude<
-        TargetAction,
-        | "configure"
-        | "preset"
-        | "edit-preset"
-        | "delete-preset"
-        | "rename"
-        | "test"
-        | "test-tool"
-      >,
-      quiet: boolean,
-      target: string,
-    ]
-  | [
-      op: "configure" | "preset" | "edit-preset" | "delete-preset" | "rename",
-      quiet: boolean,
-      target: string,
-      value: string,
-    ];
+  | [op: Exclude<PanelAction, TargetAction>, quiet?: boolean]
+  | [op: Exclude<TargetAction, ValueAction>, quiet: boolean, target: string]
+  | [op: ValueAction, quiet: boolean, target: string, value: string];
 
 export function filterModels(
   list: View["models"],
