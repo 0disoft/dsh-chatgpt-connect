@@ -220,3 +220,24 @@ test("client transitions preserve active account during login and reset selectio
     "REVOCATION_UNCONFIRMED",
   );
 });
+
+test("SQLite automatic rollback preserves the original failure and releases the writer", (t) => {
+  const { path, a, b } = setup(t);
+  a.rename("work", "original");
+  const db = new DatabaseSync(path);
+  try {
+    db.exec(`CREATE TRIGGER reject_change BEFORE INSERT ON prefs
+      BEGIN SELECT RAISE(ROLLBACK, 'forced rollback of recent model'); END;`);
+    assert.throws(
+      () => a.record("work", "m", ok),
+      /forced rollback of recent model/,
+    );
+    assert.equal(b.usage("work").totals.requests, 0);
+    assert.deepEqual(b.read("work").recent, []);
+    db.exec("DROP TRIGGER reject_change");
+    a.record("work", "m", ok);
+    assert.equal(b.usage("work").totals.requests, 1);
+  } finally {
+    db.close();
+  }
+});

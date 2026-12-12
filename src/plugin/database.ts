@@ -12,7 +12,21 @@ export function transaction<T>(db: DatabaseSync, write: () => T) {
     db.exec("COMMIT");
     return result;
   } catch (error) {
-    db.exec("ROLLBACK");
+    // SQLite can end a transaction itself. Older Node runtimes without
+    // isTransaction still need an explicit rollback for ordinary failures.
+    if (db.isTransaction !== false) {
+      try {
+        db.exec("ROLLBACK");
+      } catch (rollbackError) {
+        if (
+          !(rollbackError instanceof Error) ||
+          !rollbackError.message.includes("no transaction is active")
+        )
+          throw new AggregateError([error, rollbackError], "Rollback failed", {
+            cause: error,
+          });
+      }
+    }
     throw error;
   }
 }
