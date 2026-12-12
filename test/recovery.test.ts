@@ -1,4 +1,6 @@
 import { test } from "node:test";
+import { LlmError } from "@deepseek-ai/dsh-llm";
+import type { Attempt } from "../src/plugin/meter.ts";
 import assert from "node:assert/strict";
 import {
   mkdtempSync,
@@ -36,7 +38,16 @@ test("a 401 on model discovery is retried once with the replacement token", asyn
   assert.deepEqual((await c.resolve(model)).auth, updated);
   assert.deepEqual(headers, ["Bearer expired", "Bearer renewed"]);
 });
-for (const status of [401, 403, 429, 500])
+for (const [status, code, outcome] of [
+  [400, "INVALID_REQUEST", "failed"],
+  [401, "AUTH", "failed"],
+  [403, "AUTH", "failed"],
+  [413, "INVALID_REQUEST", "failed"],
+  [422, "INVALID_REQUEST", "failed"],
+  [429, "RATE_LIMIT", "limited"],
+  [500, "SERVER", "failed"],
+  [503, "SERVER", "failed"],
+] as const)
   test("no replay of inference HTTP " + status, async () => {
     let posts = 0,
       rotations = 0;
@@ -51,14 +62,34 @@ for (const status of [401, 403, 429, 500])
       async (url, options) => {
         if (options?.method === "POST") {
           posts++;
-          return new Response(null, { status });
+          return new Response(null, {
+            status,
+            headers: status === 503 ? { "Retry-After": "17" } : undefined,
+          });
         }
         return visible();
       },
     );
+    const attempts: Attempt[] = [];
+    c.onAttempt = (_, attempt) => attempts.push(attempt);
     await assert.rejects(
       Array.fromAsync(generate(c, { model, provider, messages: [] })),
+      (error: unknown) => {
+        assert.ok(error instanceof LlmError);
+        assert.equal(error.code, code);
+        assert.equal(error.failure.status, status);
+        assert.equal(
+          error.failure.providerRetryAfterMs,
+          status === 503 ? 17000 : undefined,
+        );
+        return true;
+      },
     );
+    assert.deepEqual(
+      attempts.map((a) => a.outcome),
+      [outcome],
+    );
+    assert.equal(attempts[0].tokens, undefined);
     assert.equal(posts, 1);
     assert.equal(rotations, status === 401 ? 1 : 0);
   });
@@ -127,7 +158,9 @@ test("a renewed 401 leaves an accepted parallel stream alive without replay", as
   try {
     assert.equal((await peer.next()).value?.type, "block-start");
     assert.equal((await peer.next()).value?.type, "text-delta");
-    await assert.rejects(Array.fromAsync(generate(c, options)), { code: "AUTH" });
+    await assert.rejects(Array.fromAsync(generate(c, options)), {
+      code: "AUTH",
+    });
     assert.equal((await Array.fromAsync(peer)).at(-1)?.type, "finish");
     assert.equal((await c.resolve(model)).auth.access, updated.access);
     assert.equal(posts, 2);
