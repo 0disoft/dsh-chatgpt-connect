@@ -1,5 +1,11 @@
 # Changes
 
+## 0.25.0
+
+- Use English, Korean, Simplified Chinese, Hindi, Spanish or French in settings, CLI help, diagnostics and browser sign-in responses.
+- Follow the Harness language automatically or save a browser preference. Use `--lang` to override the CLI locale.
+- Include installation guides in all six languages. Keep JSON, CSV, error codes and command names stable.
+
 ## 0.24.2
 
 - Exercise the native PowerShell tool on Windows and Bash on Linux and macOS in the Harness integration suite.
