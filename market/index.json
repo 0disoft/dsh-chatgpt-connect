@@ -20,6 +20,18 @@
       },
       "versions": [
         {
+          "version": "0.24.0",
+          "publishTimestamp": 1797080623,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/0disoft/dsh-chatgpt-connect",
+            "commit": "c2866f4ec8442dff8c58353b7096a4214a68d1a8"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5 || 0.3.0-alpha.1"
+          }
+        },
+        {
           "version": "0.23.0",
           "publishTimestamp": 1797080362,
           "source": {
