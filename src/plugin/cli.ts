@@ -72,14 +72,19 @@ async function selected(explicit?: string) {
       (entry: { id: string }) => entry.id === "chatgpt-connect",
     );
     const row = rows[0];
+    const config = row?.config === undefined ? {} : row.config;
     if (
       rows.length !== 1 ||
       row.name !== pkg.name ||
       row.disabled ||
-      !["account", "profile"].includes(row.config?.mode)
+      !config ||
+      typeof config !== "object" ||
+      Array.isArray(config) ||
+      (config.mode !== undefined &&
+        !["account", "profile"].includes(config.mode))
     )
       throw Error("UNAVAILABLE");
-    return registration(selection(row.config));
+    return registration(selection(config));
   } catch (e) {
     throw Error(publicCode(e, "UNAVAILABLE"));
   }
