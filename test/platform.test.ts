@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import {
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+  mkdirSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -40,7 +46,7 @@ test("local and global Windows shims, spaces, non-ASCII and unknown launchers", 
     join(root, "package.json"),
     JSON.stringify({ name: "@deepseek-ai/dsh", version: "0.2.2-rc.5" }),
   );
-  assert.equal(hostRoot(env), root);
+  assert.equal(hostRoot(env), realpathSync(root));
   assert.equal(
     moduleVersion(
       pathToFileURL(join(root, "lib", "bin.js")).href,

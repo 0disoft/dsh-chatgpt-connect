@@ -1,5 +1,10 @@
 # Changes
 
+## 0.24.1
+
+- Allow concurrent Windows profile writers more time to acquire the SQLite lock.
+- Compare canonical Harness installation paths on systems with symlinked temporary directories.
+
 ## 0.24.0
 
 - Preview per-section changes and restore selected settings with `--only`.

@@ -65,7 +65,12 @@ export function database(dir?: string, persistent = false) {
     if (file && !file.isFile()) throw Error("VAULT_INVALID");
     const db = new DatabaseSync(path);
     try {
-      db.exec("PRAGMA busy_timeout=1000");
+      // Concurrent profile writers can hold the Windows file lock across slow disk flushes.
+      db.exec(
+        process.platform === "win32"
+          ? "PRAGMA busy_timeout=15000"
+          : "PRAGMA busy_timeout=1000",
+      );
       migrate(db);
       db.exec(performanceSchema + operationalSchema);
       return db;
