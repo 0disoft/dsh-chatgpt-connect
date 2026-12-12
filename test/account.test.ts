@@ -440,3 +440,36 @@ test("cancelling during a queued vault read never launches the browser", async (
   assert.deepEqual(events, []);
   assert.equal(await store.read(), null);
 });
+
+test("failed reauthorization restores the exact signed-out registration and permits another login", async () => {
+  const { manager, store, events } = fixture();
+  await manager.login(consent);
+  await manager.logout();
+  const before = structuredClone(await store.read());
+  assert.ok(before);
+  assert.equal(before.grant, undefined);
+  const failure = new Error("Harness commit failed");
+  const start = events.length;
+  await assert.rejects(
+    manager.login(consent, undefined, async () => {
+      const pending = await store.read();
+      assert.ok(pending?.grant);
+      assert.notEqual(pending.revision, before.revision);
+      throw failure;
+    }),
+    (error) => error === failure,
+  );
+  assert.deepEqual(events.slice(start), [
+    "authorization_code",
+    "revoke:mock-refresh",
+  ]);
+  assert.deepEqual(await store.read(), before);
+  assert.equal(await manager.registered(), true);
+  assert.equal(await manager.session(), null);
+  await manager.login(async (url) => {
+    assert.equal(new URL(url).searchParams.get("client_id"), before.client);
+    await consent(url);
+  });
+  assert.equal((await manager.status()).connected, true);
+  assert.notEqual((await store.read())?.revision, before.revision);
+});
