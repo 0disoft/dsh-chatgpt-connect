@@ -295,6 +295,21 @@ test("function call deduplication and history correlation", async () => {
     { type: "function_call_output", call_id: "test-id", output: "2" },
   ]);
 });
+test("terminal text must match an already closed output part", async () => {
+  const first = { type: "response.output_text.done", text: "A" };
+  const item = {
+    type: "response.output_item.done",
+    item: { type: "message", content: [{ type: "output_text", text: "A" }] },
+  };
+  for (const terminal of [first, item]) {
+    await assert.rejects(collect(terminal, done("B")), {
+      code: "MALFORMED_RESPONSE",
+    });
+  }
+  await assert.rejects(collect(first, { ...first, text: "B" }, done("A")), {
+    code: "MALFORMED_RESPONSE",
+  });
+});
 test("partial, failed and malformed streams never finish successfully", async () => {
   await assert.rejects(collect(delta("partial")), { code: "STREAM_CLOSED" });
   await assert.rejects(collect({ type: "response.failed" }), {

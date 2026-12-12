@@ -46,7 +46,12 @@ export async function* decode(
     }
     yield { type: "text-delta", index: block.index, text: delta };
   }
+  const ended = new Map<string, string>();
   function* close(key: string, full?: string): Generator<StreamChunk> {
+    if (ended.has(key)) {
+      if (full !== undefined && full !== ended.get(key)) invalid();
+      return;
+    }
     const current = text.get(key);
     const existing = current
       ? current.pieces.join("") + current.tail.join("")
@@ -56,6 +61,7 @@ export async function* decode(
       if (full.length > existing.length)
         yield* append(key, full.slice(existing.length));
     }
+    ended.set(key, full ?? existing);
     const block = text.get(key);
     if (block) {
       text.delete(key);
@@ -66,7 +72,6 @@ export async function* decode(
       };
     }
   }
-  const ended = new Set<string>();
   function* finishItem(item: any, i: number): Generator<StreamChunk> {
     if (item.type === "message") {
       if (!Array.isArray(item.content)) invalid();
@@ -74,10 +79,7 @@ export async function* decode(
         const key = i + ":" + j;
         if (part.type === "refusal")
           throw new LlmError("ChatGPT declined the request", "CONTENT_REFUSED");
-        if (part.type === "output_text" && !ended.has(key)) {
-          yield* close(key, part.text);
-          ended.add(key);
-        }
+        if (part.type === "output_text") yield* close(key, part.text);
       }
     } else if (item.type === "function_call") {
       yield* tools.item(i, item);
@@ -120,10 +122,7 @@ export async function* decode(
           yield* append(key, event.delta);
           break;
         case "response.output_text.done":
-          if (!ended.has(key)) {
-            yield* close(key, event.text);
-            ended.add(key);
-          }
+          yield* close(key, event.text);
           break;
         case "response.output_item.done":
           yield* finishItem(event.item, event.output_index ?? 0);

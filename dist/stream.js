@@ -35,7 +35,13 @@ export async function* decode(res, signal, offered, onEvent) {
         }
         yield { type: "text-delta", index: block.index, text: delta };
     }
+    const ended = new Map();
     function* close(key, full) {
+        if (ended.has(key)) {
+            if (full !== undefined && full !== ended.get(key))
+                invalid();
+            return;
+        }
         const current = text.get(key);
         const existing = current
             ? current.pieces.join("") + current.tail.join("")
@@ -46,6 +52,7 @@ export async function* decode(res, signal, offered, onEvent) {
             if (full.length > existing.length)
                 yield* append(key, full.slice(existing.length));
         }
+        ended.set(key, full ?? existing);
         const block = text.get(key);
         if (block) {
             text.delete(key);
@@ -56,7 +63,6 @@ export async function* decode(res, signal, offered, onEvent) {
             };
         }
     }
-    const ended = new Set();
     function* finishItem(item, i) {
         if (item.type === "message") {
             if (!Array.isArray(item.content))
@@ -65,10 +71,8 @@ export async function* decode(res, signal, offered, onEvent) {
                 const key = i + ":" + j;
                 if (part.type === "refusal")
                     throw new LlmError("ChatGPT declined the request", "CONTENT_REFUSED");
-                if (part.type === "output_text" && !ended.has(key)) {
+                if (part.type === "output_text")
                     yield* close(key, part.text);
-                    ended.add(key);
-                }
             }
         }
         else if (item.type === "function_call") {
@@ -112,10 +116,7 @@ export async function* decode(res, signal, offered, onEvent) {
                     yield* append(key, event.delta);
                     break;
                 case "response.output_text.done":
-                    if (!ended.has(key)) {
-                        yield* close(key, event.text);
-                        ended.add(key);
-                    }
+                    yield* close(key, event.text);
                     break;
                 case "response.output_item.done":
                     yield* finishItem(event.item, event.output_index ?? 0);
