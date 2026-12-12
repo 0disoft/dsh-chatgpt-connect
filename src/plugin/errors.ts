@@ -1,5 +1,17 @@
 // Only these public codes and static recovery hints may cross a diagnostic boundary.
 export const hints = {
+  ACCOUNT_REMOVED: [
+    "삭제된 계정이에요. account use <id>로 다시 선택하거나 account reset으로 프로필 기본값을 확인하세요.",
+    "Account removed. Select with account use <id> or return to the profile with account reset.",
+  ],
+  KEYRING_SIZE: [
+    "인증 정보가 키링 저장 한도를 초과했어요.",
+    "The registration exceeds keyring storage limits.",
+  ],
+  BROWSER_FAILED: [
+    "브라우저를 열지 못했어요. 실행 옵션 없이 다시 로그인하세요.",
+    "Cannot launch the browser. Retry login without a browser flag.",
+  ],
   INVALID_MODEL_OPTIONS: [
     "모델의 컨텍스트 한도와 지원 추론 수준을 확인하세요.",
     "Check the model context limit and supported reasoning levels.",

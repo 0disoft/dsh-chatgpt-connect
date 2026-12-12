@@ -12,6 +12,7 @@ export function checkArchive(archive) {
     "package/cordis.patch.yml",
     "package/dist/account.js",
     "package/dist/auth.js",
+    "package/dist/browser.js",
     "package/dist/catalog.js",
     "package/dist/check.js",
     "package/dist/cli.js",
@@ -24,6 +25,7 @@ export function checkArchive(archive) {
     "package/dist/index.js",
     "package/dist/meter.js",
     "package/dist/payload.js",
+    "package/dist/platform.js",
     "package/dist/preferences.js",
     "package/dist/refresh.js",
     "package/dist/registry.js",
@@ -35,6 +37,7 @@ export function checkArchive(archive) {
     "package/dist/usage.js",
     "package/dist/vault.js",
     "package/dist/web.js",
+    "package/dist/windows.js",
     "package/package.json",
   ]);
   for (const entry of list) {

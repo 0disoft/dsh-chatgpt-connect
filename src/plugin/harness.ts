@@ -88,3 +88,25 @@ export function admitted(
     return 403;
   return 200;
 }
+
+export function inspectHarness(
+  version: string | undefined,
+  api: Record<string, unknown>,
+  runtimeVersion = version,
+) {
+  const available = [
+    "LlmAdapter",
+    "projectToolUpdates",
+    "requiredImageOffload",
+    "offloadedImageText",
+  ].every((key) => typeof api[key] === "function");
+  const status = support(
+    version ?? "",
+    available && (!version || version === runtimeVersion),
+  );
+  return { version: version ?? "unknown", status };
+}
+export type HarnessReport = ReturnType<typeof inspectHarness>;
+export function supported(info: HarnessReport) {
+  return info.status === "verified" || info.status === "experimental";
+}

@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-import { matrix, support } from "./harness.ts";
+import { matrix, support, inspectHarness, supported } from "./harness.ts";
 import { preferences } from "./preferences.ts";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { hostRoot, moduleVersion } from "./platform.ts";
+import { openBrowser } from "./browser.ts";
 import { registration, selection } from "./registry.ts";
 import { registeredIds, slotId } from "./vault.ts";
 
 import { createRequire, registerHooks } from "node:module";
-import { readFileSync, realpathSync, existsSync } from "node:fs";
-import { basename, dirname, join, delimiter, resolve } from "node:path";
+import { readFileSync, existsSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { hints, publicCode } from "./errors.ts";
 import { diagnose, type Checks } from "./doctor.ts";
@@ -27,19 +27,6 @@ const pkg = json(
   join(root, basename(root) === "dist" ? ".." : "../..", "package.json"),
 );
 
-// DSH injects the optional peer into its process, but a profile's .bin does not.
-function hostRoot() {
-  if (process.env.DSH_ROOT) return resolve(process.env.DSH_ROOT);
-  for (const dir of (process.env.PATH ?? "").split(delimiter).filter(Boolean)) {
-    const bin = join(dir, process.platform === "win32" ? "dsh.cmd" : "dsh");
-    if (existsSync(bin)) {
-      const path = dirname(realpathSync(bin));
-      return process.platform === "win32"
-        ? join(path, "node_modules/@deepseek-ai/dsh")
-        : resolve(path, "..");
-    }
-  }
-}
 function profileDirectory() {
   for (let dir = root; dir !== dirname(dir); dir = dirname(dir)) {
     if (
@@ -55,7 +42,12 @@ const selectionKey = () => profileDirectory() ?? "standalone";
 async function selected(explicit?: string) {
   if (explicit !== undefined) return registration(explicit);
   const saved = prefs.cli(selectionKey());
-  if (saved !== undefined) return registration(saved);
+  if (saved !== undefined) {
+    const binding = registration(saved);
+    if (!(await (await binding.manager()).registered()))
+      throw Error("ACCOUNT_REMOVED");
+    return binding;
+  }
   const profile = profileDirectory();
   if (!profile) return registration("default");
   try {
@@ -116,15 +108,13 @@ async function diagnostics(command: string, args: string[], explicit?: string) {
       },
     });
     const api = await import(llm);
-    if (
-      typeof api.LlmAdapter !== "function" ||
-      ["projectToolUpdates", "requiredImageOffload", "offloadedImageText"].some(
-        (key) => typeof api[key] !== "function",
-      )
-    ) {
-      harness.status = support(dsh.version, false);
-      throw Error("UNAVAILABLE");
-    }
+    const info = inspectHarness(
+      dsh.version,
+      api,
+      moduleVersion(llm, "@deepseek-ai/dsh-llm") ?? "unknown",
+    );
+    harness = info;
+    if (!supported(info)) throw Error("UNAVAILABLE");
     const { Catalog } = await import("./catalog.ts");
     host.compatibility = "ok";
     if (profileDirectory()) host.provider = "failed";
@@ -191,7 +181,8 @@ async function main() {
     const target = slotId(id);
     if (
       action === "add" &&
-      (!rest.length || (rest.length === 1 && rest[0] === "--firefox"))
+      (!rest.length ||
+        (rest.length === 1 && ["--firefox", "--browser"].includes(rest[0])))
     ) {
       if (await (await registration(target).manager()).registered())
         throw Error("ACCOUNT_EXISTS");
@@ -258,10 +249,14 @@ async function main() {
   if (
     !["login", "status", "logout", "forget"].includes(command) ||
     (args.length &&
-      !(args.length === 1 && command === "login" && flag === "--firefox"))
+      !(
+        args.length === 1 &&
+        command === "login" &&
+        ["--firefox", "--browser"].includes(flag)
+      ))
   ) {
     console.log(
-      "dsh-chatgpt-connect account add <id> [--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect accounts | login [--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days 1|7|30] | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).",
+      "dsh-chatgpt-connect account add <id> [--browser|--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect accounts | login [--browser|--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days 1|7|30] | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).",
     );
     if (command && command !== "--help") process.exitCode = 2;
     return;
@@ -275,22 +270,8 @@ async function main() {
       console.log(
         "Continue with ChatGPT. Choose your workspace and approve plan usage. No inference will run.",
       );
-      if (flag === "--firefox") {
-        await promisify(execFile)(
-          "systemd-run",
-          [
-            "--user",
-            "--quiet",
-            "--wait",
-            "--collect",
-            "--description=ChatGPT Connect sign-in",
-            "/usr/bin/firefox",
-            "--new-tab",
-            url,
-          ],
-          { timeout: 20000 },
-        );
-      } else console.log("Open privately in your browser:", url);
+      if (flag) await openBrowser(url, flag === "--firefox");
+      else console.log("Open privately in your browser:", url);
     }, abort.signal);
     console.log(JSON.stringify(result));
   } else if (command === "status")

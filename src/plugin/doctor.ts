@@ -10,7 +10,12 @@ export type Checks = Record<
   | "models",
   "ok" | "failed" | "skipped" | "configured" | "unknown"
 >;
-export type Report = { checks: Checks; error?: PublicCode; count?: number };
+export type Report = {
+  harness?: import("./harness.ts").HarnessReport;
+  checks: Checks;
+  error?: PublicCode;
+  count?: number;
+};
 export async function diagnose(
   host: Pick<Checks, "installation" | "compatibility" | "provider">,
   manager: () => Promise<ReturnType<typeof account>>,

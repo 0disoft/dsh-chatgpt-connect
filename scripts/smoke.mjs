@@ -1,3 +1,4 @@
+import { dsh, isolated, installedCli } from "./platform.mjs";
 import { checkArchive } from "./archive.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -16,14 +17,14 @@ const home = join(folder, "home");
 const profile = join(home, "profiles", "probe");
 let ptc = false;
 const run = (...args) =>
-  execFileSync("dsh", args, {
+  execFileSync(process.execPath, [dsh, ...args], {
     cwd: folder,
     env: {
       ...process.env,
       DSH_HOME: home,
       PTC_PROBE: ptc ? "1" : "0",
       DSH_PERMISSION_MODE: "workspace-write",
-      ...(args[0] === "--profile" ? { HOME: folder } : {}),
+      ...(args[0] === "--profile" ? { ...isolated(folder) } : {}),
     },
     encoding: "utf8",
     timeout: 90000,
@@ -41,15 +42,15 @@ try {
   run("plugin", "--profile", "probe", "add", join(folder, archive));
   if (process.env.TEST_KEYRING === "1") {
     const status = execFileSync(
-      join(profile, "node_modules", ".bin", "dsh-chatgpt-connect"),
-      ["status"],
-      { encoding: "utf8", env: { ...process.env, HOME: folder } },
+      process.execPath,
+      [installedCli(profile), "status"],
+      { encoding: "utf8", env: { ...process.env, ...isolated(folder) } },
     );
     assert.deepEqual(JSON.parse(status), { connected: false });
     const doctor = spawnSync(
-      join(profile, "node_modules", ".bin", "dsh-chatgpt-connect"),
-      ["doctor", "--json"],
-      { encoding: "utf8", env: { ...process.env, HOME: folder } },
+      process.execPath,
+      [installedCli(profile), "doctor", "--json"],
+      { encoding: "utf8", env: { ...process.env, ...isolated(folder) } },
     );
     assert.equal(doctor.status, 1);
     const report = JSON.parse(doctor.stdout);
@@ -91,9 +92,9 @@ try {
     assert.equal(config.includes(manifest.name), mode !== "removed");
     if (ptc) {
       const status = execFileSync(
-        join(profile, "node_modules", ".bin", "dsh-chatgpt-connect"),
-        ["status"],
-        { encoding: "utf8", env: { ...process.env, HOME: folder } },
+        process.execPath,
+        [installedCli(profile), "status"],
+        { encoding: "utf8", env: { ...process.env, ...isolated(folder) } },
       );
       assert.deepEqual(JSON.parse(status), {
         connected: false,

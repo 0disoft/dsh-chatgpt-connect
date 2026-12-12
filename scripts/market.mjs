@@ -1,13 +1,12 @@
 // Validate with the same parser and install target builder as the local DSH CLI.
 import { createRequire } from "node:module";
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 
-const cli = realpathSync(
-  execFileSync("which", ["dsh"], { encoding: "utf8" }).trim(),
-);
+import { dsh } from "./platform.mjs";
+const cli = dsh;
 const api = createRequire(cli).resolve("@deepseek-ai/dsh-plugin-market-index");
 const { parseMarketIndex, marketInstallTarget } = await import(
   pathToFileURL(api).href

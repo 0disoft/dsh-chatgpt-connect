@@ -94,12 +94,20 @@ export function preferences(dir) {
         forget: (id) => use((db) => {
             db.exec("BEGIN IMMEDIATE");
             db.prepare("DELETE FROM prefs WHERE id=?").run(slotId(id));
+            // A deleted override must never fall through to a different, billable account.
+            db.prepare("UPDATE cli SET account='' WHERE account=?").run(id);
             db.prepare("DELETE FROM model_options WHERE id=?").run(id);
             db.prepare("DELETE FROM usage_daily WHERE id=?").run(id);
             db.exec("COMMIT");
         }),
-        cli: (name) => use((db) => db.prepare("SELECT account FROM cli WHERE name=?").get(name)
-            ?.account),
+        cli: (name) => use((db) => {
+            const id = db
+                .prepare("SELECT account FROM cli WHERE name=?")
+                .get(name)?.account;
+            if (id === "")
+                throw Error("ACCOUNT_REMOVED");
+            return id;
+        }),
         resetCli: (name) => use((db) => {
             db.prepare("DELETE FROM cli WHERE name=?").run(name);
         }),

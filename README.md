@@ -4,7 +4,7 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.14.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.15.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -22,7 +22,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.14.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.15.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
@@ -79,7 +79,7 @@ The bundle names two tested Harness versions. Keep the existing runtime until th
 
 A rejected access token triggers at most one renewal for that exact registration. Only catalog reads can retry automatically in the adapter. Inference failures return to the caller without a second POST. Check whether a tool produced side effects before retrying an interrupted turn.
 
-Run `TEST_KEYRING=1 npm run verify:release` on a Linux desktop with Secret Service and Chrome. Set PREVIOUS_BUNDLE to the prior compatible tarball path to additionally test upgrading and rolling back, then removing and reinstalling. These tests create disposable profiles. A GitHub Actions workflow covers portable checks on Windows, macOS and Linux when the repository is published. The CI jobs exercise native keyrings on all three OS families and Chrome on Linux. Check job results before claiming platform support.
+Run `TEST_KEYRING=1 npm run verify:release` on a Linux desktop with Secret Service and Chrome. Set PREVIOUS_BUNDLE to the prior compatible tarball path to additionally test upgrading and rolling back, then removing and reinstalling. These tests create disposable profiles. A GitHub Actions workflow covers portable checks on Windows, macOS and Linux when the repository is published. The CI jobs exercise native keyrings on all three OS families and Chrome on Linux and Windows. Check job results before claiming platform support.
 
 ### Web settings
 
@@ -160,14 +160,29 @@ From source use `npm run doctor`, `npm run models`, and `npm run test:model -- -
 From the source checkout after installing dependencies, run one command at a time.
 
 ```sh
-npm run auth -- login --firefox
+npm run auth -- login --browser
 npm run auth -- status
 npm run auth -- logout
 ```
 
-The Firefox flag uses systemd on Ubuntu. Omit it to open the printed authorization URL manually in a browser on the same machine. Use a private terminal. Do not share the URL, callback, tokens or codes. Choose the intended workspace and grant plan usage only if permitted. A successful callback still needs identity, permission and storage checks. Wait for connected=true in the CLI. The business field reports whether the verified identity contained a recognized Business claim. A false value leaves the plan unconfirmed. Expiry uses Unix milliseconds.
+Use `--browser` for the OS default browser or `--firefox` for Firefox (systemd on Ubuntu, Firefox on PATH on Windows). Omit both flags to open the printed authorization URL manually in a browser on the same machine. Use a private terminal. Do not share the URL, callback, tokens or codes. Choose the intended workspace and grant plan usage only if permitted. A successful callback still needs identity, permission and storage checks. Wait for connected=true in the CLI. The business field reports whether the verified identity contained a recognized Business claim. A false value leaves the plan unconfirmed. Expiry uses Unix milliseconds.
 
 For a packaged installation, the corresponding executable is `$DSH_HOME/profiles/demo/node_modules/.bin/dsh-chatgpt-connect` with the same arguments. Replace demo with the installed profile name. Harness surfaces can also call the registered `dsh-chatgpt-connect/<account-id>` OAuth flow. Its only Harness record is a static OS-keyring reference. Check session status through the CLI, since a reference may outlive a login.
+
+### Windows preview
+
+Windows support awaits native CI and desktop validation. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
+
+```powershell
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.15.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.15.0.tgz"
+```
+
+Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
+
+Windows registrations over 1,000 UTF-8 bytes use authenticated encrypted parts in Credential Manager. The primary entry holds the decryption key and switches only after all new parts are stored. A crash may leave unused ciphertext. The encoded payload limit is 64,000 base64 characters. Older builds cannot read split entries. Sign out using this version before downgrading on Windows. See [platform checks](docs/compatibility.md).
+
+Deleting an account invalidates saved CLI selections for that registration. Use `account use <id>` or `account reset` to resume. An explicit `--account <id>` still works.
 
 ### Storage and recovery
 
@@ -191,7 +206,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.14.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.15.0.tgz"
 dsh --profile demo --dump-config
 ```
 
@@ -224,7 +239,7 @@ The first two checks after installation require no account. The last command imp
 
 ## Upgrade verification
 
-To test a scoped 0.13.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
+To test a scoped 0.14.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
 
 ## Performance checks
 

@@ -1,3 +1,6 @@
+import * as runtime from "@deepseek-ai/dsh-llm";
+import { inspectHarness, supported } from "./harness.js";
+import { moduleVersion } from "./platform.js";
 import { preferences } from "./preferences.js";
 import { inventory, slotId } from "./vault.js";
 import { assertIdle, switchProfile, } from "./switch.js";
@@ -267,16 +270,17 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
             if (op === "sync")
                 return await view(true, signal);
             if (op === "doctor") {
+                const info = inspectHarness(moduleVersion(import.meta.resolve("@deepseek-ai/dsh-llm"), "@deepseek-ai/dsh-llm"), runtime);
                 const report = await diagnose({
                     installation: "ok",
-                    compatibility: "ok",
+                    compatibility: supported(info) ? "ok" : "failed",
                     provider: registered() ? "ok" : "failed",
                 }, manager, catalog, signal);
                 return {
                     connected: report.checks.login === "ok",
                     pending,
                     models: [],
-                    report,
+                    report: { ...report, harness: info },
                 };
             }
             if (op === "test" && model) {

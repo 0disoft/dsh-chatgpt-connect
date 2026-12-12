@@ -9,7 +9,7 @@ DeepSeek Harness에서 ChatGPT 계정을 브라우저로 연결해 모델을 선
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.14.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.15.0.tgz"
 dsh web --host 127.0.0.1 --port 3081
 ```
 
@@ -25,3 +25,14 @@ dsh web --host 127.0.0.1 --port 3081
 - **업데이트 후 문제가 생겼어요.** 진행 중인 작업을 마친 뒤 같은 프로필에 이전 설치 파일을 다시 추가하고 하네스를 재시작하세요. 계정 초기화는 저장한 연결과 사용 기록을 삭제합니다.
 
 설치한 프로필의 CLI에서 `dsh-chatgpt-connect compatibility`와 `dsh-chatgpt-connect doctor --json`을 실행할 수 있습니다. 오류를 제보할 때 토큰, 인증 URL, 계정 정보와 채팅 내용은 제외하세요. [영문 설치 가이드](../README.md)와 [호환성 표](compatibility.md)를 참고하세요.
+
+## Windows 미리보기
+
+PowerShell에서 설치 파일의 SHA256을 확인한 뒤 설치합니다. 설치한 프로필의 CLI에서 `login --browser`를 실행하면 기본 브라우저를 엽니다. Windows 실기기 검증은 아직 진행 전입니다.
+
+```powershell
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.15.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.15.0.tgz"
+```
+
+긴 인증 정보는 암호화한 뒤 자격 증명 관리자에 나눠 저장합니다. 이전 버전은 이 형식을 읽지 못하므로 다운그레이드하기 전에 현재 버전에서 로그아웃하세요. 삭제된 계정을 가리키던 CLI는 자동으로 다른 계정을 사용하지 않습니다. `account use <id>`로 계정을 선택하거나 `account reset`으로 프로필 기본값을 사용하세요.

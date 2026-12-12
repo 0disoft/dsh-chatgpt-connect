@@ -1,19 +1,13 @@
 // Only load an explicitly trusted, installed Harness in this offline diagnostic.
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { hostRoot } from "./plugin/platform.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { support } from "./plugin/harness.ts";
 import assert from "node:assert/strict";
 
-const root =
-  process.env.DSH_ROOT ??
-  resolve(
-    dirname(
-      realpathSync(execFileSync("which", ["dsh"], { encoding: "utf8" }).trim()),
-    ),
-    "..",
-  );
+const root = hostRoot()!;
+assert.ok(root, "DSH installation unavailable");
 // npm can hoist dependencies outside the CLI package.
 function dep(path: string) {
   return (

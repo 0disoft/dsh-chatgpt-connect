@@ -1,3 +1,4 @@
+import { windowsEntry } from "./windows.ts";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { readdirSync, mkdirSync, lstatSync, chmodSync } from "node:fs";
@@ -86,13 +87,24 @@ export async function keyring(dir = baseDir(), id = "default"): Promise<Vault> {
   secureDir(dir);
   const host = hostID(dir);
   const { AsyncEntry } = await import("@napi-rs/keyring");
-  const entry = new AsyncEntry(
+  const primary = new AsyncEntry(
     "dsh-chatgpt-connect",
     legacy ? host : host + "/v1/" + accountId,
     {
       linux: { store: "secret-service" },
     },
   );
+  const entry =
+    process.platform === "win32"
+      ? windowsEntry(
+          primary,
+          (suffix) =>
+            new AsyncEntry(
+              "dsh-chatgpt-connect",
+              host + "/parts/" + accountId + "/" + suffix,
+            ),
+        )
+      : primary;
   return {
     host,
     accountId,
@@ -124,7 +136,8 @@ export async function keyring(dir = baseDir(), id = "default"): Promise<Vault> {
       }
     },
     async read() {
-      const value = await entry.getPassword().catch(() => {
+      const value = await entry.getPassword().catch((error) => {
+        if (error?.message === "VAULT_INVALID") throw error;
         throw Error("KEYRING");
       });
       if (value === null) return null;
@@ -140,7 +153,8 @@ export async function keyring(dir = baseDir(), id = "default"): Promise<Vault> {
       try {
         if (value) await entry.setPassword(value);
         else await entry.deletePassword();
-      } catch {
+      } catch (e) {
+        if (e instanceof Error && e.message === "KEYRING_SIZE") throw e;
         throw Error("KEYRING");
       }
     },

@@ -17,6 +17,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -34,13 +36,16 @@ jobs:
           TEST_KEYRING: '1'
 
   harness:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest]
         dsh: ['0.2.2-rc.5', '0.3.0-alpha.1']
     steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -50,9 +55,20 @@ jobs:
           node-version: 26
       - run: npm ci --ignore-scripts
       - run: npm install --global --ignore-scripts pnpm@12.29.0 @deepseek-ai/dsh@${{ matrix.dsh }}
-      - run: sudo apt-get update && sudo apt-get install -y gnome-keyring dbus-x11
-      - run: dbus-run-session -- bash scripts/ci-linux.sh
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y gnome-keyring dbus-x11
+      - if: runner.os == 'Linux'
+        run: dbus-run-session -- bash scripts/ci-linux.sh
+      - if: runner.os == 'Windows'
+        env:
+          TEST_KEYRING: '1'
+        shell: bash
+        run: |
+          npm run verify
+          npm run upgrades
+          node scripts/browser.mjs
       - run: git diff --exit-code -- dist
-      - run: node scripts/release.mjs "v$(node -p "require('./package.json').version")"
+      - shell: bash
+        run: node scripts/release.mjs "v$(node -p "require('./package.json').version")"
       - run: node scripts/market.mjs --candidate
       - run: node --expose-gc scripts/benchmark.mjs

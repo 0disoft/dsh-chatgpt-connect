@@ -1,3 +1,4 @@
+import { dsh, isolated } from "./platform.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { execFileSync, spawn } from "node:child_process";
@@ -26,11 +27,15 @@ try {
       ".tgz",
     file,
   );
-  execFileSync("dsh", ["plugin", "--profile", "web", "add", file], {
-    cwd: root,
-    env,
-    timeout: 60000,
-  });
+  execFileSync(
+    process.execPath,
+    [dsh, "plugin", "--profile", "web", "add", file],
+    {
+      cwd: root,
+      env,
+      timeout: 60000,
+    },
+  );
   copyFileSync("scripts/web-fixture.mjs", join(profile, "web-fixture.mjs"));
   writeFileSync(
     join(profile, "cordis.patch.yml"),
@@ -47,9 +52,9 @@ try {
   });
   assert.equal(await store.read(), null);
   server = spawn(
-    "dsh",
-    ["web", "--no-open", "--host", "127.0.0.1", "--port", "0"],
-    { cwd: root, env: { ...env, HOME: root } },
+    process.execPath,
+    [dsh, "web", "--no-open", "--host", "127.0.0.1", "--port", "0"],
+    { cwd: root, env: { ...env, ...isolated(root) } },
   );
   let startup = "";
   for (const pipe of [server.stdout, server.stderr])
@@ -65,19 +70,22 @@ try {
   const url = startup.match(/dsh web: (http:\/\/127\.0\.0\.1:\d+\/\S+)/)?.[1];
   if (!url) throw Error("Harness web failed to start");
   browser = await chromium.launch({
-    executablePath: process.env.CHROME_BIN ?? "/usr/bin/google-chrome",
+    ...(process.env.CHROME_BIN
+      ? { executablePath: process.env.CHROME_BIN }
+      : { channel: "chrome" }),
     headless: true,
   });
   const context = await browser.newContext({
     locale: "ko-KR",
     colorScheme: "dark",
+    reducedMotion: "reduce",
     viewport: { width: 1280, height: 1200 },
   });
   await context.route("https://auth.openai.com/**", (r) =>
     r.fulfill({ body: "Sign-in stub" }),
   );
   const page = await context.newPage();
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(35000);
   page.on("response", async (r) => {
     if (r.url().endsWith("/chatgpt-connect/settings") && r.status() >= 400)
       console.log(
@@ -104,6 +112,7 @@ try {
   const popup = context.waitForEvent("page");
   await click("ChatGPT로 계속하기");
   const tab = await popup;
+  await page.bringToFront();
   await visible("승인 대기 중");
   await click("로그인 취소");
   await visible("연결 안 됨");
@@ -140,9 +149,10 @@ try {
   await click("Add or switch accounts");
   await visible("Sign in again");
   await page.getByRole("textbox", { name: "New account ID" }).fill("demo");
-  const newPage = context.waitForEvent("page", { timeout: 15000 });
+  const newPage = context.waitForEvent("page", { timeout: 35000 });
   await click("Add account");
   const draft = await newPage;
+  await page.bringToFront();
   await visible("Awaiting approval");
   await click("Cancel sign-in");
   if (!draft.isClosed()) await draft.close();
@@ -154,7 +164,7 @@ try {
     .locator("button:enabled")
     .filter({ hasText: /^Add account$/ })
     .waitFor();
-  const consent = context.waitForEvent("page", { timeout: 15000 });
+  const consent = context.waitForEvent("page", { timeout: 35000 });
   await click("Add account");
   const approval = await consent;
   await approval.waitForURL("https://auth.openai.com/**");
@@ -214,25 +224,33 @@ try {
     ...old,
     grant: { ...(await store.read()).grant, account: "p•••@example.com" },
   });
-  await click("Refresh status");
+  await Promise.all([
+    page.waitForResponse(
+      (r) => r.request().headers()["x-connect-action"] === "status" && r.ok(),
+    ),
+    click("Refresh status"),
+  ]);
   const switchTo = async (id) => {
     const card = page
       .locator(".cg-entry[data-current=false]")
       .filter({ hasText: id });
     page.once("dialog", (dialog) => dialog.accept());
     const start = Date.now();
-    const outcome = page.waitForResponse(
-      (r) => r.request().headers()["x-connect-action"] === "switch",
-      { timeout: 30000 },
-    );
-    await card.getByRole("button", { name: "Switch", exact: true }).click();
-    const response = await outcome;
+    const button = card.getByRole("button", { name: "Switch", exact: true });
+    await button.waitFor({ timeout: 30000 });
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.request().headers()["x-connect-action"] === "switch",
+        { timeout: 30000 },
+      ),
+      button.click(),
+    ]);
     console.log("Switch request", response.status(), Date.now() - start, "ms");
     assert.equal(response.status(), 200);
     await page
       .locator(".cg-entry[data-current=true]")
       .filter({ hasText: id })
-      .waitFor({ timeout: 15000 });
+      .waitFor({ timeout: 35000 });
   };
   await switchTo("default");
   assert.equal(await page.locator(".cg-star[aria-pressed=true]").count(), 0);
@@ -273,6 +291,9 @@ try {
     /example.com|test-access|test-refresh|https?:|gpt-6/,
   );
   assert.equal(JSON.parse(report).count, 3);
+  assert.ok(
+    ["verified", "experimental"].includes(JSON.parse(report).harness.status),
+  );
   await click("Sync models");
   await visible("Models synced.");
   const search = page.getByRole("searchbox");

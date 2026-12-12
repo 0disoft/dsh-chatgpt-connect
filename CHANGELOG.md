@@ -1,5 +1,11 @@
 # Changes
 
+## 0.15.0
+
+- Added Windows preview support, including encrypted multi-entry storage for large credentials and Windows integration jobs.
+- Added default browser login and shared runtime compatibility diagnostics.
+- Invalidated CLI overrides for deleted registrations and extended rollback coverage through 0.14.0.
+
 ## 0.14.0
 
 - Centralized Harness compatibility checks, browser admission and image limits. Added an offline version query.

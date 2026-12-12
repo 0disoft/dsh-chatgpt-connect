@@ -80,6 +80,19 @@ export function Diagnostics({
       </p>
       {report && (
         <div aria-live="polite">
+          {report.harness && (
+            <small>
+              DSH LLM {report.harness.version} ·{" "}
+              {
+                {
+                  verified: t("검증 완료", "Verified"),
+                  experimental: t("실험 지원", "Experimental"),
+                  unverified: t("미검증", "Unverified"),
+                  unsupported: t("미지원", "Unsupported"),
+                }[report.harness.status]
+              }
+            </small>
+          )}
           {(Object.keys(labels) as (keyof Checks)[]).map((key) => (
             <div key={key} className="cg-row cg-check">
               <span>{labels[key]}</span>

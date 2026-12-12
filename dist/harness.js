@@ -66,3 +66,16 @@ export function admitted(connection, req, peer) {
         return 403;
     return 200;
 }
+export function inspectHarness(version, api, runtimeVersion = version) {
+    const available = [
+        "LlmAdapter",
+        "projectToolUpdates",
+        "requiredImageOffload",
+        "offloadedImageText",
+    ].every((key) => typeof api[key] === "function");
+    const status = support(version ?? "", available && (!version || version === runtimeVersion));
+    return { version: version ?? "unknown", status };
+}
+export function supported(info) {
+    return info.status === "verified" || info.status === "experimental";
+}

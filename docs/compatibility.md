@@ -12,7 +12,7 @@ The matrix refers to Ubuntu x64 local testing with simulated identity and infere
 | Platform | Local qualification | CI gate |
 | --- | --- | --- |
 | Ubuntu | Secret Service, Chrome, native and PTC | Isolated D-Bus session, keyring and Harness |
-| Windows | Pending | Native credential store round trip and rotation |
+| Windows | Pending | Native credential store, process restart, Chrome, Native/PTC, upgrades and rollback |
 | macOS | Pending | Native Keychain round trip and rotation |
 
 A runner pass covers that runner only. Check the desktop session and keyring prompts before recommending an OS to users. Live Business authorization and model availability require separate consent.
@@ -26,4 +26,13 @@ A runner pass covers that runner only. Check the desktop session and keyring pro
 - **LOGIN_REQUIRED** — Sign in through the correct profile. A failed model request requires an explicit retry.
 - **Upgrade failure** — Stop the profile, retain its configuration and private data, and install the previous verified archive into the same profile. Restart and check the selected account and model. Do not use Forget for rollback. Named profiles need 0.10 or later. Earlier versions can ignore newer preferences.
 
-The transition suite covers 0.10.0 through 0.13.0. The first version predates aliases. The suite checks compatible alias edits, keyring registration identity, profile patches and survival of newer model settings and usage after rollback and reinstall.
+The transition suite covers 0.10.0 through 0.14.0. The first version predates aliases. The suite checks compatible alias edits, keyring registration identity, profile patches and survival of newer model settings and usage after rollback and reinstall.
+
+
+## Windows acceptance
+
+Run the Windows workflow on both supported hosts with Git Bash and Chrome installed. Then use a disposable registration on an interactive Windows desktop. Verify default browser login with `login --browser`, model discovery, one approved test request and sign-out. Restart DSH and reboot before sign-out, checking `status` and the selected registration after each restart. Verify removal in Credential Manager without copying any secret values. Mark Windows verified only after these checks. The synthetic CI restart test covers a fresh process, not an OS reboot.
+
+- **ACCOUNT_REMOVED** — Select a connected registration with `account use <id>` or explicitly reset the CLI override.
+- **KEYRING_SIZE** — The encoded record exceeds the supported capacity. Avoid exporting tokens. Report only the code and platform.
+- **BROWSER_FAILED** — Retry login without a launch flag and open the printed link privately on the same machine.

@@ -1,3 +1,4 @@
+import { dsh, isolated, installedCli } from "./platform.mjs";
 // Verify an actual profile transition, including unrelated rows and settings.
 // The previous local artifact may be supplied by CI or by a separate build.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -26,7 +27,7 @@ const archive = resolve(
 );
 const previous = process.env.PREVIOUS_BUNDLE;
 const run = (...args) =>
-  execFileSync("dsh", args, {
+  execFileSync(process.execPath, [dsh, ...args], {
     cwd: root,
     env: { ...process.env, DSH_HOME: home },
     encoding: "utf8",
@@ -57,16 +58,12 @@ function check(before, version) {
 let store, secondary;
 const cli = (...args) =>
   JSON.parse(
-    execFileSync(
-      join(profile, "node_modules", ".bin", "dsh-chatgpt-connect"),
-      args,
-      {
-        cwd: root,
-        encoding: "utf8",
-        timeout: 30000,
-        env: { ...process.env, HOME: root, DSH_HOME: home },
-      },
-    ),
+    execFileSync(process.execPath, [installedCli(profile), ...args], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 30000,
+      env: { ...process.env, ...isolated(root), DSH_HOME: home },
+    }),
   );
 const selected =
   sentinel +
@@ -102,7 +99,7 @@ try {
     });
   }
   if (previous) {
-    if (store && /^0\.1[123]\./.test(old.version)) {
+    if (store && /^0\.1[1234]\./.test(old.version)) {
       cli("account", "alias", "default", "before");
       assert.equal(prefs.read("default").alias, "before");
     }
@@ -161,11 +158,11 @@ export function apply(ctx){
             "- insert:\n    - id: rollback-check\n      name: ./rollback.mjs\n",
         );
         const result = spawnSync(
-          "dsh",
-          ["web", "--no-open", "--host", "127.0.0.1", "--port", "0"],
+          process.execPath,
+          [dsh, "web", "--no-open", "--host", "127.0.0.1", "--port", "0"],
           {
             cwd: root,
-            env: { ...process.env, DSH_HOME: home, HOME: root },
+            env: { ...process.env, DSH_HOME: home, ...isolated(root) },
             timeout: 60000,
             killSignal: "SIGKILL",
             encoding: "utf8",
@@ -184,7 +181,7 @@ export function apply(ctx){
       assert.equal(cli("status").connected, true);
       assert.equal((await secondary.read()).revision, "work-original");
     }
-    if (store && /^0\.1[123]\./.test(old.version)) {
+    if (store && /^0\.1[1234]\./.test(old.version)) {
       cli("account", "alias", "default", "after");
       assert.equal(prefs.read("default").alias, "after");
     }
