@@ -39,6 +39,9 @@ export async function* generate(
     );
     signal.throwIfAborted();
     const body = payload({ ...options, tools: offered }, model, urls);
+    // Keep only the ID in the accounting closure during generation.
+    const modelId = body.model;
+    urls.clear();
     const clock = monitor(signal);
     let saved = false,
       tokens: Attempt["tokens"];
@@ -46,7 +49,7 @@ export async function* generate(
       if (saved) return;
       saved = true;
       try {
-        catalog.onAttempt?.(body.model, {
+        catalog.onAttempt?.(modelId, {
           outcome,
           tokens,
           ...clock.snapshot(),
@@ -61,6 +64,8 @@ export async function* generate(
         clock.signal,
         body,
       );
+      // The transport has consumed the serialized request. Drop the local input array before yielding.
+      body.input.length = 0;
       clock.headers();
       for await (const chunk of decode(
         res,
