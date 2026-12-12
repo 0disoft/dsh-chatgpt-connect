@@ -58,3 +58,13 @@ export function watchCatalog(catalog: Catalog, warn: () => void) {
 }
 
 export const catalogTtl = 6 * 60 * 60 * 1000;
+
+export function watchPreferences(catalog: Catalog) {
+  const timer = setInterval(() => {
+    try {
+      catalog.syncPreferences();
+    } catch {} // A temporary database lock should not stop future checks.
+  }, 2000);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}

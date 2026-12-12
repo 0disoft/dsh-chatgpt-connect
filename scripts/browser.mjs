@@ -1,3 +1,4 @@
+import { preferences } from "../dist/preferences.js";
 import { dsh, isolated } from "./platform.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -148,10 +149,16 @@ try {
   assert.ok((await store.read()).grant);
   await click("Add or switch accounts");
   await visible("Sign in again");
-  await page.getByRole("textbox", { name: "New account ID" }).fill("demo");
-  const newPage = context.waitForEvent("page", { timeout: 35000 });
-  await click("Add account");
-  const draft = await newPage;
+  async function addAccount() {
+    const input = page.getByRole("textbox", { name: "New account ID" });
+    await input.fill("demo");
+    const [popup] = await Promise.all([
+      context.waitForEvent("page", { timeout: 35000 }),
+      input.press("Enter"),
+    ]);
+    return popup;
+  }
+  const draft = await addAccount();
   await page.bringToFront();
   await visible("Awaiting approval");
   await click("Cancel sign-in");
@@ -159,14 +166,7 @@ try {
   await visible("Connected");
   assert.equal((await store.read()).grant.access, "test-access");
   await page.bringToFront();
-  await page.getByRole("textbox", { name: "New account ID" }).fill("demo");
-  await page
-    .locator("button:enabled")
-    .filter({ hasText: /^Add account$/ })
-    .waitFor();
-  const consent = context.waitForEvent("page", { timeout: 35000 });
-  await click("Add account");
-  const approval = await consent;
+  const approval = await addAccount();
   await approval.waitForURL("https://auth.openai.com/**");
   const authParams = new URL(approval.url()).searchParams;
   const callback = new URL(authParams.get("redirect_uri"));
@@ -178,6 +178,12 @@ try {
   }).toString();
   assert.equal((await fetch(callback, { redirect: "error" })).status, 200);
   await approval.close();
+  await page.bringToFront();
+  const closedList = page.getByRole("button", {
+    name: "Add or switch accounts",
+    exact: true,
+  });
+  if (await closedList.isVisible()) await closedList.click();
   await visible("demo");
   assert.ok((await added.read()).grant);
   await page
@@ -219,6 +225,19 @@ try {
   await row.getByRole("button", { name: "Reset" }).click();
   await row.getByText(/Custom/).waitFor({ state: "hidden" });
   assert.equal(await row.getByLabel("Context limit").inputValue(), "");
+  // Edit the same registration through an independent process connection.
+  const external = preferences(dir);
+  const startSync = Date.now();
+  external.configure("work", "gpt-6.3-sol", { context: 32000 });
+  await row.getByText(/Custom/).waitFor({ timeout: 5000 });
+  assert.equal(await row.getByLabel("Context limit").inputValue(), "32000");
+  console.log(
+    "Cross-process settings visible in",
+    Date.now() - startSync,
+    "ms",
+  );
+  external.configure("work", "gpt-6.3-sol", {});
+  await row.getByText(/Custom/).waitFor({ state: "hidden", timeout: 5000 });
   const old = await primary.read();
   await primary.write({
     ...old,
@@ -230,7 +249,14 @@ try {
     ),
     click("Refresh status"),
   ]);
+  // A host model refresh may remount the settings slot. Reopen the list
+  // through its normal action when Harness collapsed it.
   const switchTo = async (id) => {
+    const reopen = page.getByRole("button", {
+      name: "Add or switch accounts",
+      exact: true,
+    });
+    if (await reopen.isVisible()) await reopen.click();
     const card = page
       .locator(".cg-entry[data-current=false]")
       .filter({ hasText: id });

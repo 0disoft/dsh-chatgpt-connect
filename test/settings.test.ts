@@ -1,0 +1,222 @@
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { preferences } from "../src/plugin/preferences.ts";
+import { database } from "../src/plugin/database.ts";
+import { schema } from "../src/plugin/meter.ts";
+import { Catalog } from "../src/plugin/catalog.ts";
+import { watchPreferences } from "../src/plugin/refresh.ts";
+import { transition, initialState } from "../src/client/connectionState.ts";
+import {
+  parseRequest,
+  requestHeaders,
+  rankModels,
+} from "../src/plugin/contract.ts";
+function setup(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "cgpc-16-")),
+    path = join(dir, "preferences.sqlite");
+  const a = preferences(dir, true),
+    b = preferences(dir, true);
+  t.after(() => {
+    a.close();
+    b.close();
+    rmSync(dir, { force: true, recursive: true });
+  });
+  return { dir, path, a, b };
+}
+const ok = { outcome: "completed", elapsedMs: 5 } as const;
+test("unversioned registration, model, history and selection survive migration and legacy writes", (t) => {
+  const { a, b, path } = setup(t);
+  const old = new DatabaseSync(path);
+  try {
+    old.exec(`${schema}
+ CREATE TABLE prefs(id TEXT PRIMARY KEY,alias TEXT,favorites TEXT,recent TEXT);
+ CREATE TABLE cli(name TEXT PRIMARY KEY,account TEXT);
+ CREATE TABLE model_options(id TEXT,model TEXT,cap INTEGER,effort TEXT,PRIMARY KEY(id,model));
+ INSERT INTO prefs VALUES('work','업무','["m"]','["n"]');
+ INSERT INTO cli VALUES('web','work');
+ INSERT INTO model_options VALUES('work','m',512,'low');
+ INSERT INTO usage_daily VALUES('work','2026-01-01','m',1,1,0,0,0,1,12,2,4,2,55);`);
+    assert.equal(a.cli("web"), "work");
+    assert.deepEqual(a.read("work"), {
+      alias: "업무",
+      favorites: ["m"],
+      recent: ["n"],
+    });
+    assert.equal(b.usage("work", 1, Date.UTC(2026, 0, 1)).totals.total, 18);
+    assert.deepEqual(b.options("work").get("m"), {
+      context: 512,
+      effort: "low",
+    });
+    assert.equal(old.prepare("PRAGMA user_version").get()?.user_version, 1);
+    const before = b.revision("work");
+    old.exec("UPDATE model_options SET cap=256 WHERE id='work'");
+    assert.ok(b.revision("work") > before);
+    assert.equal(a.options("work").get("m")?.context, 256);
+    assert.equal(a.revision("other"), 0);
+  } finally {
+    old.close();
+  }
+});
+test("future databases fail closed and connections are reused only until disposal", (t) => {
+  const { dir, path, a } = setup(t);
+  const d = database(dir, true);
+  const x = d.use((db) => db);
+  assert.equal(
+    d.use((db) => db),
+    x,
+  );
+  x.exec("PRAGMA user_version=500");
+  d.close();
+  assert.throws(() => d.use(() => 0), /SESSION_CHANGED/);
+  assert.throws(() => a.read("work"), /DATABASE_VERSION/);
+  const check = new DatabaseSync(path);
+  try {
+    assert.equal(check.prepare("PRAGMA user_version").get()?.user_version, 500);
+  } finally {
+    check.close();
+  }
+});
+test("failed recent write rolls back accounting and permits subsequent writes", (t) => {
+  const { path, a, b } = setup(t);
+  a.rename("work", "test");
+  const db = new DatabaseSync(path);
+  try {
+    db.exec(
+      "CREATE TRIGGER stop BEFORE INSERT ON prefs BEGIN SELECT RAISE(ABORT,'stop'); END;",
+    );
+    assert.throws(() => a.record("work", "m", ok), /stop/);
+    assert.equal(b.usage("work").totals.requests, 0);
+    assert.deepEqual(b.read("work").recent, []);
+    db.exec("DROP TRIGGER stop");
+    a.record("work", "m", ok);
+    const revision = a.revision("work");
+    b.record("work", "n", { ...ok, outcome: "failed" });
+    assert.equal(a.revision("work"), revision);
+    assert.deepEqual(a.read("work").recent, ["m"]);
+    assert.equal(a.usage("work").totals.requests, 2);
+  } finally {
+    db.close();
+  }
+});
+test("running profiles apply settings without refetching or extending catalog freshness", async (t) => {
+  const { a, b } = setup(t);
+  let gets = 0,
+    events = 0;
+  const c = new Catalog(
+    async () => ({ scope: "one", access: "fixture" }),
+    async () => {
+      gets++;
+      return Response.json({
+        models: [
+          {
+            slug: "m",
+            visibility: "list",
+            context_window: 4000,
+            supported_reasoning_levels: ["low", "high"],
+          },
+        ],
+      });
+    },
+    () => events++,
+  );
+  c.options = () => a.options("work");
+  c.revision = () => a.revision("work");
+  await c.snapshot();
+  const updated = c.updated;
+  b.configure("other", "m", { context: 10 });
+  c.syncPreferences();
+  assert.equal(events, 1);
+  const stop = watchPreferences(c);
+  try {
+    b.configure("work", "m", { context: 2000, effort: "high" });
+    const start = Date.now();
+    while (events < 2 && Date.now() - start < 5000)
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.ok(Date.now() - start < 5000);
+    const { model } = await c.prepare("m");
+    assert.equal(model.context?.contextWindow, 2000);
+    assert.equal(model.reasoning?.defaultEffort, "high");
+    assert.equal(c.advertised("m")?.context?.contextWindow, 4000);
+    b.configure("work", "m", {});
+    c.syncPreferences();
+    assert.equal((await c.resolve("m")).model.context?.contextWindow, 4000);
+    assert.equal(c.updated, updated);
+    assert.equal(gets, 1);
+  } finally {
+    stop();
+    c.dispose();
+  }
+});
+test("wire contract rejects unexpected commands, stale tabs and conflicting fields", () => {
+  const parse = (h: Record<string, string | string[] | undefined>) =>
+    parseRequest(h, "work");
+  assert.equal(
+    parse(requestHeaders("rename", "work", "other", "업무")).label,
+    "업무",
+  );
+  assert.equal(parse(requestHeaders("favorite", "work", "a/b")).model, "a/b");
+  assert.throws(
+    () => parse(requestHeaders("clear-usage", "other", "30")),
+    /SESSION_CHANGED/,
+  );
+  for (const bad of [
+    requestHeaders("usage", "work", "31"),
+    requestHeaders("status", "work", "unexpected"),
+    requestHeaders("favorite", "work", "m", "Images"),
+    requestHeaders("test", "work", ""),
+    { "x-connect-action": "constructor" },
+    { "x-connect-action": ["status", "remove"] },
+    { ...requestHeaders("test", "work", "m"), "x-connect-model": "%xx" },
+  ])
+    assert.throws(() => parse(bad), /INVALID_REQUEST/);
+  assert.deepEqual(
+    rankModels([{ id: "a" }, { id: "b" }, { id: "c" }], ["c", "c", "a"]).map(
+      (m) => m.id,
+    ),
+    ["c", "a", "b"],
+  );
+});
+test("client transitions preserve active account during login and reset selection on switch", () => {
+  const state = {
+    connected: true,
+    models: [],
+    pending: false,
+    accountId: "work",
+  };
+  const prev = { ...initialState, state, query: "term", chosen: "m" };
+  const adding = transition(prev, {
+    type: "result",
+    op: "add",
+    quiet: false,
+    data: { ...state, connected: false, adding: "two" },
+  });
+  assert.equal(adding.state?.connected, true);
+  assert.equal(adding.state?.pending, true);
+  const changed = transition(adding, {
+    type: "result",
+    op: "switch",
+    quiet: false,
+    data: { ...state, accountId: "two" },
+  });
+  assert.equal(changed.query, "");
+  assert.equal(changed.chosen, "");
+  const warning = transition(changed, {
+    type: "result",
+    op: "forget",
+    quiet: false,
+    data: { ...state, connected: false, revoked: false },
+  });
+  assert.equal(
+    transition(warning, {
+      type: "result",
+      op: "status",
+      quiet: true,
+      data: { ...state, connected: false },
+    }).error,
+    "REVOCATION_UNCONFIRMED",
+  );
+});

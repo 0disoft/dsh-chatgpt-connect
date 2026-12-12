@@ -1,12 +1,14 @@
 import * as runtime from "@deepseek-ai/dsh-llm";
 import { inspectHarness, supported } from "./harness.js";
 import { moduleVersion } from "./platform.js";
+import { parseRequest } from "./contract.js";
+import { signIn } from "./signin.js";
+import { accountActions, modelView, updateModel, usageAction, } from "./settings.js";
 import { preferences } from "./preferences.js";
 import { inventory, slotId } from "./vault.js";
-import { assertIdle, switchProfile, } from "./switch.js";
+import { assertIdle } from "./switch.js";
 import { registration } from "./registry.js";
 import { LlmError } from "@deepseek-ai/dsh-llm";
-import { Catalog } from "./catalog.js";
 import { checkModel } from "./check.js";
 import { publicCode } from "./errors.js";
 import { diagnose } from "./doctor.js";
@@ -15,78 +17,20 @@ export const credential = defaultBinding.credential;
 export const path = "/chatgpt-connect/settings";
 import { admitted } from "./harness.js";
 export { admitted };
-export function controls(auth, catalog, manager = defaultBinding.manager, registered = () => true, key = credential, panel) {
-    const prefs = preferences(panel?.dir);
-    let additional;
-    let adding;
-    function cancel() {
-        if (additional)
-            additional.abort();
-        else if (pending)
-            auth.cancel(key);
-    }
-    async function add(id, reconnect) {
-        if (!panel || panel.id === id)
-            throw Error("INVALID_ACCOUNT");
-        const other = await registration(id, panel.dir).manager();
-        if ((await other.registered()) !== reconnect)
-            throw Error(reconnect ? "SESSION_CHANGED" : "ACCOUNT_EXISTS");
-        pending = true;
-        adding = id;
-        const controller = (additional = new AbortController());
-        return new Promise((resolve) => {
-            void other
-                .login((url) => {
-                resolve(url);
-            }, controller.signal)
-                .catch((e) => {
-                lastError = publicCode(e, "SIGN_IN");
-            })
-                .finally(() => {
-                additional = undefined;
-                adding = undefined;
-                pending = false;
-                resolve(undefined);
-            });
-        });
-    }
-    let pending = false, busy = false, lastError;
-    function login() {
-        if (pending)
-            throw new LlmError("Already signing in", "AUTH");
-        pending = true;
-        lastError = undefined;
-        return new Promise((resolve) => {
-            const run = async () => auth.begin({
-                key,
-                interaction: {
-                    notify(notice) {
-                        if (notice.url &&
-                            new URL(notice.url).origin === "https://auth.openai.com")
-                            resolve(notice.url);
-                    },
-                    async prompt() {
-                        throw Error("Unexpected login prompt");
-                    },
-                },
-            });
-            void run()
-                .then((outcome) => {
-                if (outcome.status === "cancelled")
-                    lastError = "LOGIN_CANCELLED";
-            }, (e) => {
-                lastError = publicCode(e, "SIGN_IN");
-            })
-                .finally(() => {
-                pending = false;
-                resolve(undefined);
-            });
-        });
-    }
-    async function view(force = false, signal) {
+export function controls(auth, catalog, manager = defaultBinding.manager, registered = () => true, key = credential, panel, prefs = preferences(panel?.dir)) {
+    const flow = signIn(auth, key, panel);
+    const accounts = panel
+        ? accountActions(panel, catalog, prefs, view)
+        : undefined;
+    let busy = false;
+    async function view(force = false, signal, local = false) {
+        const { pending, adding, error: lastError } = flow;
+        const revision = panel ? prefs.revision(panel.id) : undefined;
+        catalog.syncPreferences();
         const session = await manager();
         const status = await session.status();
         const base = {
+            revision,
             connected: status.connected,
             pending,
             models: [],
@@ -99,29 +43,10 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
         base.expires = status.expires;
         base.account = status.account;
         try {
-            const result = await catalog.snapshot(force, signal);
+            const result = await catalog.snapshot(force, signal, local);
             if (!result.auth)
                 return { connected: false, pending, models: [] };
-            const values = panel ? prefs.options(panel.id) : undefined;
-            base.models = result.models.map((m) => {
-                const raw = catalog.advertised(m.id);
-                const opt = values?.get(m.id);
-                return {
-                    limit: raw?.context?.contextWindow,
-                    image: m.inputModalities?.includes("image") ?? false,
-                    defaultEffort: raw?.reasoning?.defaultEffort,
-                    cap: opt?.context === m.context?.contextWindow
-                        ? opt?.context
-                        : undefined,
-                    effort: opt?.effort === m.reasoning?.defaultEffort
-                        ? opt?.effort
-                        : undefined,
-                    id: m.id,
-                    name: m.name,
-                    efforts: m.reasoning?.efforts.map((e) => e.id) ?? [],
-                    context: m.context?.contextWindow,
-                };
-            });
+            base.models = modelView(catalog, prefs, panel, result.models);
             base.updated = catalog.updated;
             if (catalog.stale)
                 base.error = "STALE";
@@ -132,6 +57,8 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
         return base;
     }
     async function action(op, model, signal, target, label, settings) {
+        if (op === "local")
+            return view(false, signal, true);
         if (op === "status" || op === "accounts") {
             try {
                 return await view(false, signal);
@@ -139,110 +66,51 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
             catch (e) {
                 if (!panel)
                     throw e;
-                return { connected: false, pending, models: [], error: publicCode(e) };
+                return {
+                    connected: false,
+                    pending: flow.pending,
+                    models: [],
+                    error: publicCode(e),
+                };
             }
         }
         if (op === "cancel") {
-            cancel();
+            flow.cancel();
             return view();
         }
-        if (busy || pending)
+        if (busy || flow.pending)
             throw new LlmError("Busy", "INVALID_REQUEST");
         busy = true;
         try {
-            lastError = undefined;
+            flow.reset();
             if (panel) {
                 if (op === "add" || op === "reconnect") {
-                    const url = await add(slotId(target), op === "reconnect");
+                    const url = await flow.add(slotId(target), op === "reconnect");
                     return {
                         connected: false,
-                        pending,
+                        pending: flow.pending,
                         models: [],
-                        adding,
+                        adding: flow.adding,
                         url,
-                        error: lastError,
+                        error: flow.error,
                     };
                 }
-                if (op === "switch") {
-                    const id = slotId(target);
-                    if (id === panel.id)
-                        throw Error("SESSION_CHANGED");
-                    assertIdle(panel.agents);
-                    const other = registration(id, panel.dir);
-                    const candidate = new Catalog(other.session);
-                    const { auth: session, models } = await candidate.snapshot(true, signal);
-                    if (!session)
-                        throw Error("LOGIN_REQUIRED");
-                    if (!models.length)
-                        throw Error("NO_MODELS");
-                    if ((await other.session())?.scope !== session.scope)
-                        throw Error("SESSION_CHANGED");
-                    signal?.throwIfAborted();
-                    await switchProfile(panel.editor, panel.agents, catalog, panel.id, id);
-                    return { connected: false, pending: false, models: [], switched: id };
-                }
-                if (op === "rename" || op === "remove") {
-                    const id = slotId(target);
-                    const other = await registration(id, panel.dir).manager();
-                    if (!(await other.registered()))
-                        throw Error("SESSION_CHANGED");
-                    if (op === "rename")
-                        prefs.rename(id, label ?? "");
-                    else {
-                        if (id === panel.id)
-                            throw Error("INVALID_ACCOUNT");
-                        const result = await other.logout(true);
-                        prefs.forget(id);
-                        return { ...(await view(false, signal)), revoked: result.revoked };
-                    }
-                    return view(false, signal);
-                }
-                if (op === "configure") {
-                    if (!model)
-                        throw Error("UNKNOWN_MODEL");
-                    await catalog.resolve(model, signal);
-                    const raw = catalog.advertised(model);
-                    let value;
-                    try {
-                        value = JSON.parse(settings ?? "");
-                    }
-                    catch {
-                        throw Error("INVALID_MODEL_OPTIONS");
-                    }
-                    if (!raw ||
-                        !value ||
-                        typeof value !== "object" ||
-                        Array.isArray(value) ||
-                        Object.keys(value).some((k) => !["context", "effort"].includes(k)))
-                        throw Error("INVALID_MODEL_OPTIONS");
-                    const { context, effort } = value;
-                    if (context !== undefined &&
-                        (!Number.isSafeInteger(context) ||
-                            context < 1 ||
-                            !raw.context ||
-                            context > raw.context.contextWindow))
-                        throw Error("INVALID_MODEL_OPTIONS");
-                    if (effort !== undefined &&
-                        !raw.reasoning?.efforts.some((e) => e.id === effort))
-                        throw Error("INVALID_MODEL_OPTIONS");
-                    prefs.configure(panel.id, model, { context, effort });
-                    catalog.reconfigure();
-                    return view(false, signal);
-                }
-                if (["favorite", "unfavorite", "recent"].includes(op)) {
-                    if (!model)
-                        throw Error("UNKNOWN_MODEL");
-                    await catalog.resolve(model, signal);
-                    if (op === "recent")
-                        prefs.recent(panel.id, model);
-                    else
-                        prefs.favorite(panel.id, model, op === "favorite");
-                    return view(false, signal);
+                if (accounts && (op === "switch" || op === "rename" || op === "remove"))
+                    return await accounts(op, target, label, signal);
+                if (["configure", "favorite", "unfavorite", "recent"].includes(op)) {
+                    await updateModel(op, model, settings, panel, prefs, catalog, signal);
+                    return await view(false, signal, true);
                 }
             }
             if (op === "login") {
-                const url = await login();
-                return { connected: false, pending, models: [], url, error: lastError };
+                const url = await flow.login();
+                return {
+                    connected: false,
+                    pending: flow.pending,
+                    models: [],
+                    url,
+                    error: flow.error,
+                };
             }
             if (op === "logout" || op === "forget") {
                 let result;
@@ -261,7 +129,7 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
                 catalog.clear();
                 return {
                     connected: false,
-                    pending,
+                    pending: flow.pending,
                     models: [],
                     registered: op === "logout",
                     revoked: result.revoked,
@@ -278,7 +146,7 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
                 }, manager, catalog, signal);
                 return {
                     connected: report.checks.login === "ok",
-                    pending,
+                    pending: flow.pending,
                     models: [],
                     report: { ...report, harness: info },
                 };
@@ -296,17 +164,16 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
     return {
         action,
         dispose: () => {
-            cancel();
+            flow.cancel();
         },
     };
 }
-export function mount(ctx, catalog, binding, registered) {
+export function mount(ctx, catalog, binding, registered, prefs = preferences()) {
     const ui = controls(ctx.authorization, catalog, binding.manager, registered, binding.credential, {
         id: binding.accountId,
         editor: ctx.get("configEditor"),
         agents: ctx.get("agents"),
-    });
-    const prefs = preferences();
+    }, prefs);
     ctx.effect(() => {
         const unregister = ctx.webServer.register({
             path,
@@ -327,24 +194,16 @@ export function mount(ctx, catalog, binding, registered) {
                     ? AbortSignal.any([client.signal, peer.signal])
                     : client.signal;
                 try {
-                    const op = String(req.headers["x-connect-action"] ?? "");
-                    const model = decodeURIComponent(String(req.headers["x-connect-model"] ?? ""));
-                    // A tab opened before profile reload must not act on its replacement.
-                    if (op !== "status" &&
-                        op !== "doctor" &&
-                        req.headers["x-connect-account"] !== binding.accountId)
-                        throw Error("SESSION_CHANGED");
-                    const target = String(req.headers["x-connect-target"] ?? "");
-                    if (op === "usage" || op === "clear-usage") {
-                        if (!["1", "7", "30"].includes(target))
-                            throw Error("INVALID_REQUEST");
-                        if (op === "clear-usage")
-                            prefs.clearUsage(binding.accountId);
-                        res.end(JSON.stringify(prefs.usage(binding.accountId, Number(target))));
+                    const { op, model, target, label, settings, list } = parseRequest(req.headers, binding.accountId);
+                    if (op === "revision") {
+                        res.end(JSON.stringify(prefs.revision(binding.accountId)));
                         return;
                     }
-                    const label = decodeURIComponent(String(req.headers["x-connect-label"] ?? ""));
-                    const data = await ui.action(op, model, signal, target, label, String(req.headers["x-connect-options"] ?? ""));
+                    if (op === "usage" || op === "clear-usage") {
+                        res.end(JSON.stringify(usageAction(prefs, binding.accountId, op, Number(target))));
+                        return;
+                    }
+                    const data = await ui.action(op, model, signal, target, label, settings);
                     if (!data.switched && !data.report && !data.url) {
                         const current = prefs.read(binding.accountId);
                         const available = new Set(data.models.map((m) => m.id));
@@ -353,7 +212,7 @@ export function mount(ctx, catalog, binding, registered) {
                             favorites: current.favorites.filter((id) => available.has(id)),
                             recent: current.recent.filter((id) => available.has(id)),
                         };
-                        if (req.headers["x-connect-list"] === "1") {
+                        if (list) {
                             data.accounts = (await inventory()).map((row) => ({
                                 ...row,
                                 alias: prefs.read(row.id).alias,

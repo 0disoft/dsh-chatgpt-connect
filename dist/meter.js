@@ -15,7 +15,6 @@ function prune(db, now) {
 // One additive statement per attempt, shared by concurrent Harness profiles.
 export function record(db, id, model, attempt, now) {
     const { outcome, tokens, elapsedMs } = attempt;
-    db.exec("BEGIN IMMEDIATE");
     prune(db, now);
     db.prepare(`INSERT INTO usage_daily VALUES(?,?,?,1,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id,day,model) DO UPDATE SET
@@ -23,7 +22,6 @@ requests=requests+1,completed=completed+excluded.completed,failed=failed+exclude
 cancelled=cancelled+excluded.cancelled,limited=limited+excluded.limited,reported=reported+excluded.reported,
 input=input+excluded.input,cached=cached+excluded.cached,output=output+excluded.output,
 reasoning=reasoning+excluded.reasoning,elapsed=elapsed+excluded.elapsed`).run(id, date(now), model, Number(outcome === "completed"), Number(outcome === "failed"), Number(outcome === "cancelled"), Number(outcome === "limited"), Number(!!tokens), tokens?.inputTokens ?? 0, tokens?.cacheReadTokens ?? 0, tokens?.outputTokens ?? 0, tokens?.reasoningTokens ?? 0, elapsedMs);
-    db.exec("COMMIT");
 }
 function empty() {
     return {

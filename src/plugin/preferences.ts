@@ -1,8 +1,7 @@
-import { record, report, schema, type Attempt } from "./meter.ts";
-import { DatabaseSync } from "node:sqlite";
-import { lstatSync } from "node:fs";
-import { join } from "node:path";
-import { slotId, secureDir } from "./vault.ts";
+import { record, report, type Attempt } from "./meter.ts";
+import type { DatabaseSync } from "node:sqlite";
+import { transaction, database } from "./database.ts";
+import { slotId } from "./vault.ts";
 
 export type ModelOptions = { context?: number; effort?: string };
 export type Preferences = {
@@ -10,23 +9,9 @@ export type Preferences = {
   favorites: string[];
   recent: string[];
 };
-export function preferences(dir?: string) {
-  function use<T>(operation: (db: DatabaseSync) => T) {
-    const path = join(secureDir(dir), "preferences.sqlite");
-    const file = lstatSync(path, { throwIfNoEntry: false });
-    if (file && !file.isFile()) throw Error("VAULT_INVALID");
-    const db = new DatabaseSync(path);
-    try {
-      db.exec(`PRAGMA busy_timeout=1000;
-    ${schema}
-    CREATE TABLE IF NOT EXISTS prefs(id TEXT PRIMARY KEY,alias TEXT NOT NULL DEFAULT '',favorites TEXT NOT NULL DEFAULT '[]',recent TEXT NOT NULL DEFAULT '[]');
-    CREATE TABLE IF NOT EXISTS model_options(id TEXT,model TEXT,cap INTEGER,effort TEXT,PRIMARY KEY(id,model));
-    CREATE TABLE IF NOT EXISTS cli(name TEXT PRIMARY KEY,account TEXT NOT NULL);`);
-      return operation(db);
-    } finally {
-      db.close();
-    }
-  }
+export type Store = ReturnType<typeof preferences>;
+export function preferences(dir?: string, persistent = false) {
+  const { use, close } = database(dir, persistent);
   function read(db: DatabaseSync, id: string): Preferences {
     const row = db
       .prepare("SELECT alias,favorites,recent FROM prefs WHERE id=?")
@@ -43,29 +28,44 @@ export function preferences(dir?: string) {
       recent: ids(row?.recent),
     };
   }
-  function edit(id: string, mutate: (p: Preferences) => void) {
-    return use((db) => {
-      db.exec("BEGIN IMMEDIATE");
-      const data = read(db, id);
-      const before = JSON.stringify(data);
-      mutate(data);
-      if (before === JSON.stringify(data)) {
-        db.exec("COMMIT");
-        return data;
-      }
-      db.prepare(
-        "INSERT OR REPLACE INTO prefs(id,alias,favorites,recent) VALUES(?,?,?,?)",
-      ).run(
-        id,
-        data.alias,
-        JSON.stringify(data.favorites),
-        JSON.stringify(data.recent),
-      );
-      db.exec("COMMIT");
+  function change(
+    db: DatabaseSync,
+    id: string,
+    mutate: (p: Preferences) => void,
+  ) {
+    const data = read(db, id);
+    const before = JSON.stringify(data);
+    mutate(data);
+    if (before === JSON.stringify(data)) {
       return data;
-    });
+    }
+    db.prepare(
+      "INSERT OR REPLACE INTO prefs(id,alias,favorites,recent) VALUES(?,?,?,?)",
+    ).run(
+      id,
+      data.alias,
+      JSON.stringify(data.favorites),
+      JSON.stringify(data.recent),
+    );
+
+    return data;
   }
+  function edit(id: string, mutate: (p: Preferences) => void) {
+    return use((db) => transaction(db, () => change(db, id, mutate)));
+  }
+  const remember = (model: string) => (p: Preferences) => {
+    p.recent = [model, ...p.recent.filter((m) => m !== model)].slice(0, 5);
+  };
   return {
+    close,
+    revision: (id: string) =>
+      use((db) =>
+        Number(
+          db
+            .prepare("SELECT revision FROM settings_revision WHERE id=?")
+            .get(slotId(id))?.revision ?? 0,
+        ),
+      ),
     options: (id: string) =>
       use(
         (db) =>
@@ -96,7 +96,10 @@ export function preferences(dir?: string) {
       }),
     record: (id: string, model: string, attempt: Attempt, now = Date.now()) =>
       use((db) => {
-        record(db, slotId(id), model, attempt, now);
+        transaction(db, () => {
+          record(db, slotId(id), model, attempt, now);
+          if (attempt.outcome === "completed") change(db, id, remember(model));
+        });
       }),
     usage: (id: string, days = 7, now = Date.now()) =>
       use((db) => report(db, slotId(id), days, now)),
@@ -116,20 +119,17 @@ export function preferences(dir?: string) {
         p.favorites = p.favorites.filter((m) => m !== model);
         if (enabled) p.favorites.unshift(model);
       }),
-    recent: (id: string, model: string) =>
-      edit(id, (p) => {
-        p.recent = [model, ...p.recent.filter((m) => m !== model)].slice(0, 5);
-      }),
+    recent: (id: string, model: string) => edit(id, remember(model)),
     forget: (id: string) =>
-      use((db) => {
-        db.exec("BEGIN IMMEDIATE");
-        db.prepare("DELETE FROM prefs WHERE id=?").run(slotId(id));
-        // A deleted override must never fall through to a different, billable account.
-        db.prepare("UPDATE cli SET account='' WHERE account=?").run(id);
-        db.prepare("DELETE FROM model_options WHERE id=?").run(id);
-        db.prepare("DELETE FROM usage_daily WHERE id=?").run(id);
-        db.exec("COMMIT");
-      }),
+      use((db) =>
+        transaction(db, () => {
+          db.prepare("DELETE FROM prefs WHERE id=?").run(slotId(id));
+          // A deleted override must never fall through to a different, billable account.
+          db.prepare("UPDATE cli SET account='' WHERE account=?").run(id);
+          db.prepare("DELETE FROM model_options WHERE id=?").run(id);
+          db.prepare("DELETE FROM usage_daily WHERE id=?").run(id);
+        }),
+      ),
     cli: (name: string) =>
       use((db) => {
         const id = db

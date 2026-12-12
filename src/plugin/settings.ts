@@ -1,0 +1,152 @@
+import { Catalog } from "./catalog.ts";
+import type { Store } from "./preferences.ts";
+import { registration } from "./registry.ts";
+import { slotId } from "./vault.ts";
+import {
+  assertIdle,
+  switchProfile,
+  type Editor,
+  type Agents,
+} from "./switch.ts";
+import type { View } from "./contract.ts";
+import type { LlmResolvedModelInfo } from "@deepseek-ai/dsh-llm";
+export type Panel = {
+  id: string;
+  dir?: string;
+  editor?: Editor;
+  agents?: Agents;
+};
+type ViewFn = (
+  force: boolean,
+  signal?: AbortSignal,
+  local?: boolean,
+) => Promise<View>;
+export function accountActions(
+  panel: Panel,
+  catalog: Catalog,
+  prefs: Store,
+  view: ViewFn,
+) {
+  return async (
+    op: "rename" | "remove" | "switch",
+    target?: string,
+    label?: string,
+    signal?: AbortSignal,
+  ) => {
+    if (op === "switch") {
+      const id = slotId(target);
+      if (id === panel.id) throw Error("SESSION_CHANGED");
+      assertIdle(panel.agents);
+      const other = registration(id, panel.dir);
+      const candidate = new Catalog(other.session);
+      const { auth: session, models } = await candidate.snapshot(true, signal);
+      if (!session) throw Error("LOGIN_REQUIRED");
+      if (!models.length) throw Error("NO_MODELS");
+      if ((await other.session())?.scope !== session.scope)
+        throw Error("SESSION_CHANGED");
+      signal?.throwIfAborted();
+      await switchProfile(panel.editor, panel.agents, catalog, panel.id, id);
+      return { connected: false, pending: false, models: [], switched: id };
+    }
+    if (op === "rename" || op === "remove") {
+      const id = slotId(target);
+      const other = await registration(id, panel.dir).manager();
+      if (!(await other.registered())) throw Error("SESSION_CHANGED");
+      if (op === "rename") prefs.rename(id, label ?? "");
+      else {
+        if (id === panel.id) throw Error("INVALID_ACCOUNT");
+        const result = await other.logout(true);
+        prefs.forget(id);
+        return { ...(await view(false, signal)), revoked: result.revoked };
+      }
+      return view(false, signal);
+    }
+    throw Error("INVALID_REQUEST");
+  };
+}
+export function modelView(
+  catalog: Catalog,
+  prefs: Store,
+  panel: Panel | undefined,
+  models: LlmResolvedModelInfo[],
+) {
+  const values = panel ? prefs.options(panel.id) : undefined;
+  return models.map((m) => {
+    const raw = catalog.advertised(m.id);
+    const opt = values?.get(m.id);
+    return {
+      limit: raw?.context?.contextWindow,
+      image: m.inputModalities?.includes("image") ?? false,
+      defaultEffort: raw?.reasoning?.defaultEffort,
+      cap: opt?.context === m.context?.contextWindow ? opt?.context : undefined,
+      effort:
+        opt?.effort === m.reasoning?.defaultEffort ? opt?.effort : undefined,
+      id: m.id,
+      name: m.name,
+      efforts: m.reasoning?.efforts.map((e) => e.id) ?? [],
+      context: m.context?.contextWindow,
+    };
+  });
+}
+export async function updateModel(
+  op: string,
+  model: string | undefined,
+  settings: string | undefined,
+  panel: Panel,
+  prefs: Store,
+  catalog: Catalog,
+  signal?: AbortSignal,
+) {
+  if (!model) throw Error("UNKNOWN_MODEL");
+  await catalog.resolve(model, signal, true);
+  if (op === "configure") {
+    const raw = catalog.advertised(model);
+    let value;
+    try {
+      value = JSON.parse(settings ?? "");
+    } catch {
+      throw Error("INVALID_MODEL_OPTIONS");
+    }
+    if (
+      !raw ||
+      !value ||
+      typeof value !== "object" ||
+      Array.isArray(value) ||
+      Object.keys(value).some((k) => !["context", "effort"].includes(k))
+    )
+      throw Error("INVALID_MODEL_OPTIONS");
+    const { context, effort } = value;
+    if (
+      context !== undefined &&
+      (!Number.isSafeInteger(context) ||
+        context < 1 ||
+        !raw.context ||
+        context > raw.context.contextWindow)
+    )
+      throw Error("INVALID_MODEL_OPTIONS");
+    if (
+      effort !== undefined &&
+      !raw.reasoning?.efforts.some((e) => e.id === effort)
+    )
+      throw Error("INVALID_MODEL_OPTIONS");
+    prefs.configure(panel.id, model, { context, effort });
+    catalog.reconfigure();
+    return;
+  }
+  if (["favorite", "unfavorite", "recent"].includes(op)) {
+    if (op === "recent") prefs.recent(panel.id, model);
+    else prefs.favorite(panel.id, model, op === "favorite");
+    return;
+  }
+  throw Error("INVALID_REQUEST");
+}
+export function usageAction(
+  prefs: Store,
+  id: string,
+  op: "usage" | "clear-usage",
+  days: number,
+) {
+  if (![1, 7, 30].includes(days)) throw Error("INVALID_REQUEST");
+  if (op === "clear-usage") prefs.clearUsage(id);
+  return prefs.usage(id, days);
+}

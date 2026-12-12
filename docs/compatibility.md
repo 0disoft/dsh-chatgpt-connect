@@ -26,7 +26,7 @@ A runner pass covers that runner only. Check the desktop session and keyring pro
 - **LOGIN_REQUIRED** — Sign in through the correct profile. A failed model request requires an explicit retry.
 - **Upgrade failure** — Stop the profile, retain its configuration and private data, and install the previous verified archive into the same profile. Restart and check the selected account and model. Do not use Forget for rollback. Named profiles need 0.10 or later. Earlier versions can ignore newer preferences.
 
-The transition suite covers 0.10.0 through 0.14.0. The first version predates aliases. The suite checks compatible alias edits, keyring registration identity, profile patches and survival of newer model settings and usage after rollback and reinstall.
+The transition suite covers 0.10.0 through 0.15.0. The first version predates aliases. The suite checks compatible alias edits, keyring registration identity, profile patches and survival of newer model settings and usage after rollback and reinstall.
 
 
 ## Windows acceptance
@@ -36,3 +36,9 @@ Run the Windows workflow on both supported hosts with Git Bash and Chrome instal
 - **ACCOUNT_REMOVED** — Select a connected registration with `account use <id>` or explicitly reset the CLI override.
 - **KEYRING_SIZE** — The encoded record exceeds the supported capacity. Avoid exporting tokens. Report only the code and platform.
 - **BROWSER_FAILED** — Retry login without a launch flag and open the printed link privately on the same machine.
+
+## Local settings database
+
+On first use v0.16 upgrades the unversioned preferences database in a transaction. Schema 1 adds account-specific revision counters and triggers. Older versions retain their existing tables, and their settings edits still increment revisions. A newer unknown schema raises DATABASE_VERSION on access. Upgrade the plugin instead of deleting the database. Use one OS home per trust boundary.
+
+The adapter and web routes share one lazy connection per profile. Successful attempts update usage and recent models together. A failed attempt updates usage only. If recording fails, the database transaction rolls back and inference is never replayed. Visible panels check the local revision every two seconds and pause while hidden. The adapter also watches revisions independently. Server catalog expiry, account changes and explicit sync remain independent.

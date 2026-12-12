@@ -81,9 +81,6 @@ export function Models({
                               : "favorite",
                             false,
                             m.id,
-                            m.image
-                              ? t("이미지 지원", "Images")
-                              : t("텍스트 전용", "Text only"),
                           )
                         }
                       >

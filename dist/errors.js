@@ -1,5 +1,9 @@
 // Only these public codes and static recovery hints may cross a diagnostic boundary.
 export const hints = {
+    DATABASE_VERSION: [
+        "새 버전에서 만든 설정이에요. 플러그인을 업데이트하세요.",
+        "Update the plugin to read this newer settings database.",
+    ],
     ACCOUNT_REMOVED: [
         "삭제된 계정이에요. account use <id>로 다시 선택하거나 account reset으로 프로필 기본값을 확인하세요.",
         "Account removed. Select with account use <id> or return to the profile with account reset.",

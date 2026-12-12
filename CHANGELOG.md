@@ -1,5 +1,11 @@
 # Changes
 
+## 0.16.0
+
+- Shared a versioned preferences database within each profile and combined usage and recent-model writes into one transaction.
+- Added local model preference synchronization across running profiles without forcing catalog refresh.
+- Split settings handlers, validated the shared request contract and consolidated UI transitions.
+
 ## 0.15.0
 
 - Added Windows preview support, including encrypted multi-entry storage for large credentials and Windows integration jobs.

@@ -37,7 +37,7 @@ function profileDirectory() {
   }
 }
 // Use DSH's patch composition and refuse to guess when the profile cannot be read.
-const prefs = preferences();
+const prefs = preferences(undefined, true);
 const selectionKey = () => profileDirectory() ?? "standalone";
 async function selected(explicit?: string) {
   if (explicit !== undefined) return registration(explicit);
@@ -295,8 +295,10 @@ async function main() {
     }
   }
 }
-main().catch((e) => {
-  const code = publicCode(e);
-  console.error(code, hints[code][language]);
-  process.exitCode = 1;
-});
+main()
+  .finally(() => prefs.close())
+  .catch((e) => {
+    const code = publicCode(e);
+    console.error(code, hints[code][language]);
+    process.exitCode = 1;
+  });

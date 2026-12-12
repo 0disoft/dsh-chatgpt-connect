@@ -29,7 +29,6 @@ export function record(
   now: number,
 ) {
   const { outcome, tokens, elapsedMs } = attempt;
-  db.exec("BEGIN IMMEDIATE");
   prune(db, now);
   db.prepare(
     `INSERT INTO usage_daily VALUES(?,?,?,1,?,?,?,?,?,?,?,?,?,?)
@@ -53,7 +52,6 @@ reasoning=reasoning+excluded.reasoning,elapsed=elapsed+excluded.elapsed`,
     tokens?.reasoningTokens ?? 0,
     elapsedMs,
   );
-  db.exec("COMMIT");
 }
 function empty() {
   return {

@@ -4,7 +4,7 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.15.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.16.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -22,7 +22,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.15.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.16.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
@@ -122,7 +122,7 @@ The local preferences database stores daily aggregates by registration and model
 
 ### Screenshots and model settings
 
-In ChatGPT Connect settings, expand **Model settings** under a model. Enter a smaller context window in tokens or select a supported reasoning level, then choose **Apply**. The window guides Harness context management. An explicit turn effort takes precedence. **Reset** restores the account catalog defaults. Preferences follow the registration across profiles and survive sign-out. Forgetting the registration removes them. Refresh the catalog in other running profiles to pick up changes. Unsupported saved values are ignored after a catalog change.
+In ChatGPT Connect settings, expand **Model settings** under a model. Enter a smaller context window in tokens or select a supported reasoning level, then choose **Apply**. The window guides Harness context management. An explicit turn effort takes precedence. **Reset** restores the account catalog defaults. Preferences follow the registration across profiles and survive sign-out. Forgetting the registration removes them. Running profiles and visible settings pages check for local changes every two seconds. The registration revision is independent of the six-hour server catalog cache. Local edits reuse the loaded catalog. Sync first if a newly opened profile has no model metadata. Unsupported saved values are ignored after a catalog change.
 
 Only models explicitly listing `image` in `input_modalities` get the Images label. Attach PNG, JPEG or WebP screenshots to a user message. Harness can replace images with text on text-only routes. The adapter rejects unsupported retained images and sends no image bytes for offloaded entries. It reads normalized variants from the Harness attachment service and embeds them inline in the request. Active images in history are sent again on later turns and can consume plan allowance. There is no image generation or separate file upload.
 
@@ -174,8 +174,8 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 Windows support awaits native CI and desktop validation. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.15.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.15.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.16.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.16.0.tgz"
 ```
 
 Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
@@ -206,7 +206,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.15.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.16.0.tgz"
 dsh --profile demo --dump-config
 ```
 
@@ -239,7 +239,7 @@ The first two checks after installation require no account. The last command imp
 
 ## Upgrade verification
 
-To test a scoped 0.14.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
+To test a scoped 0.15.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
 
 ## Performance checks
 

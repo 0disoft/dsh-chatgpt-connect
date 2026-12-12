@@ -1,29 +1,30 @@
-import { useState, useRef, useEffect } from "react";
-import type { View } from "../plugin/web.ts";
+import {
+  rankModels,
+  requestHeaders,
+  type Action,
+  type PanelArgs,
+} from "../plugin/contract.ts";
+import { transition, initialState } from "./connectionState.ts";
+import { useState, useReducer, useRef, useEffect } from "react";
+import type { View } from "../plugin/contract.ts";
 import { publicCode } from "../plugin/errors.ts";
-export async function send<T = View>(
-  op: string,
-  model = "",
-  signal?: AbortSignal,
+type Reply<A extends Action> = A extends "revision"
+  ? number
+  : A extends "usage" | "clear-usage"
+    ? import("../plugin/meter.ts").UsageReport
+    : View;
+export async function send<A extends Action>(
+  op: A,
+  signal: AbortSignal,
   accountId = "",
   target = "",
   label = "",
   showAccounts = false,
-): Promise<T> {
+): Promise<Reply<A>> {
   const r = await fetch("./chatgpt-connect/settings", {
     method: "POST",
     signal,
-    headers: {
-      "x-chatgpt-connect": "1",
-      "x-connect-action": op,
-      "x-connect-account": accountId,
-      "x-connect-model": encodeURIComponent(model),
-      "x-connect-target": target,
-      ...(op === "configure"
-        ? { "x-connect-options": label }
-        : { "x-connect-label": encodeURIComponent(label) }),
-      "x-connect-list": showAccounts ? "1" : "0",
-    },
+    headers: requestHeaders(op, accountId, target, label, showAccounts),
     cache: "no-store",
     redirect: "error",
   });
@@ -46,15 +47,15 @@ function initial() {
 }
 export function useConnection(compact: boolean) {
   const [ko, language] = useState(initial),
-    [state, set] = useState<View>(),
-    [report, setReport] = useState<View["report"]>(),
-    [busy, work] = useState(""),
-    [error, fail] = useState(""),
-    [notice, tell] = useState(""),
-    [chosen, choose] = useState(""),
-    [query, filter] = useState(""),
     [expanded, expand] = useState(!compact);
-  const [managing, manage] = useState(false);
+  const [
+    { state, report, busy, error, notice, chosen, query, managing },
+    dispatch,
+  ] = useReducer(transition, initialState);
+  const manage = (value: boolean) => dispatch({ type: "manage", value });
+  const filter = (value: string) => dispatch({ type: "query", value });
+  const choose = (value: string) => dispatch({ type: "chosen", value });
+  const tell = (value: string) => dispatch({ type: "notice", value });
   const seq = useRef(0);
   const inFlight = useRef(false);
   const request = useRef<AbortController | null>(null);
@@ -71,14 +72,11 @@ export function useConnection(compact: boolean) {
     state?.models.filter((m) =>
       (m.name + " " + m.id).toLowerCase().includes(query.trim().toLowerCase()),
     ) ?? [];
-  const rank = (id: string) => {
-    if (state?.prefs?.favorites.includes(id)) return -1;
-    const i = state?.prefs?.recent.indexOf(id) ?? -1;
-    return i < 0 ? 10 : i;
-  };
-  list.sort((a, b) => rank(a.id) - rank(b.id));
+  if (state?.prefs)
+    rankModels(list, [...state.prefs.favorites, ...state.prefs.recent]);
   const errorCode = error || state?.error;
-  async function run(op: string, quiet = false, target = "", label = "") {
+  async function run(...args: PanelArgs) {
+    const [op, quiet = false, target = "", label = ""] = args;
     if (quiet && inFlight.current) return;
     request.current?.abort();
     const controller = new AbortController();
@@ -86,9 +84,7 @@ export function useConnection(compact: boolean) {
     inFlight.current = true;
     const ticket = ++seq.current;
     if (!quiet) {
-      setReport(undefined);
-      work(op);
-      tell("");
+      dispatch({ type: "begin", op });
     }
     let popup: Window | null = null;
     try {
@@ -104,16 +100,9 @@ export function useConnection(compact: boolean) {
       }
       let data = await send(
         op,
-        op === "test"
-          ? selected?.id
-          : ["favorite", "unfavorite", "recent", "configure"].includes(op)
-            ? target
-            : "",
         controller.signal,
         state?.accountId,
-        ["favorite", "unfavorite", "recent", "configure"].includes(op)
-          ? ""
-          : target,
+        op === "test" ? selected?.id : target,
         label,
         managing || op === "accounts",
       );
@@ -125,7 +114,6 @@ export function useConnection(compact: boolean) {
           try {
             const next = await send(
               "status",
-              "",
               controller.signal,
               "",
               "",
@@ -152,59 +140,17 @@ export function useConnection(compact: boolean) {
         else popup.close();
       }
       delete data.url;
-      if (op === "accounts") manage(true);
-      if (data.adding && state && (op === "add" || op === "reconnect")) {
-        set({ ...state, pending: true, adding: data.adding, error: undefined });
-        fail("");
-        return;
-      }
-      if (state && data.accountId !== state.accountId && op !== "doctor") {
-        filter("");
-        choose("");
-        tell("");
-        setReport(undefined);
-      }
-      if (op === "doctor") {
-        setReport(data.report);
-        fail("");
-        return;
-      }
-      if (!quiet || state?.connected !== data.connected) setReport(undefined);
-      set(data);
-      if (
-        !quiet ||
-        data.error ||
-        !["REVOCATION_UNCONFIRMED", "MISMATCH"].includes(error)
-      )
-        fail(
-          data.revoked === false
-            ? "REVOCATION_UNCONFIRMED"
-            : data.verified === false
-              ? "MISMATCH"
-              : "",
-        );
-      if (quiet && state?.connected !== data.connected) {
-        tell("");
-        filter("");
-        choose("");
-        fail("");
-      }
-      if (data.verified) tell("verified");
-      if (op === "sync" && !data.error) tell("synced");
-      if (op === "logout" || op === "forget") {
-        filter("");
-        choose("");
-      }
+      dispatch({ type: "result", op, data, quiet });
     } catch (e) {
       popup?.close();
       if (ticket === seq.current) {
         failures.current++;
-        fail(publicCode(e));
+        dispatch({ type: "failed", error: publicCode(e) });
       }
     } finally {
       if (ticket === seq.current) {
         request.current = null;
-        work("");
+        dispatch({ type: "end" });
         inFlight.current = false;
       }
     }
@@ -264,6 +210,50 @@ export function useConnection(compact: boolean) {
     state?.accountId,
     managing,
     error,
+  ]);
+  // Check only the registration revision while visible. A change reuses the
+  // loaded catalog without moving its network refresh deadline.
+  useEffect(() => {
+    const id = state?.accountId,
+      revision = state?.revision;
+    if (
+      !expanded ||
+      !active ||
+      pending ||
+      busy ||
+      !id ||
+      revision === undefined
+    )
+      return;
+    const controller = new AbortController();
+    let checking = false;
+    async function poll() {
+      if (document.hidden || checking || inFlight.current) return;
+      checking = true;
+      try {
+        const current = await send("revision", controller.signal, id);
+        if (!controller.signal.aborted && current !== revision)
+          await run("local", true);
+      } catch {
+      } finally {
+        checking = false;
+      }
+    }
+    const timer = setInterval(poll, 2000);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+    };
+  }, [
+    expanded,
+    active,
+    pending,
+    busy,
+    state?.accountId,
+    state?.revision,
+    managing,
   ]);
   const disabled = Boolean(busy);
 

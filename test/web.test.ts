@@ -237,6 +237,9 @@ test("model settings validate the raw catalog and reconfigure without network re
       undefined,
       JSON.stringify(value),
     );
+  await assert.rejects(configure({ context: 512 }), /STALE/);
+  assert.equal(fetches(), 0);
+  await ui.action("status");
   for (const value of [
     { context: 1025 },
     { context: 0 },

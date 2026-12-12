@@ -9,7 +9,7 @@ DeepSeek Harness에서 ChatGPT 계정을 브라우저로 연결해 모델을 선
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.15.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.16.0.tgz"
 dsh web --host 127.0.0.1 --port 3081
 ```
 
@@ -31,8 +31,14 @@ dsh web --host 127.0.0.1 --port 3081
 PowerShell에서 설치 파일의 SHA256을 확인한 뒤 설치합니다. 설치한 프로필의 CLI에서 `login --browser`를 실행하면 기본 브라우저를 엽니다. Windows 실기기 검증은 아직 진행 전입니다.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.15.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.15.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.16.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.16.0.tgz"
 ```
 
 긴 인증 정보는 암호화한 뒤 자격 증명 관리자에 나눠 저장합니다. 이전 버전은 이 형식을 읽지 못하므로 다운그레이드하기 전에 현재 버전에서 로그아웃하세요. 삭제된 계정을 가리키던 CLI는 자동으로 다른 계정을 사용하지 않습니다. `account use <id>`로 계정을 선택하거나 `account reset`으로 프로필 기본값을 사용하세요.
+
+## 프로필 간 설정 동기화
+
+같은 기기에서 같은 등록을 사용하는 프로필은 모델 설정과 즐겨찾기, 최근 모델을 공유합니다. 실행 중인 프로필과 열려 있는 설정 화면은 2초마다 변경 여부를 확인합니다. 숨겨진 탭은 다시 열면 확인합니다. 모델이 처음부터 없으면 먼저 동기화를 실행하세요.
+
+기존 설정과 사용 기록은 처음 열 때 자동으로 이전합니다. DATABASE_VERSION이 표시되면 데이터베이스를 삭제하지 말고 해당 형식을 지원하는 버전으로 업데이트하세요.

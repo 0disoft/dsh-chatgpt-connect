@@ -1,3 +1,4 @@
+import { preferences } from "../dist/preferences.js";
 // Offline workload. Pass --keyring only with an unlocked desktop keyring.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -100,6 +101,22 @@ try {
     };
     assert.equal(gets, name === "cold" ? 1 : 0);
     assert.equal(posts, n);
+  }
+  // Separate storage cost from model transport and stream decoding.
+  const prefs = preferences(dir, true);
+  try {
+    prefs.read("bench");
+    const start = performance.now();
+    for (let i = 0; i < 100; i++)
+      prefs.record("bench", "m" + (i % 3), {
+        outcome: "completed",
+        elapsedMs: 10,
+      });
+    stats.completionWrites100Ms = +(performance.now() - start).toFixed(2);
+    assert.equal(prefs.usage("bench").totals.requests, 100);
+    assert.deepEqual(prefs.read("bench").recent, ["m0", "m2", "m1"]);
+  } finally {
+    prefs.close();
   }
 } finally {
   await vault?.write(null);

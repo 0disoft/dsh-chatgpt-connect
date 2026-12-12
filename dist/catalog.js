@@ -86,18 +86,24 @@ export class Catalog {
     attachments;
     options;
     original;
+    byId = new Map();
     supportsImages(id) {
         return (this.cached?.some((m) => m.id === id && m.inputModalities?.includes("image")) ?? false);
     }
     advertised(id) {
-        return this.original?.find((m) => m.id === id);
+        return this.byId.get(id);
     }
-    project(models) {
+    project(models, local = false) {
         let values;
         try {
+            const revision = this.revision?.();
             values = this.options?.();
+            this.applied = revision;
         }
-        catch {
+        catch (error) {
+            if (local)
+                throw error;
+            this.applied = undefined;
             return models;
         }
         if (!values?.size)
@@ -117,15 +123,20 @@ export class Catalog {
             return copy;
         });
     }
+    applied;
+    revision;
+    syncPreferences() {
+        if (this.original && this.revision && this.revision() !== this.applied)
+            this.reconfigure();
+    }
     reconfigure() {
         if (this.original) {
-            this.cached = this.project(this.original);
+            this.cached = this.project(this.original, true);
             this.notify();
         }
     }
     order;
     onAttempt;
-    onModel;
     enter() {
         if (this.changing || this.disposed)
             throw new LlmError("Profile changing", "AUTH");
@@ -189,6 +200,8 @@ export class Catalog {
         this.pending = undefined;
         const had = this.cached !== undefined;
         this.original = undefined;
+        this.byId.clear();
+        this.applied = undefined;
         this.cached = undefined;
         this.stale = false;
         this.updated = undefined;
@@ -232,7 +245,7 @@ export class Catalog {
                 this.rotation = undefined;
         }
     }
-    async snapshot(force = false, signal) {
+    async snapshot(force = false, signal, localOnly = false) {
         signal?.throwIfAborted();
         if (this.disposed)
             throw new LlmError("ChatGPT profile closed", "AUTH");
@@ -245,7 +258,9 @@ export class Catalog {
         if (!auth)
             return { auth, models: [] };
         const version = this.generation;
-        if (!force && this.cached && Date.now() < this.until)
+        if (localOnly && !this.cached)
+            throw Error("STALE");
+        if (!force && this.cached && (localOnly || Date.now() < this.until))
             return { auth, models: this.cached };
         let task = this.pending;
         if (!task) {
@@ -316,6 +331,7 @@ export class Catalog {
                 version !== this.generation)
                 throw new LlmError("ChatGPT account changed", "AUTH");
             this.original = original;
+            this.byId = new Map(original.map((m) => [m.id, m]));
             const models = this.project(original);
             const different = JSON.stringify(this.cached) !== JSON.stringify(models);
             this.cached = models;
@@ -348,9 +364,9 @@ export class Catalog {
             throw error;
         }
     }
-    async resolve(id, signal) {
+    async resolve(id, signal, localOnly = false) {
         signal?.throwIfAborted();
-        const { auth, models } = await this.snapshot(false, signal);
+        const { auth, models } = await this.snapshot(false, signal, localOnly);
         signal?.throwIfAborted();
         if (!auth)
             throw new LlmError("Sign in to ChatGPT Connect", "AUTH");

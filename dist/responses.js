@@ -42,11 +42,6 @@ export async function* generate(catalog, options, prepared) {
                     tokens = chunk.usage;
                 if (chunk.type === "finish") {
                     save("completed");
-                    // A local preference write must never fail a completed inference.
-                    try {
-                        catalog.onModel?.(model.id);
-                    }
-                    catch { }
                 }
                 yield chunk;
             }

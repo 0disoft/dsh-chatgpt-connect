@@ -23,9 +23,8 @@ export function Usage({
     loading(true);
     fail(false);
     try {
-      const result = await send<UsageReport>(
+      const result = await send(
         clear ? "clear-usage" : "usage",
-        "",
         controller.signal,
         account,
         String(days),

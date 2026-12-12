@@ -99,7 +99,7 @@ try {
     });
   }
   if (previous) {
-    if (store && /^0\.1[1234]\./.test(old.version)) {
+    if (store && /^0\.1[12345]\./.test(old.version)) {
       cli("account", "alias", "default", "before");
       assert.equal(prefs.read("default").alias, "before");
     }
@@ -181,7 +181,7 @@ export function apply(ctx){
       assert.equal(cli("status").connected, true);
       assert.equal((await secondary.read()).revision, "work-original");
     }
-    if (store && /^0\.1[1234]\./.test(old.version)) {
+    if (store && /^0\.1[12345]\./.test(old.version)) {
       cli("account", "alias", "default", "after");
       assert.equal(prefs.read("default").alias, "after");
     }

@@ -36,7 +36,7 @@ function profileDirectory() {
     }
 }
 // Use DSH's patch composition and refuse to guess when the profile cannot be read.
-const prefs = preferences();
+const prefs = preferences(undefined, true);
 const selectionKey = () => profileDirectory() ?? "standalone";
 async function selected(explicit) {
     if (explicit !== undefined)
@@ -285,7 +285,9 @@ async function main() {
         }
     }
 }
-main().catch((e) => {
+main()
+    .finally(() => prefs.close())
+    .catch((e) => {
     const code = publicCode(e);
     console.error(code, hints[code][language]);
     process.exitCode = 1;
