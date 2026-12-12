@@ -1,6 +1,22 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type { LlmResolvedModelInfo } from "@deepseek-ai/dsh-llm";
 import type { ModelOptions } from "./preferences.ts";
+
+// Only fixed statements used for request accounting. Bind values on every call.
+const accounting = new WeakMap<DatabaseSync, Map<string, StatementSync>>();
+export function accountingStatement(db: DatabaseSync, sql: string) {
+  let statements = accounting.get(db);
+  if (!statements) {
+    statements = new Map();
+    accounting.set(db, statements);
+  }
+  let statement = statements.get(sql);
+  if (!statement) {
+    statement = db.prepare(sql);
+    statements.set(sql, statement);
+  }
+  return statement;
+}
 
 export type Preset = ModelOptions & { name: string; model: string };
 export const fields = [

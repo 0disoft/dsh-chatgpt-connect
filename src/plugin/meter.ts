@@ -1,4 +1,4 @@
-import { budget, fields } from "./operations.ts";
+import { accountingStatement, budget, fields } from "./operations.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type { TokenUsage } from "@deepseek-ai/dsh-llm";
 
@@ -35,7 +35,9 @@ function date(now: number, offset = 0) {
   return new Date(now - offset * 86400000).toISOString().slice(0, 10);
 }
 function prune(db: DatabaseSync, now: number) {
-  db.prepare("DELETE FROM usage_daily WHERE day < ?").run(date(now, 29));
+  accountingStatement(db, "DELETE FROM usage_daily WHERE day < ?").run(
+    date(now, 29),
+  );
 }
 // One additive statement per attempt, shared by concurrent Harness profiles.
 export function record(
@@ -54,7 +56,8 @@ export function record(
     attempt.textMs !== undefined &&
     elapsedMs > attempt.textMs
   ) {
-    db.prepare(
+    accountingStatement(
+      db,
       `INSERT INTO speed_daily VALUES(?,?,?,1,?,?)
   ON CONFLICT(id,day,model) DO UPDATE SET n=n+1,output=output+excluded.output,ms=ms+excluded.ms`,
     ).run(
@@ -65,7 +68,8 @@ export function record(
       elapsedMs - attempt.textMs,
     );
   }
-  db.prepare(
+  accountingStatement(
+    db,
     `INSERT INTO usage_daily VALUES(?,?,?,1,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id,day,model) DO UPDATE SET
 requests=requests+1,completed=completed+excluded.completed,failed=failed+excluded.failed,
@@ -89,7 +93,8 @@ reasoning=reasoning+excluded.reasoning,elapsed=elapsed+excluded.elapsed`,
   );
   if (attempt.stage) {
     const { firstMs, textMs, stage } = attempt;
-    db.prepare(
+    accountingStatement(
+      db,
       `INSERT INTO stream_daily VALUES(?,?,?,?,?,1,?,?,?,?,?)
    ON CONFLICT(id,day,model,stage,outcome) DO UPDATE SET n=n+1,
    first_n=first_n+excluded.first_n,first_ms=first_ms+excluded.first_ms,

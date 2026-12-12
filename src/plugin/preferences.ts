@@ -15,8 +15,11 @@ export type Store = ReturnType<typeof preferences>;
 export function preferences(dir?: string, persistent = false) {
   const { use, close } = database(dir, persistent);
   function read(db: DatabaseSync, id: string): Preferences {
-    const row = db
-      .prepare("SELECT alias,favorites,recent FROM prefs WHERE id=?")
+    const row = ops
+      .accountingStatement(
+        db,
+        "SELECT alias,favorites,recent FROM prefs WHERE id=?",
+      )
       .get(slotId(id));
     const ids = (raw: unknown): string[] => {
       const list = JSON.parse(String(raw ?? "[]"));
@@ -41,14 +44,17 @@ export function preferences(dir?: string, persistent = false) {
     if (before === JSON.stringify(data)) {
       return data;
     }
-    db.prepare(
-      "INSERT OR REPLACE INTO prefs(id,alias,favorites,recent) VALUES(?,?,?,?)",
-    ).run(
-      id,
-      data.alias,
-      JSON.stringify(data.favorites),
-      JSON.stringify(data.recent),
-    );
+    ops
+      .accountingStatement(
+        db,
+        "INSERT OR REPLACE INTO prefs(id,alias,favorites,recent) VALUES(?,?,?,?)",
+      )
+      .run(
+        id,
+        data.alias,
+        JSON.stringify(data.favorites),
+        JSON.stringify(data.recent),
+      );
 
     return data;
   }

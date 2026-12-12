@@ -1,4 +1,4 @@
-import { budget, fields } from "./operations.js";
+import { accountingStatement, budget, fields } from "./operations.js";
 export const schema = `CREATE TABLE IF NOT EXISTS usage_daily(
 id TEXT NOT NULL, day TEXT NOT NULL, model TEXT NOT NULL,
 requests INTEGER NOT NULL, completed INTEGER NOT NULL, failed INTEGER NOT NULL,
@@ -23,7 +23,7 @@ function date(now, offset = 0) {
     return new Date(now - offset * 86400000).toISOString().slice(0, 10);
 }
 function prune(db, now) {
-    db.prepare("DELETE FROM usage_daily WHERE day < ?").run(date(now, 29));
+    accountingStatement(db, "DELETE FROM usage_daily WHERE day < ?").run(date(now, 29));
 }
 // One additive statement per attempt, shared by concurrent Harness profiles.
 export function record(db, id, model, attempt, now) {
@@ -34,10 +34,10 @@ export function record(db, id, model, attempt, now) {
         tokens &&
         attempt.textMs !== undefined &&
         elapsedMs > attempt.textMs) {
-        db.prepare(`INSERT INTO speed_daily VALUES(?,?,?,1,?,?)
+        accountingStatement(db, `INSERT INTO speed_daily VALUES(?,?,?,1,?,?)
   ON CONFLICT(id,day,model) DO UPDATE SET n=n+1,output=output+excluded.output,ms=ms+excluded.ms`).run(id, date(now), model, tokens.outputTokens, elapsedMs - attempt.textMs);
     }
-    db.prepare(`INSERT INTO usage_daily VALUES(?,?,?,1,?,?,?,?,?,?,?,?,?,?)
+    accountingStatement(db, `INSERT INTO usage_daily VALUES(?,?,?,1,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id,day,model) DO UPDATE SET
 requests=requests+1,completed=completed+excluded.completed,failed=failed+excluded.failed,
 cancelled=cancelled+excluded.cancelled,limited=limited+excluded.limited,reported=reported+excluded.reported,
@@ -45,7 +45,7 @@ input=input+excluded.input,cached=cached+excluded.cached,output=output+excluded.
 reasoning=reasoning+excluded.reasoning,elapsed=elapsed+excluded.elapsed`).run(id, date(now), model, Number(outcome === "completed"), Number(outcome === "failed"), Number(outcome === "cancelled"), Number(outcome === "limited"), Number(!!tokens), tokens?.inputTokens ?? 0, tokens?.cacheReadTokens ?? 0, tokens?.outputTokens ?? 0, tokens?.reasoningTokens ?? 0, elapsedMs);
     if (attempt.stage) {
         const { firstMs, textMs, stage } = attempt;
-        db.prepare(`INSERT INTO stream_daily VALUES(?,?,?,?,?,1,?,?,?,?,?)
+        accountingStatement(db, `INSERT INTO stream_daily VALUES(?,?,?,?,?,1,?,?,?,?,?)
    ON CONFLICT(id,day,model,stage,outcome) DO UPDATE SET n=n+1,
    first_n=first_n+excluded.first_n,first_ms=first_ms+excluded.first_ms,
    text_n=text_n+excluded.text_n,text_ms=text_ms+excluded.text_ms,

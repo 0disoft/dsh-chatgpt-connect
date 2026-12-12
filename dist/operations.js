@@ -1,3 +1,18 @@
+// Only fixed statements used for request accounting. Bind values on every call.
+const accounting = new WeakMap();
+export function accountingStatement(db, sql) {
+    let statements = accounting.get(db);
+    if (!statements) {
+        statements = new Map();
+        accounting.set(db, statements);
+    }
+    let statement = statements.get(sql);
+    if (!statement) {
+        statement = db.prepare(sql);
+        statements.set(sql, statement);
+    }
+    return statement;
+}
 export const fields = [
     "dayTokens",
     "dayRequests",
