@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { filterModels, presetLimits } from "../plugin/contract.ts";
 import { Presets } from "./Presets.tsx";
 import { CatalogChanges, Impact, CheckSummary } from "./ModelTools.tsx";
@@ -183,136 +183,139 @@ export function Models({
                         .join(" · ")}
                     </div>
                     <CheckSummary model={m} t={t} ko={ko} />
-                    <details className="cg-tune">
-                      <summary>
-                        {t("모델 설정", "Model settings")}
-                        {m.cap || m.effort
+                    <ModelSettings
+                      label={
+                        t("모델 설정", "Model settings") +
+                        (m.cap || m.effort
                           ? " · " + t("사용자 지정", "Custom")
-                          : ""}
-                      </summary>
-                      <form
-                        key={JSON.stringify([
-                          state.accountId,
-                          m.id,
-                          m.limit,
-                          m.cap,
-                          m.effort,
-                          m.efforts,
-                        ])}
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          const data = new FormData(e.currentTarget);
-                          const save =
-                            (
-                              e.nativeEvent as SubmitEvent
-                            ).submitter?.getAttribute("name") === "save";
-                          const name = String(data.get("name") ?? "").trim();
-                          if (save && !name) {
-                            e.currentTarget
-                              .querySelector<HTMLInputElement>(
-                                'input[name="name"]',
-                              )
-                              ?.focus();
-                            return;
-                          }
-                          if (
-                            save &&
-                            state.presets?.some((p) => p.name === name) &&
-                            !confirm(
-                              t(
-                                "같은 이름의 프리셋을 덮어쓸까요?",
-                                "Replace this preset?",
-                              ),
-                            )
-                          )
-                            return;
-                          void run(
-                            save ? "preset" : "configure",
-                            false,
+                          : "")
+                      }
+                    >
+                      {() => (
+                        <form
+                          key={JSON.stringify([
+                            state.accountId,
                             m.id,
-                            JSON.stringify({
-                              name: save ? name : undefined,
-                              description: save
-                                ? String(
-                                    data.get("description") ?? "",
-                                  ).trim() || undefined
-                                : undefined,
-                              context: data.get("cap")
-                                ? Number(data.get("cap"))
-                                : undefined,
-                              effort: data.get("effort") || undefined,
-                            }),
-                          );
-                        }}
-                      >
-                        {m.limit && (
+                            m.limit,
+                            m.cap,
+                            m.effort,
+                            m.efforts,
+                          ])}
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const data = new FormData(e.currentTarget);
+                            const save =
+                              (
+                                e.nativeEvent as SubmitEvent
+                              ).submitter?.getAttribute("name") === "save";
+                            const name = String(data.get("name") ?? "").trim();
+                            if (save && !name) {
+                              e.currentTarget
+                                .querySelector<HTMLInputElement>(
+                                  'input[name="name"]',
+                                )
+                                ?.focus();
+                              return;
+                            }
+                            if (
+                              save &&
+                              state.presets?.some((p) => p.name === name) &&
+                              !confirm(
+                                t(
+                                  "같은 이름의 프리셋을 덮어쓸까요?",
+                                  "Replace this preset?",
+                                ),
+                              )
+                            )
+                              return;
+                            void run(
+                              save ? "preset" : "configure",
+                              false,
+                              m.id,
+                              JSON.stringify({
+                                name: save ? name : undefined,
+                                description: save
+                                  ? String(
+                                      data.get("description") ?? "",
+                                    ).trim() || undefined
+                                  : undefined,
+                                context: data.get("cap")
+                                  ? Number(data.get("cap"))
+                                  : undefined,
+                                effort: data.get("effort") || undefined,
+                              }),
+                            );
+                          }}
+                        >
+                          {m.limit && (
+                            <label>
+                              {t("컨텍스트 한도", "Context limit")}
+                              <input
+                                name="cap"
+                                type="number"
+                                min="1"
+                                max={m.limit}
+                                placeholder={String(m.limit)}
+                                defaultValue={m.cap}
+                                disabled={disabled}
+                              />
+                            </label>
+                          )}
+                          {m.efforts.length > 0 && (
+                            <label>
+                              {t("기본 추론 수준", "Reasoning effort")}
+                              <select
+                                name="effort"
+                                defaultValue={m.effort ?? ""}
+                                disabled={disabled}
+                              >
+                                <option value="">
+                                  {t("모델 기본값", "Model default")}{" "}
+                                  {m.defaultEffort}
+                                </option>
+                                {m.efforts.map((v) => (
+                                  <option key={v} value={v}>
+                                    {v}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+                          <button type="submit" disabled={disabled}>
+                            {t("적용", "Apply")}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={disabled}
+                            onClick={(e) => {
+                              e.currentTarget.form?.reset();
+                              void run("configure", false, m.id, "{}");
+                            }}
+                          >
+                            {t("초기화", "Reset")}
+                          </button>
                           <label>
-                            {t("컨텍스트 한도", "Context limit")}
+                            {t("프리셋 이름", "Preset name")}
                             <input
-                              name="cap"
-                              type="number"
-                              min="1"
-                              max={m.limit}
-                              placeholder={String(m.limit)}
-                              defaultValue={m.cap}
+                              name="name"
+                              maxLength={presetLimits.nameLength}
                               disabled={disabled}
                             />
                           </label>
-                        )}
-                        {m.efforts.length > 0 && (
-                          <label>
-                            {t("기본 추론 수준", "Reasoning effort")}
-                            <select
-                              name="effort"
-                              defaultValue={m.effort ?? ""}
+                          <label className="cg-description">
+                            {t("설명 · 작업 목적", "Description or purpose")}
+                            <input
+                              name="description"
+                              maxLength={presetLimits.descriptionLength}
                               disabled={disabled}
-                            >
-                              <option value="">
-                                {t("모델 기본값", "Model default")}{" "}
-                                {m.defaultEffort}
-                              </option>
-                              {m.efforts.map((v) => (
-                                <option key={v} value={v}>
-                                  {v}
-                                </option>
-                              ))}
-                            </select>
+                            />
                           </label>
-                        )}
-                        <button type="submit" disabled={disabled}>
-                          {t("적용", "Apply")}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={disabled}
-                          onClick={(e) => {
-                            e.currentTarget.form?.reset();
-                            void run("configure", false, m.id, "{}");
-                          }}
-                        >
-                          {t("초기화", "Reset")}
-                        </button>
-                        <label>
-                          {t("프리셋 이름", "Preset name")}
-                          <input
-                            name="name"
-                            maxLength={presetLimits.nameLength}
-                            disabled={disabled}
-                          />
-                        </label>
-                        <label className="cg-description">
-                          {t("설명 · 작업 목적", "Description or purpose")}
-                          <input
-                            name="description"
-                            maxLength={presetLimits.descriptionLength}
-                            disabled={disabled}
-                          />
-                        </label>
-                        <button disabled={disabled} name="save" type="submit">
-                          {t("프리셋 저장", "Save preset")}
-                        </button>
-                      </form>
-                    </details>
+                          <button disabled={disabled} name="save" type="submit">
+                            {t("프리셋 저장", "Save preset")}
+                          </button>
+                        </form>
+                      )}
+                    </ModelSettings>
                   </div>
                 ))}
                 {!list.length && (
@@ -334,6 +337,31 @@ export function Models({
         </>
       )}
     </>
+  );
+}
+
+function ModelSettings({
+  label,
+  children,
+}: {
+  label: string;
+  children: () => ReactNode;
+}) {
+  const [mounted, mount] = useState(false);
+  return (
+    <details
+      className="cg-tune"
+      onToggle={
+        mounted
+          ? undefined
+          : (e) => {
+              if (e.currentTarget.open) mount(true);
+            }
+      }
+    >
+      <summary>{label}</summary>
+      {mounted && children()}
+    </details>
   );
 }
 

@@ -292,8 +292,13 @@ try {
   );
   const row = page.locator(".cg-list > div").first();
   await row.getByText(/Images/).waitFor();
+  assert.equal(await page.locator(".cg-list form").count(), 0);
   await row.locator("summary").click();
   await row.getByLabel("Context limit").fill("64000");
+  assert.equal(await page.locator(".cg-list form").count(), 1);
+  await row.locator("summary").click();
+  await row.locator("summary").click();
+  assert.equal(await row.getByLabel("Context limit").inputValue(), "64000");
   await row.getByLabel("Reasoning effort").selectOption("low");
   await row.getByLabel("Preset name").fill("분석");
   await row.getByLabel("Description or purpose").fill("Review settings");
