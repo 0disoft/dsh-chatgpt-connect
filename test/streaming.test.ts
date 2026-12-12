@@ -241,3 +241,97 @@ test("a changed registration prevents a transient catalog retry", async () => {
   await assert.rejects(c.resolve("x"), { code: "AUTH" });
   assert.equal(reads, 1);
 });
+
+for (const phase of ["headers", "first", "idle", "total"] as const) {
+  test(
+    "generate releases a stalled " +
+      phase +
+      " request and records only one failure",
+    async (t) => {
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      const caller = new AbortController();
+      const attempts: Attempt[] = [];
+      const emitted: string[] = [];
+      let posts = 0;
+      let transport: AbortSignal | undefined;
+      let cancelled = false;
+      const c = new Catalog(
+        async () => auth,
+        async (_, init) => {
+          if (!init?.body) return list();
+          posts++;
+          const signal = init.signal;
+          assert.ok(signal);
+          transport = signal;
+          if (phase === "headers")
+            return new Promise<Response>((_, reject) =>
+              signal.addEventListener("abort", () => reject(signal.reason), {
+                once: true,
+              }),
+            );
+          return new Response(
+            new ReadableStream({
+              start(stream) {
+                if (phase === "idle" || phase === "total")
+                  stream.enqueue(
+                    new TextEncoder().encode(
+                      frame({
+                        type: "response.output_text.delta",
+                        delta: "partial",
+                      }),
+                    ),
+                  );
+              },
+              cancel() {
+                cancelled = true;
+              },
+            }),
+          );
+        },
+      );
+      c.onAttempt = (_, attempt) => attempts.push(attempt);
+      // For the total case, put the absolute deadline before the first idle expiry.
+      const total = limits.total;
+      if (phase === "total") limits.total = limits.idle - 1;
+      try {
+        const result = assert.rejects(
+          async () => {
+            for await (const chunk of generate(c, {
+              ...opts,
+              signal: caller.signal,
+            }))
+              emitted.push(chunk.type);
+          },
+          { code: "TIMEOUT" },
+        );
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        assert.ok(transport);
+        assert.deepEqual(
+          emitted,
+          phase === "idle" || phase === "total"
+            ? ["block-start", "text-delta"]
+            : [],
+        );
+        t.mock.timers.tick(limits[phase] - 1);
+        assert.equal(transport.aborted, false);
+        assert.equal(attempts.length, 0);
+        t.mock.timers.tick(1);
+        assert.equal(transport.aborted, true);
+        await result;
+        assert.equal(caller.signal.aborted, false);
+        assert.equal(posts, 1);
+        assert.equal(cancelled, phase !== "headers");
+        assert.equal(emitted.includes("finish"), false);
+        assert.deepEqual(
+          attempts.map((a) => [a.outcome, a.stage]),
+          [["failed", phase]],
+        );
+        await c.exclusiveChange(async () => {});
+      } finally {
+        limits.total = total;
+        caller.abort();
+        c.dispose();
+      }
+    },
+  );
+}
