@@ -1,15 +1,11 @@
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import { account } from "./account.js";
 import { keyring } from "./vault.js";
-import { provider } from "./catalog.js";
-import { generate } from "./responses.js";
+import { checkModel } from "./check.js";
+import { publicCode } from "./errors.js";
+import { diagnose } from "./doctor.js";
 export const credential = "dsh-chatgpt-connect/default";
 export const path = "/chatgpt-connect/settings";
-function safeError(error) {
-    if (error instanceof LlmError)
-        return error.code;
-    return "KEYRING";
-}
 export function admitted(connection, req, peer) {
     // 0.3 provides a distinct authenticated browser peer to the route itself.
     // 0.2 requires explicit admission against the singleton browser peer.
@@ -42,7 +38,7 @@ export function admitted(connection, req, peer) {
         return 403;
     return 200;
 }
-export function controls(auth, catalog, manager = async () => account(await keyring())) {
+export function controls(auth, catalog, manager = async () => account(await keyring()), registered = () => true) {
     let pending = false, busy = false, lastError;
     function login() {
         if (pending)
@@ -64,8 +60,11 @@ export function controls(auth, catalog, manager = async () => account(await keyr
                 },
             });
             void run()
-                .then(() => { }, () => {
-                lastError = "SIGN_IN";
+                .then((outcome) => {
+                if (outcome.status === "cancelled")
+                    lastError = "LOGIN_CANCELLED";
+            }, (e) => {
+                lastError = publicCode(e, "SIGN_IN");
             })
                 .finally(() => {
                 pending = false;
@@ -80,7 +79,7 @@ export function controls(auth, catalog, manager = async () => account(await keyr
             connected: status.connected,
             pending,
             models: [],
-            error: lastError,
+            error: status.connected ? undefined : lastError,
         };
         if (!status.connected)
             return { ...base, registered: await session.registered() };
@@ -102,7 +101,7 @@ export function controls(auth, catalog, manager = async () => account(await keyr
                 base.error = "STALE";
         }
         catch (error) {
-            base.error = safeError(error);
+            base.error = publicCode(error);
         }
         return base;
     }
@@ -136,26 +135,22 @@ export function controls(auth, catalog, manager = async () => account(await keyr
             }
             if (op === "sync")
                 return await view(true);
+            if (op === "doctor") {
+                const report = await diagnose({
+                    installation: "ok",
+                    compatibility: "ok",
+                    provider: registered() ? "ok" : "failed",
+                }, manager, catalog);
+                return {
+                    connected: report.checks.login === "ok",
+                    pending,
+                    models: [],
+                    report,
+                };
+            }
             if (op === "test" && model) {
-                const marker = "OK-" + crypto.randomUUID().slice(0, 8);
-                let answer = "", ok = false;
-                for await (const c of generate(catalog, {
-                    provider,
-                    model,
-                    signal: AbortSignal.timeout(60000),
-                    messages: [
-                        {
-                            role: "user",
-                            content: [{ type: "text", text: "Reply only with " + marker }],
-                        },
-                    ],
-                })) {
-                    if (c.type === "text-delta")
-                        answer += c.text;
-                    if (c.type === "finish")
-                        ok = c.reason.kind === "stop";
-                }
-                return { ...(await view()), verified: ok && answer.trim() === marker };
+                const verified = await checkModel(catalog, model);
+                return { ...(await view()), verified };
             }
             throw new LlmError("Unexpected action", "INVALID_REQUEST");
         }
@@ -171,8 +166,8 @@ export function controls(auth, catalog, manager = async () => account(await keyr
         },
     };
 }
-export function mount(ctx, catalog) {
-    const ui = controls(ctx.authorization, catalog);
+export function mount(ctx, catalog, registered) {
+    const ui = controls(ctx.authorization, catalog, undefined, registered);
     ctx.effect(() => {
         const unregister = ctx.webServer.register({
             path,
@@ -192,7 +187,7 @@ export function mount(ctx, catalog) {
                     res.end(JSON.stringify(await ui.action(op, model)));
                 }
                 catch (e) {
-                    res.writeHead(400).end(JSON.stringify({ error: safeError(e) }));
+                    res.writeHead(400).end(JSON.stringify({ error: publicCode(e) }));
                 }
             },
         });

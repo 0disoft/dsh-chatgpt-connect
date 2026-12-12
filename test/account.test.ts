@@ -273,3 +273,64 @@ test("two 401 handlers rotate once and cannot rotate a replacement account", asy
   await assert.rejects(manager.session(prior), /SESSION_CHANGED/);
   assert.equal(events.filter((x) => x === "refresh_token").length, 1);
 });
+
+for (const failure of [
+  "identity",
+  "permission",
+  "commit",
+  "revocation",
+  "success",
+]) {
+  test("production login cleanup and redaction on " + failure, async () => {
+    const store = memory(),
+      events: string[] = [];
+    const manager = account(store, {
+      delay: async () => {},
+      verify: async () => {
+        if (failure === "identity") throw Error("IDENTITY");
+        return { sub: "private-user" };
+      },
+      post: async (path, fields) => {
+        events.push(path);
+        assert.equal(fields.client_id, "registered");
+        if (path === "revoke") {
+          assert.equal(fields.token, "private-refresh");
+          return new Response(null, {
+            status: failure === "revocation" ? 503 : 200,
+          });
+        }
+        assert.equal(fields.code, "example");
+        return Response.json({
+          id_token: "fake",
+          access_token: "private-access",
+          refresh_token: "private-refresh",
+          expires_in: 3600,
+          token_type: "bearer",
+          scope:
+            failure === "permission"
+              ? "openid"
+              : "resource.invoke chatgpt.tokens.use.direct",
+        });
+      },
+    });
+    const operation = manager.login(consent, undefined, async () => {
+      if (failure === "commit") throw Error("COMMIT");
+    });
+    if (["identity", "permission", "commit"].includes(failure)) {
+      await assert.rejects(operation, /IDENTITY|PLAN_NOT_GRANTED|COMMIT/);
+    } else {
+      assert.doesNotMatch(JSON.stringify(await operation), /private-/);
+      assert.equal(
+        (await manager.logout(true)).revoked,
+        failure !== "revocation",
+      );
+    }
+    assert.deepEqual(
+      events,
+      failure === "revocation"
+        ? ["token", "revoke", "revoke"]
+        : ["token", "revoke"],
+    );
+    assert.equal(await store.read(), null);
+  });
+}

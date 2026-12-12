@@ -7,6 +7,7 @@ import {
 } from "@deepseek-ai/dsh-llm";
 
 import { credential, mount, type WebContext } from "./web.ts";
+import { publicCode } from "./errors.ts";
 import { account } from "./account.ts";
 import { keyring } from "./vault.ts";
 
@@ -165,7 +166,9 @@ export function apply(ctx: Host, config: { mode?: string } = {}) {
 
   if (config.mode === "mock" || config.mode === "disconnected") return;
   ctx.inject?.(["authorization", "webServer", "connection"], (child) =>
-    mount(child, catalog),
+    mount(child, catalog, () =>
+      ctx.llm!.listProviders!().some((p) => p.id === route),
+    ),
   );
   ctx.inject?.(["authorization"], ({ authorization }) => {
     if (typeof authorization.registerFlow !== "function") {
@@ -192,11 +195,8 @@ export function apply(ctx: Host, config: { mode?: string } = {}) {
                 payload: { store: "os-keyring", service: name },
               }),
           );
-        } catch {
-          throw new LlmError(
-            "ChatGPT sign-in did not complete. Check the OS keyring and account status.",
-            "AUTH",
-          );
+        } catch (error) {
+          throw Error(publicCode(error, "SIGN_IN"));
         }
         await catalog
           .snapshot(true)

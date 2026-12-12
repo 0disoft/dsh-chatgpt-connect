@@ -150,3 +150,57 @@ test("new Harness peers require an active cookie owner, local authority and same
   request.headers.origin = "http://other.example";
   assert.equal(admitted(strict, request, owner), 403);
 });
+test("doctor checks discovery without including account details or inference", async () => {
+  const { ui, fetches } = setup();
+  const { report } = await ui.action("doctor");
+  assert.equal(fetches(), 1);
+  assert.equal(report?.count, 1);
+  assert.deepEqual(Object.values(report!.checks), Array(6).fill("ok"));
+  assert.doesNotMatch(
+    JSON.stringify(report),
+    /private|fixture|@|example|https?:/,
+  );
+  await ui.action("logout");
+  const next = (await ui.action("doctor")).report;
+  assert.equal(next?.error, "LOGIN_REQUIRED");
+  assert.equal(next?.checks.models, "skipped");
+  assert.equal(fetches(), 1);
+});
+test("a locked keyring has its own diagnostic stage", async () => {
+  const ui = controls(dummyAuth, new Catalog(async () => null), async () => {
+    throw Error("private keyring details");
+  });
+  const { report } = await ui.action("doctor");
+  assert.equal(report?.error, "KEYRING");
+  assert.equal(report?.checks.login, "skipped");
+  assert.doesNotMatch(JSON.stringify(report), /private/);
+});
+for (const code of [
+  "ACCOUNT_MISMATCH",
+  "LOGIN_TIMEOUT",
+  "PLAN_NOT_GRANTED",
+  "SESSION_BUSY",
+  "TRANSPORT",
+  "REFRESH_FAILED",
+]) {
+  test("web login preserves public code " + code, async () => {
+    const ui = controls(
+      {
+        ...dummyAuth,
+        begin: async () => {
+          throw Error(code);
+        },
+      },
+      new Catalog(async () => null),
+    );
+    assert.equal((await ui.action("login")).error, code);
+  });
+}
+test("unknown diagnostic details including arbitrary codes are never echoed", async () => {
+  const ui = controls(dummyAuth, new Catalog(async () => null), async () => {
+    throw Object.assign(Error("private-subject"), { code: "private-access" });
+  });
+  const report = (await ui.action("doctor")).report;
+  assert.equal(report?.error, "KEYRING");
+  assert.doesNotMatch(JSON.stringify(report), /private-/);
+});

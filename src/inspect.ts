@@ -4,7 +4,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
-import { target } from "./inference.ts";
+
 const root =
   process.env.DSH_ROOT ??
   resolve(
@@ -51,7 +51,12 @@ assert.equal(name, "run_code");
 assert.deepEqual([...parameters.required].sort(), ["code", "description"]);
 const { OPENAI_MODELS } = await load(pi + "dist/providers/openai.models.js");
 const { stream } = await load(pi + "dist/api/openai-responses.js");
-const model = OPENAI_MODELS[target];
+const model = Object.values<any>(OPENAI_MODELS).find(
+  (m: any) =>
+    m.api === "openai-responses" &&
+    m.reasoning &&
+    m.compat?.supportsAdditionalTools,
+);
 assert.ok(model);
 let payload: any;
 const item = {

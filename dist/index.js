@@ -1,5 +1,6 @@
 import { LlmAdapter, LlmError, } from "@deepseek-ai/dsh-llm";
 import { credential, mount } from "./web.js";
+import { publicCode } from "./errors.js";
 import { account } from "./account.js";
 import { keyring } from "./vault.js";
 import { Catalog, provider as route } from "./catalog.js";
@@ -122,7 +123,7 @@ export function apply(ctx, config = {}) {
     }
     if (config.mode === "mock" || config.mode === "disconnected")
         return;
-    ctx.inject?.(["authorization", "webServer", "connection"], (child) => mount(child, catalog));
+    ctx.inject?.(["authorization", "webServer", "connection"], (child) => mount(child, catalog, () => ctx.llm.listProviders().some((p) => p.id === route)));
     ctx.inject?.(["authorization"], ({ authorization }) => {
         if (typeof authorization.registerFlow !== "function") {
             ctx.logger.warn("ChatGPT Connect authorization service unavailable");
@@ -143,8 +144,8 @@ export function apply(ctx, config = {}) {
                         payload: { store: "os-keyring", service: name },
                     }));
                 }
-                catch {
-                    throw new LlmError("ChatGPT sign-in did not complete. Check the OS keyring and account status.", "AUTH");
+                catch (error) {
+                    throw Error(publicCode(error, "SIGN_IN"));
                 }
                 await catalog
                     .snapshot(true)

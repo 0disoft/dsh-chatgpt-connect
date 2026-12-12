@@ -2,8 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { api } from "../src/auth.ts";
-import { probe, target } from "../src/inference.ts";
+import { api } from "../src/plugin/auth.ts";
+import { Catalog } from "../src/plugin/catalog.ts";
+import { checkModel } from "../src/plugin/check.ts";
+const target = "custom-model";
 
 // Exercise real HTTP and SSE framing without making an upstream request.
 test("loopback catalog, function call and output replay", async (t) => {
@@ -65,9 +67,8 @@ test("loopback catalog, function call and output replay", async (t) => {
   await once(server, "listening");
   const addr = server.address();
   assert.ok(addr && typeof addr !== "string");
-  const results: string[] = [];
-  await probe(
-    "fixture",
+  const catalog = new Catalog(
+    async () => ({ scope: "mock", access: "fixture" }),
     async (url, options) => {
       assert.ok(url === api + "/models" || url === api + "/responses");
       return fetch(
@@ -75,12 +76,11 @@ test("loopback catalog, function call and output replay", async (t) => {
         options,
       );
     },
-    (s: string) => results.push(s),
   );
+  assert.equal(await checkModel(catalog, target, true), true);
   assert.deepEqual(paths, [
     "GET /v1/models",
     "POST /v1/responses",
     "POST /v1/responses",
   ]);
-  assert.equal(results.at(-1), "astra_tool_roundtrip=true");
 });

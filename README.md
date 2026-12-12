@@ -2,7 +2,7 @@
 
 An independent MIT-licensed plugin for DeepSeek Harness. Connect one ChatGPT account, discover its available models and use streamed text and tools in native or PTC mode.
 
-**Alpha** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.8.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -14,20 +14,20 @@ Use a supported DSH version on a local desktop with an unlocked OS keyring. Star
 https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.json
 ```
 
-- **Release archive** — Download the tarball and SHA256SUMS from [GitHub Releases](https://github.com/0disoft/dsh-chatgpt-connect/releases/tag/v0.7.0-alpha.1). Keep both in the same permanent directory. From that directory on Linux, run
+- **Release archive** — Download the matching tarball and SHA256SUMS when available from [GitHub Releases](https://github.com/0disoft/dsh-chatgpt-connect/releases). Keep both in the same permanent directory. From that directory on Linux, run
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.7.0-alpha.1.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.8.0.tgz"
 ```
 
-Restart the profile, open **Settings → Models → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
+Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
 
 The package name is **@0disoft/dsh-chatgpt-connect**. The unscoped npm package belongs to a different project. If your profile has our older local development bundle, remove that bundle before installing the scoped version. The keyring and registration location stay the same. To uninstall, forget the account first if you want to remove its credentials, then run `dsh plugin --profile web remove @0disoft/dsh-chatgpt-connect`.
 
 ## Compatibility and recovery
 
-This alpha registers a separate `chatgpt-connect` route and a browser authorization flow with DeepSeek Harness 0.2.2-rc.5 and 0.3.0-alpha.1. It supports a single account registration per local OS user and host. The default account mode advertises only the visible models returned for the signed-in account. Sign-in does not send an inference request. The optional mock model is for text probes only. The web settings panel supports Korean and English.
+This plugin registers a separate `chatgpt-connect` route and a browser authorization flow with DeepSeek Harness 0.2.2-rc.5 and 0.3.0-alpha.1. It supports a single account registration per local OS user and host. The default account mode advertises only the visible models returned for the signed-in account. Sign-in does not send an inference request. The optional mock model is for text probes only. The web settings panel supports Korean and English.
 
 ### Compatibility policy
 
@@ -63,7 +63,30 @@ Argument fragments stream as progress. The adapter verifies the offered name, ID
 
 The Ubuntu integration suite runs the actual DSH agent loop twice, using native and PTC execution with deterministic local model responses. It checks that the board is hidden with teamwork off, then enables teamwork, writes and reads a temporary file, edits it, runs `cat probe.txt` and checks the contents. A child agent claims and completes the parent's board task. The parent receives its completion message. The test sets workspace-write only in disposable profiles. The test scripts are excluded from the installed bundle. Real account access, model decisions, other operating systems and live browser authorization remain unverified.
 
-From the checkout, `npm run models` lists the current account's models without prompting the model. After sign-in, `npm run test:astra` sends **one live request** containing a random marker. It can consume plan allowance or credits. Neither command runs during automated verification. The live test requires gpt-6.3-astra to be visible. The dedicated transport uses an allowlist of request fields to follow the [model and inference guide](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) and [preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
+### Connection diagnostics
+
+Open **Settings → ChatGPT → Run diagnostics**. It checks plugin activation, host integration, live provider registration, OS keyring access, sign-in and model discovery. Copy diagnostics exports only plugin version, check states, public error code and model count. Review the bilingual recovery hint before retrying. The settings page and CLI use the same public codes. Direct API errors and authorization URLs stay out of the report.
+
+In a checkout, install dependencies first. In an installed profile, run its `node_modules/.bin/dsh-chatgpt-connect` executable with the arguments below. Use the matching trusted DSH installation on PATH or set DSH_ROOT to its package directory.
+
+```sh
+dsh-chatgpt-connect doctor
+dsh-chatgpt-connect doctor --json
+dsh-chatgpt-connect models
+```
+
+The CLI checks DSH installation, declared version compatibility and the profile bundle list. A configured provider still needs the running web check to confirm activation. The provider is unknown in a source checkout. The doctor exits with status 1 on a failed check. The doctor and model list may refresh a session and retrieve the catalog. Neither runs inference.
+
+### Optional live checks
+
+Select a visible ID from the model list. These commands consume plan allowance. The first sends one synthetic text request. The second sends up to two requests and returns a random marker for one simulated tool call. It never executes model-generated code. Neither reads workspace content or changes the selected chat model.
+
+```sh
+dsh-chatgpt-connect test --model <id>
+dsh-chatgpt-connect test --model <id> --tool
+```
+
+From source use `npm run doctor`, `npm run models`, and `npm run test:model -- --model <id> [--tool]`. These replace the disposable Phase 0 probe and model-specific live script. The checks share the production adapter's catalog, payload, decoder and tool validation. See the [model and inference guide](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) and [preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
 
 ### Manage an account
 
@@ -101,7 +124,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.7.0-alpha.1.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.8.0.tgz"
 dsh --profile demo --dump-config
 ```
 
@@ -132,23 +155,6 @@ npm run inspect:dsh
 
 The first two checks after installation require no account. The last command imports code from a trusted local npm installation of DSH. Set DSH_ROOT to its package directory if the dsh binary is outside PATH or uses a wrapper. The diagnostic uses version-specific internal paths, a minimal fake host and a mocked HTTP transport. It never executes a model-generated program.
 
-## Disposable live test
+## Upgrade verification
 
-Run `npm run probe` in a private terminal on the same computer as your browser. Open its authorization URL locally. On Ubuntu with systemd and Firefox, `npm run probe -- --firefox` opens a new tab. Do not paste the URL or callback into chat or logs. Choose the intended workspace and authorize plan use only if permitted. The callback expires in ten minutes.
-
-Approval permits a model-list request and up to two small Astra inference requests, which can consume allowance or credits. Only synthetic text and a mock tool schema are sent. A random marker stands in for the tool result. No project content is sent. The probe stops if the selected account does not list gpt-6.3-astra. It never switches models or falls back to an API key.
-
-The probe saves one opaque host ID under `~/.config/dsh-chatgpt-connect/host-id`. Each run is an independent registration experiment. Tokens are held in process memory only. The probe attempts refresh-token revocation on exit from the authenticated test, including verification failures. Revocation does not remove the app registration. If interrupted or if revocation is unconfirmed, check connected apps in ChatGPT settings and disconnect the test registration. Production must reuse issued client IDs and handle credential rotation separately.
-
-| Signal | Meaning |
-| --- | --- |
-| LOGIN_TIMEOUT | The loopback listener received no matching callback before expiry. Start a fresh attempt. |
-| CONSENT_INCOMPLETE | Authorization declined or callback fields missing. |
-| PLAN_NOT_GRANTED | Required inference scopes missing. Check the selected workspace and its policy. |
-| business_claim=unconfirmed | The signed identity lacks a recognized Business marker. Confirm the workspace separately. |
-| ASTRA_NOT_LISTED | The selected account's visible model list did not contain the target. |
-| INFERENCE_HTTP_429 | Request throttled or allowance exhausted. Check usage before retrying. |
-| astra_tool_roundtrip=true | Both SSE calls completed and the random marker matched. |
-| revocation=confirmed | The revocation endpoint acknowledged the refresh token. |
-
-See [Phase 0 findings](PHASE0.md) for the integration decision and remaining checks.
+To test a scoped 0.7.0-alpha.1 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.

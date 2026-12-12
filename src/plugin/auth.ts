@@ -189,6 +189,15 @@ export async function verifyIdentity(
     audience: client,
     algorithms: ["RS256"],
     requiredClaims: ["exp", "sub", "nonce"],
+  }).catch((e) => {
+    if (e?.code === "ERR_JWKS_TIMEOUT" || e?.name === "TimeoutError")
+      throw Error("TIMEOUT");
+    if (
+      e?.cause?.code &&
+      ["ENOTFOUND", "ECONNRESET", "ECONNREFUSED"].includes(e.cause.code)
+    )
+      throw Error("TRANSPORT");
+    throw Error("IDENTITY");
   });
   if (
     !payload.sub ||
@@ -208,5 +217,7 @@ export async function form(path: string, fields: Record<string, string>) {
     redirect: "error",
     body: new URLSearchParams(fields),
     signal: AbortSignal.timeout(20000),
+  }).catch((e) => {
+    throw Error(e?.name === "TimeoutError" ? "TIMEOUT" : "TRANSPORT");
   });
 }

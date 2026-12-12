@@ -4,8 +4,10 @@ import type { CredentialKey } from "@deepseek-ai/dsh-credentials";
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import { account } from "./account.ts";
 import { keyring } from "./vault.ts";
-import { type Catalog, provider } from "./catalog.ts";
-import { generate } from "./responses.ts";
+import type { Catalog } from "./catalog.ts";
+import { checkModel } from "./check.ts";
+import { publicCode } from "./errors.ts";
+import { diagnose, type Report } from "./doctor.ts";
 
 export const credential = "dsh-chatgpt-connect/default" as CredentialKey;
 export const path = "/chatgpt-connect/settings";
@@ -21,6 +23,7 @@ export interface View {
   error?: string;
   url?: string;
   verified?: boolean;
+  report?: Report;
   revoked?: boolean | null;
 }
 type WebPeer = { principal?: { kind: string }; signal?: AbortSignal };
@@ -45,10 +48,6 @@ export type WebContext = {
   };
   effect(fn: () => () => void): unknown;
 };
-function safeError(error: unknown) {
-  if (error instanceof LlmError) return error.code;
-  return "KEYRING";
-}
 export function admitted(
   connection: Connection,
   req: IncomingMessage,
@@ -95,6 +94,7 @@ export function controls(
   auth: Pick<AuthorizationService, "begin" | "cancel">,
   catalog: Catalog,
   manager = async () => account(await keyring()),
+  registered = () => true,
 ) {
   let pending = false,
     busy = false,
@@ -122,9 +122,11 @@ export function controls(
         });
       void run()
         .then(
-          () => {},
-          () => {
-            lastError = "SIGN_IN";
+          (outcome) => {
+            if (outcome.status === "cancelled") lastError = "LOGIN_CANCELLED";
+          },
+          (e) => {
+            lastError = publicCode(e, "SIGN_IN");
           },
         )
         .finally(() => {
@@ -140,7 +142,7 @@ export function controls(
       connected: status.connected,
       pending,
       models: [],
-      error: lastError,
+      error: status.connected ? undefined : lastError,
     };
     if (!status.connected)
       return { ...base, registered: await session.registered() };
@@ -159,7 +161,7 @@ export function controls(
       base.updated = catalog.updated;
       if (catalog.stale) base.error = "STALE";
     } catch (error) {
-      base.error = safeError(error);
+      base.error = publicCode(error);
     }
     return base;
   }
@@ -189,25 +191,26 @@ export function controls(
         };
       }
       if (op === "sync") return await view(true);
+      if (op === "doctor") {
+        const report = await diagnose(
+          {
+            installation: "ok",
+            compatibility: "ok",
+            provider: registered() ? "ok" : "failed",
+          },
+          manager,
+          catalog,
+        );
+        return {
+          connected: report.checks.login === "ok",
+          pending,
+          models: [],
+          report,
+        };
+      }
       if (op === "test" && model) {
-        const marker = "OK-" + crypto.randomUUID().slice(0, 8);
-        let answer = "",
-          ok = false;
-        for await (const c of generate(catalog, {
-          provider,
-          model,
-          signal: AbortSignal.timeout(60000),
-          messages: [
-            {
-              role: "user",
-              content: [{ type: "text", text: "Reply only with " + marker }],
-            },
-          ],
-        })) {
-          if (c.type === "text-delta") answer += c.text;
-          if (c.type === "finish") ok = c.reason.kind === "stop";
-        }
-        return { ...(await view()), verified: ok && answer.trim() === marker };
+        const verified = await checkModel(catalog, model);
+        return { ...(await view()), verified };
       }
       throw new LlmError("Unexpected action", "INVALID_REQUEST");
     } finally {
@@ -221,8 +224,12 @@ export function controls(
     },
   };
 }
-export function mount(ctx: WebContext, catalog: Catalog) {
-  const ui = controls(ctx.authorization, catalog);
+export function mount(
+  ctx: WebContext,
+  catalog: Catalog,
+  registered: () => boolean,
+) {
+  const ui = controls(ctx.authorization, catalog, undefined, registered);
   ctx.effect(() => {
     const unregister = ctx.webServer.register({
       path,
@@ -243,7 +250,7 @@ export function mount(ctx: WebContext, catalog: Catalog) {
           );
           res.end(JSON.stringify(await ui.action(op, model)));
         } catch (e) {
-          res.writeHead(400).end(JSON.stringify({ error: safeError(e) }));
+          res.writeHead(400).end(JSON.stringify({ error: publicCode(e) }));
         }
       },
     });

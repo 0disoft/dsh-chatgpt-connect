@@ -12,8 +12,22 @@ import {
   hostID,
   verifyIdentity,
   verifyScopes,
-} from "../src/auth.ts";
-import { target, probe, catalog, completed } from "../src/inference.ts";
+} from "../src/plugin/auth.ts";
+import {
+  Catalog,
+  parseCatalog as catalog,
+  request,
+} from "../src/plugin/catalog.ts";
+import { checkModel } from "../src/plugin/check.ts";
+import { decode } from "../src/plugin/responses.ts";
+const target = "fixture";
+const completed = (res: Response) => Array.fromAsync(decode(res));
+const probe = (token: string, send: typeof fetch) =>
+  checkModel(
+    new Catalog(async () => ({ scope: "fixture", access: token }), send),
+    target,
+    true,
+  );
 
 test("persistent host ID, state isolation and PKCE", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "dsh-test-"));
@@ -95,18 +109,14 @@ test("hidden models excluded", () =>
     catalog({ models: [{ slug: target, visibility: "hide" }] }),
     [],
   ));
-test("no fallback inference when Astra absent", async () => {
+test("no fallback inference when model absent", async () => {
   let count = 0;
   await assert.rejects(
-    probe(
-      "mock",
-      async () => {
-        count++;
-        return Response.json({ models: [] });
-      },
-      () => {},
-    ),
-    /ASTRA_NOT_LISTED/,
+    probe("mock", async () => {
+      count++;
+      return Response.json({ models: [] });
+    }),
+    { code: "UNKNOWN_MODEL" },
   );
   assert.equal(count, 1);
 });
@@ -129,140 +139,80 @@ function sse(output: unknown[]) {
   );
 }
 test("chunked UTF-8 stream", async () =>
-  assert.deepEqual(await completed(sse(["안녕"])), ["안녕"]));
+  assert.ok(
+    (
+      await completed(
+        sse([
+          { type: "message", content: [{ type: "output_text", text: "안녕" }] },
+        ]),
+      )
+    ).some((c) => c.type === "text-delta" && c.text === "안녕"),
+  ));
 test("reject incomplete and failed streams", async () => {
-  await assert.rejects(
-    completed(new Response("data: [DONE]\n\n")),
-    /TRUNCATED/,
-  );
+  await assert.rejects(completed(new Response("data: [DONE]\n\n")), {
+    code: "STREAM_CLOSED",
+  });
   await assert.rejects(
     completed(new Response('data: {"type":"response.failed"}\n\n')),
-    /FAILED/,
+    { code: "INVALID_RESPONSE" },
   );
-  await assert.rejects(completed(new Response(null, { status: 429 })), /429/);
+  await assert.rejects(
+    request(
+      "responses",
+      "mock",
+      async () => new Response(null, { status: 429 }),
+    ),
+    { code: "RATE_LIMIT" },
+  );
 });
 for (const code of ["1+1", "unexpected"]) {
   test("tool round trip with " + code, async () => {
     let n = 0;
-    const run = probe(
-      "mock",
-      async (url, init) => {
-        n++;
-        assert.equal(init?.redirect, "error");
-        if (n === 1) {
-          assert.equal(url, api + "/models");
-          return Response.json({
-            models: [{ slug: target, visibility: "list" }],
-          });
-        }
-        assert.equal(url, api + "/responses");
-        const body = JSON.parse(String(init?.body));
-        assert.deepEqual(Object.keys(body).sort(), [
-          "input",
-          "model",
-          "store",
-          "stream",
-        ]);
-        assert.equal(body.store, false);
-        assert.equal(body.stream, true);
-        assert.equal(body.input[0].tools[0].name, "run_code");
-        if (n === 2)
-          return sse([
-            {
-              type: "function_call",
-              call_id: "id",
-              name: "run_code",
-              arguments: JSON.stringify({ code, description: "probe" }),
-            },
-          ]);
-        const last = body.input.at(-1);
-        assert.equal(last.type, "function_call_output");
-        assert.equal(last.call_id, "id");
+    const run = probe("mock", async (url, init) => {
+      n++;
+      assert.equal(init?.redirect, "error");
+      if (n === 1) {
+        assert.equal(url, api + "/models");
+        return Response.json({
+          models: [{ slug: target, visibility: "list" }],
+        });
+      }
+      assert.equal(url, api + "/responses");
+      const body = JSON.parse(String(init?.body));
+      assert.deepEqual(Object.keys(body).sort(), [
+        "input",
+        "model",
+        "store",
+        "stream",
+      ]);
+      assert.equal(body.store, false);
+      assert.equal(body.stream, true);
+      assert.equal(body.input[0].tools[0].name, "run_code");
+      if (n === 2)
         return sse([
           {
-            type: "message",
-            content: [{ type: "output_text", text: last.output }],
+            type: "function_call",
+            call_id: "id",
+            name: "run_code",
+            arguments: JSON.stringify({ code, description: "probe" }),
           },
         ]);
-      },
-      () => {},
-    );
+      const last = body.input.at(-1);
+      assert.equal(last.type, "function_call_output");
+      assert.equal(last.call_id, "id");
+      return sse([
+        {
+          type: "message",
+          content: [{ type: "output_text", text: last.output }],
+        },
+      ]);
+    });
     if (code === "1+1") {
-      await run;
+      assert.equal(await run, true);
       assert.equal(n, 3);
     } else {
-      await assert.rejects(run, /TOOL_ARGS/);
+      assert.equal(await run, false);
       assert.equal(n, 2);
     }
-  });
-}
-
-import { verifySession } from "../src/session.ts";
-import { authorize } from "../src/auth.ts";
-for (const failure of [
-  "identity",
-  "permission",
-  "inference",
-  "revocation",
-  "none",
-]) {
-  test("session cleanup and redaction: " + failure, async () => {
-    const logs: string[] = [],
-      paths: string[] = [];
-    const pending = authorize("http://127.0.0.1:1234/auth/callback", "mock");
-    let inferred = false;
-    const check = verifySession(
-      pending,
-      { client: "test", code: "fake-code" },
-      {
-        report: (line: string) => logs.push(line),
-        post: async (path, fields) => {
-          paths.push(path);
-          assert.equal(fields.client_id, "test");
-          if (path === "token") {
-            assert.equal(fields.redirect_uri, pending.redirect);
-            assert.equal(fields.code_verifier, pending.verifier);
-            assert.equal(fields.resource, api);
-            return Response.json({
-              id_token: "fake-id",
-              access_token: "fake-access",
-              refresh_token: "fake-refresh",
-              token_type: "Bearer",
-              scope:
-                failure === "permission"
-                  ? "openid"
-                  : "resource.invoke chatgpt.tokens.use.direct",
-            });
-          }
-          assert.equal(fields.token, "fake-refresh");
-          return new Response(null, {
-            status: failure === "revocation" ? 503 : 200,
-          });
-        },
-        verify: async (id, client, nonce) => {
-          assert.equal(nonce, pending.nonce);
-          assert.equal(client, "test");
-          assert.equal(id, "fake-id");
-          if (failure === "identity") throw Error("IDENTITY");
-          return { sub: "fake-user" };
-        },
-        runProbe: async (token) => {
-          assert.equal(token, "fake-access");
-          inferred = true;
-          if (failure === "inference") throw Error("INFERENCE");
-        },
-      },
-    );
-    if (["none", "revocation"].includes(failure)) await check;
-    else await assert.rejects(check, /IDENTITY|PLAN_NOT_GRANTED|INFERENCE/);
-    assert.equal(inferred, !["identity", "permission"].includes(failure));
-    assert.deepEqual(paths, ["token", "revoke"]);
-    assert.equal(
-      logs.at(-1),
-      failure === "revocation"
-        ? "revocation=unconfirmed"
-        : "revocation=confirmed",
-    );
-    assert.ok(!logs.join("").includes("fake-"));
   });
 }

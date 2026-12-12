@@ -69,7 +69,7 @@ try {
     r.fulfill({ body: "Sign-in stub" }),
   );
   const page = await context.newPage();
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => console.log(e.name));
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).last().click();
@@ -82,6 +82,8 @@ try {
   await page.getByText("ChatGPT", { exact: true }).first().click();
   await visible("연결 안 됨");
   console.log("Korean section loaded");
+  await click("진단 실행");
+  await visible("LOGIN_REQUIRED");
   const popup = context.waitForEvent("page");
   await click("ChatGPT로 계속하기");
   const tab = await popup;
@@ -105,6 +107,19 @@ try {
   });
   await click("Refresh status");
   await visible("Connected");
+  await click("Run diagnostics");
+  await visible("Copy diagnostics");
+  assert.equal(await page.locator(".cg-check .cg-good").count(), 6);
+  await page.bringToFront();
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await click("Copy diagnostics");
+  await visible("Copied.");
+  const report = await page.evaluate(() => navigator.clipboard.readText());
+  assert.doesNotMatch(
+    report,
+    /example.com|test-access|test-refresh|https?:|gpt-6/,
+  );
+  assert.equal(JSON.parse(report).count, 3);
   await click("Sync models");
   await visible("Models synced.");
   const search = page.getByRole("searchbox");

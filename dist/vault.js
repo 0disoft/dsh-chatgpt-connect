@@ -45,10 +45,18 @@ export async function keyring(dir = join(homedir(), ".config", "dsh-chatgpt-conn
             }
         },
         async read() {
-            const value = await entry.getPassword();
+            const value = await entry.getPassword().catch(() => {
+                throw Error("KEYRING");
+            });
             if (value === null)
                 return null;
-            const r = JSON.parse(value);
+            let r;
+            try {
+                r = JSON.parse(value);
+            }
+            catch {
+                throw Error("VAULT_INVALID");
+            }
             if (typeof r?.client !== "string" ||
                 !r.client ||
                 typeof r.subject !== "string" ||
@@ -70,10 +78,15 @@ export async function keyring(dir = join(homedir(), ".config", "dsh-chatgpt-conn
             return r;
         },
         async write(data) {
-            if (data)
-                await entry.setPassword(JSON.stringify(data));
-            else
-                await entry.deletePassword();
+            try {
+                if (data)
+                    await entry.setPassword(JSON.stringify(data));
+                else
+                    await entry.deletePassword();
+            }
+            catch {
+                throw Error("KEYRING");
+            }
         },
     };
 }

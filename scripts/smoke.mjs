@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdtempSync,
   writeFileSync,
@@ -45,8 +45,11 @@ assert.deepEqual(list, [
   "package/dist/account.js",
   "package/dist/auth.js",
   "package/dist/catalog.js",
+  "package/dist/check.js",
   "package/dist/cli.js",
   "package/dist/client.js",
+  "package/dist/doctor.js",
+  "package/dist/errors.js",
   "package/dist/index.js",
   "package/dist/responses.js",
   "package/dist/tools.js",
@@ -64,6 +67,16 @@ try {
       { encoding: "utf8", env: { ...process.env, HOME: folder } },
     );
     assert.deepEqual(JSON.parse(status), { connected: false });
+    const doctor = spawnSync(
+      join(profile, "node_modules", ".bin", "dsh-chatgpt-connect"),
+      ["doctor", "--json"],
+      { encoding: "utf8", env: { ...process.env, HOME: folder } },
+    );
+    assert.equal(doctor.status, 1);
+    const report = JSON.parse(doctor.stdout);
+    assert.equal(report.version, manifest.version);
+    assert.equal(report.checks.provider, "configured");
+    assert.equal(report.error, "LOGIN_REQUIRED");
   }
   const patch = join(profile, "cordis.patch.yml");
   const observer =

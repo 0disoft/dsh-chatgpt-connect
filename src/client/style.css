@@ -180,3 +180,13 @@
 .cgpc .cg-link:hover {
   text-decoration-thickness: 2px;
 }
+.cgpc .cg-check {
+  padding: 6px 0;
+  border-bottom: 1px solid #8883;
+}
+.cgpc .cg-check:last-of-type {
+  margin-bottom: 8px;
+}
+.cgpc small {
+  font-weight: 400;
+}

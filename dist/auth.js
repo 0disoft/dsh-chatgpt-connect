@@ -149,6 +149,13 @@ export async function verifyIdentity(id, client, nonce, key = createRemoteJWKSet
         audience: client,
         algorithms: ["RS256"],
         requiredClaims: ["exp", "sub", "nonce"],
+    }).catch((e) => {
+        if (e?.code === "ERR_JWKS_TIMEOUT" || e?.name === "TimeoutError")
+            throw Error("TIMEOUT");
+        if (e?.cause?.code &&
+            ["ENOTFOUND", "ECONNRESET", "ECONNREFUSED"].includes(e.cause.code))
+            throw Error("TRANSPORT");
+        throw Error("IDENTITY");
     });
     if (!payload.sub ||
         typeof payload.sub !== "string" ||
@@ -166,5 +173,7 @@ export async function form(path, fields) {
         redirect: "error",
         body: new URLSearchParams(fields),
         signal: AbortSignal.timeout(20000),
+    }).catch((e) => {
+        throw Error(e?.name === "TimeoutError" ? "TIMEOUT" : "TRANSPORT");
     });
 }
