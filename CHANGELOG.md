@@ -7,6 +7,11 @@
 - Restore usage independently with explicit opt-in and report expired request counts.
 - Keep the version 1 backup format and default replacement behavior.
 
+- Check retained usage totals before restoring. Refresh other profiles when a registration is removed.
+- Honor the default account in CLI profiles with no mode. Stop cancelled sign-ins before browser launch.
+- Retry interrupted catalog reads once and clear the signed-out catalog before local cleanup.
+- Load model settings on first expansion and index monthly latency summaries.
+
 ## 0.23.0
 
 - Record bounded first-text and completion histograms, including optional backup and restore.
