@@ -17,6 +17,11 @@ export const installedCli = (profile) =>
     "cli.js",
   );
 export const isolated = (root) => ({
+  // Keep macOS Keychain on the runner's user domain while the CLI and
+  // Harness store all fixture files and registration IDs in the temporary home.
+  ...(process.platform === "darwin"
+    ? { CFFIXED_USER_HOME: process.env.CFFIXED_USER_HOME || process.env.HOME }
+    : {}),
   HOME: root,
   USERPROFILE: root,
   DSH_ROOT: dir,
