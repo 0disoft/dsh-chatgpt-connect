@@ -69,6 +69,8 @@ export function account(store, { post = form, verify = verifyIdentity, delay = (
     async function login(open, signal, commit) {
         signal?.throwIfAborted();
         const before = await store.exclusive(() => store.read());
+        if (signal?.aborted)
+            throw Error("LOGIN_CANCELLED");
         if (before?.grant)
             throw Error("ALREADY_CONNECTED");
         const controller = new AbortController();
@@ -79,7 +81,11 @@ export function account(store, { post = form, verify = verifyIdentity, delay = (
         let callback;
         try {
             const [, value] = await Promise.all([
-                Promise.resolve().then(() => open(pending.url)),
+                Promise.resolve().then(() => {
+                    if (combined.aborted)
+                        throw Error("LOGIN_CANCELLED");
+                    return open(pending.url);
+                }),
                 result,
             ]);
             callback = value;

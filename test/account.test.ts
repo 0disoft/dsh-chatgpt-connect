@@ -415,3 +415,28 @@ for (const revokeStatus of [200, 503]) {
     },
   );
 }
+
+test("cancelling during a queued vault read never launches the browser", async () => {
+  const store = memory();
+  const { manager, events } = fixture(store);
+  const controller = new AbortController();
+  let release!: () => void;
+  const held = store.exclusive(
+    () =>
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+  );
+  await Promise.resolve();
+  let opened = false;
+  const pending = manager.login(() => {
+    opened = true;
+  }, controller.signal);
+  controller.abort();
+  release();
+  await held;
+  await assert.rejects(pending, /LOGIN_CANCELLED/);
+  assert.equal(opened, false);
+  assert.deepEqual(events, []);
+  assert.equal(await store.read(), null);
+});

@@ -91,6 +91,7 @@ export function account(
   ) {
     signal?.throwIfAborted();
     const before = await store.exclusive(() => store.read());
+    if (signal?.aborted) throw Error("LOGIN_CANCELLED");
     if (before?.grant) throw Error("ALREADY_CONNECTED");
     const controller = new AbortController();
     const combined = signal
@@ -105,7 +106,10 @@ export function account(
     let callback;
     try {
       const [, value] = await Promise.all([
-        Promise.resolve().then(() => open(pending.url)),
+        Promise.resolve().then(() => {
+          if (combined.aborted) throw Error("LOGIN_CANCELLED");
+          return open(pending.url);
+        }),
         result,
       ]);
       callback = value;
