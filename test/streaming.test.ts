@@ -335,3 +335,49 @@ for (const phase of ["headers", "first", "idle", "total"] as const) {
     },
   );
 }
+
+test("catalog body failures use the same single retry as request failures", async () => {
+  const broken = (error: Error) =>
+    new Response(
+      new ReadableStream({
+        start(c) {
+          c.error(error);
+        },
+      }),
+    );
+  for (const failure of [
+    new TypeError("terminated"),
+    new DOMException("deadline", "TimeoutError"),
+  ]) {
+    let reads = 0;
+    const c = new Catalog(
+      async () => auth,
+      async (_, init) => {
+        assert.equal(init?.method, "GET");
+        return ++reads === 1 ? broken(failure) : list();
+      },
+    );
+    assert.equal((await c.resolve("x")).model.id, "x");
+    assert.equal(reads, 2);
+  }
+  let reads = 0;
+  const b = new Catalog(
+    async () => auth,
+    async () =>
+      ++reads === 1
+        ? new Response(null, { status: 502 })
+        : broken(new TypeError("terminated")),
+  );
+  await assert.rejects(b.resolve("x"), { code: "TRANSPORT" });
+  assert.equal(reads, 2);
+  let invalid = 0;
+  const bad = new Catalog(
+    async () => auth,
+    async () => {
+      invalid++;
+      return new Response("{");
+    },
+  );
+  await assert.rejects(bad.resolve("x"), { code: "INVALID_CATALOG" });
+  assert.equal(invalid, 1);
+});

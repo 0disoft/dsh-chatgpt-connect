@@ -71,9 +71,21 @@ export async function fetchModels(
   session: CatalogSession,
   send: typeof fetch,
 ) {
-  let res: Response;
+  async function read(access: string) {
+    const res = await request("models", access, send, signal);
+    const data = await res.json().catch((e) => {
+      signal.throwIfAborted();
+      if (e?.name === "TimeoutError")
+        throw new LlmError("Catalog timed out", "TIMEOUT");
+      if (e instanceof SyntaxError)
+        throw new LlmError("Invalid catalog", "INVALID_CATALOG");
+      throw new LlmError("Catalog read failed", "TRANSPORT");
+    });
+    signal.throwIfAborted();
+    return parseCatalog(data);
+  }
   try {
-    res = await request("models", auth.access, send, signal);
+    return await read(auth.access);
   } catch (e) {
     signal.throwIfAborted();
     if (!(e instanceof LlmError)) throw e;
@@ -89,16 +101,6 @@ export async function fetchModels(
         throw new LlmError("Account changed before retry", "AUTH");
     } else throw e;
     if (!next || version !== session.generation) throw e;
-    res = await request("models", next.access, send, signal);
+    return read(next.access);
   }
-  const data = await res.json().catch((e) => {
-    signal.throwIfAborted();
-    if (e?.name === "TimeoutError")
-      throw new LlmError("Catalog timed out", "TIMEOUT");
-    if (e instanceof SyntaxError)
-      throw new LlmError("Invalid catalog", "INVALID_CATALOG");
-    throw new LlmError("Catalog read failed", "TRANSPORT");
-  });
-  signal.throwIfAborted();
-  return parseCatalog(data);
 }
