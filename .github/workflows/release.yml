@@ -35,6 +35,8 @@ jobs:
           git merge-base --is-ancestor HEAD origin/main
           git diff --exit-code HEAD origin/main -- . ':!market/index.json'
           npm ci --ignore-scripts
+          npm install --global --allow-scripts=pnpm pnpm@12.29.0
+          pnpm --version
           npm install --global --ignore-scripts @deepseek-ai/dsh@0.2.2-rc.5
           npm run bundle
           git diff --exit-code -- dist
