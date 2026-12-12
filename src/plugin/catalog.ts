@@ -246,7 +246,12 @@ export class Catalog {
     this.reading = task;
     return task;
   }
-  async recover(rejected: Session) {
+  recover(rejected: Session, signal?: AbortSignal) {
+    // A caller can stop waiting while the rotation keeps its shared slot
+    // until the credential store has finished committing the replacement.
+    return observe(this.rotate(rejected), signal);
+  }
+  private async rotate(rejected: Session) {
     if (this.scope !== rejected.scope) return null;
     let rotation = this.rotation;
     if (!rotation || rotation.rejected.access !== rejected.access) {
@@ -326,7 +331,7 @@ export class Catalog {
         signal.throwIfAborted();
         if (!(e instanceof LlmError)) throw e;
         let next: Session | null;
-        if (e.failure.status === 401) next = await this.recover(auth);
+        if (e.failure.status === 401) next = await this.recover(auth, signal);
         else if (
           ["SERVER", "TRANSPORT", "TIMEOUT"].includes(e.code) &&
           !e.failure.providerRetryAfterMs

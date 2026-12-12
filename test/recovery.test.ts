@@ -135,3 +135,42 @@ test("a renewed 401 leaves an accepted parallel stream alive without replay", as
     await peer.return(undefined);
   }
 });
+
+test("cancelling a 401 waiter releases the profile without duplicating rotation", async () => {
+  const started = Promise.withResolvers<void>();
+  const renewal = Promise.withResolvers<typeof updated>();
+  let rotations = 0;
+  const c = new Catalog(
+    async (failed) => {
+      if (!failed) return expired;
+      rotations++;
+      started.resolve();
+      return renewal.promise;
+    },
+    async (_, init) =>
+      init?.method === "POST" ? new Response(null, { status: 401 }) : visible(),
+  );
+  const controller = new AbortController();
+  const request = Array.fromAsync(
+    generate(c, { model, provider, messages: [], signal: controller.signal }),
+  );
+  const cancelled = assert.rejects(request, { name: "AbortError" });
+  await started.promise;
+  controller.abort();
+  try {
+    await Promise.race([
+      cancelled,
+      new Promise<void>((_, reject) =>
+        setImmediate(() => reject(Error("Caller still waiting for renewal"))),
+      ),
+    ]);
+    await c.exclusiveChange(async () => {});
+    const peer = c.recover(expired);
+    assert.equal(rotations, 1);
+    renewal.resolve(updated);
+    assert.deepEqual(await peer, updated);
+  } finally {
+    renewal.resolve(updated);
+    await cancelled;
+  }
+});
