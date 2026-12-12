@@ -1,4 +1,5 @@
 import { LlmError, } from "@deepseek-ai/dsh-llm";
+import { prepareImages } from "./images.js";
 import { request } from "./http.js";
 import { payload } from "./payload.js";
 import { decode } from "./stream.js";
@@ -8,14 +9,19 @@ export async function* generate(catalog, options, prepared) {
     try {
         if (prepared && options.model !== prepared.model.id)
             throw new LlmError("Prepared model mismatch", "INVALID_REQUEST");
+        // Capture the same definitions for request serialization and response checks,
+        // even if the next turn replaces the caller's tool registry during I/O.
+        const offered = structuredClone(options.tools ?? []);
         const { model, auth } = await catalog.resolve(options.model, options.signal);
         if (prepared && auth.scope !== prepared.scope)
             throw new LlmError("ChatGPT account changed during preparation", "AUTH");
         const signal = catalog.dispatchSignal(auth.scope, options.signal);
-        const body = payload(options, model);
+        const urls = await prepareImages(options, model, catalog.attachments, signal);
+        signal.throwIfAborted();
+        const body = payload({ ...options, tools: offered }, model, urls);
         try {
             const res = await request("responses", auth.access, catalog.send, signal, body);
-            for await (const chunk of decode(res, signal, options.tools ?? [])) {
+            for await (const chunk of decode(res, signal, offered)) {
                 signal.throwIfAborted();
                 if (chunk.type === "finish") {
                     // A local preference write must never fail a completed inference.

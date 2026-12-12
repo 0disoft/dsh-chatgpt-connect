@@ -51,6 +51,7 @@ assert.deepEqual(list, [
   "package/dist/doctor.js",
   "package/dist/errors.js",
   "package/dist/http.js",
+  "package/dist/images.js",
   "package/dist/index.js",
   "package/dist/payload.js",
   "package/dist/preferences.js",

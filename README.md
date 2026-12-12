@@ -1,8 +1,8 @@
 # DSH ChatGPT Connect
 
-An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT registration per Harness profile, discover its available models and use streamed text and tools in native or PTC mode.
+An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT registration per Harness profile, discover its available models and use screenshots, streamed text and tools in native or PTC mode.
 
-**v0.11.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.12.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -18,7 +18,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.11.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.12.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
@@ -99,7 +99,15 @@ Run `npm run test:web` on Ubuntu with an unlocked Secret Service and Google Chro
 
 Harness owns the file, shell, approval, PTC and delegation services. Choose native or PTC mode and enable teamwork in the host when needed. This plugin does not grant permissions or execute programs. Native mode offers the exact active tool names. PTC supplies the host's `run_code` transport and SDK instructions. The host recomputes available tools for each step.
 
-Argument fragments stream as progress. The adapter verifies the offered name, IDs, object-shaped JSON and final response before closing tool blocks. Parallel calls keep independent argument buffers. A dropped stream cannot finalize an outstanding call. An error result is identified in the next turn. Attachments and hosted OpenAI tools remain outside this text-only implementation.
+Argument fragments stream as progress. The adapter verifies the offered name, IDs, object-shaped JSON and final response before closing tool blocks. Parallel calls keep independent argument buffers. A dropped stream cannot finalize an outstanding call. An error result is identified in the next turn. Each request uses a snapshot of the current tools. Removed schemas stay unavailable even when older calls and results are replayed. Hosted OpenAI tools remain outside this implementation.
+
+### Screenshots and model settings
+
+In ChatGPT Connect settings, expand **Model settings** under a model. Enter a smaller context window in tokens or select a supported reasoning level, then choose **Apply**. The window guides Harness context management. An explicit turn effort takes precedence. **Reset** restores the account catalog defaults. Preferences follow the registration across profiles and survive sign-out. Forgetting the registration removes them. Refresh the catalog in other running profiles to pick up changes. Unsupported saved values are ignored after a catalog change.
+
+Only models explicitly listing `image` in `input_modalities` get the Images label. Attach PNG, JPEG or WebP screenshots to a user message. Harness can replace images with text on text-only routes. The adapter rejects unsupported retained images and sends no image bytes for offloaded entries. It reads normalized variants from the Harness attachment service and embeds them inline in the request. Active images in history are sent again on later turns and can consume plan allowance. There is no image generation or separate file upload.
+
+Local limits are 8 image occurrences, 16 MiB combined base64 and 4 MiB per encoded variant before base64. The longest requested side is 2048 pixels. Harness can offload oldest occurrences when a request exceeds the combined limits. The context meter estimates one token per 32 × 32 pixel patch. Server usage remains authoritative. See [OpenAI image inputs](https://developers.openai.com/api/docs/guides/images-vision).
 
 The Ubuntu integration suite runs the actual DSH agent loop twice, using native and PTC execution with deterministic local model responses. It checks that the board is hidden with teamwork off, then enables teamwork, writes and reads a temporary file, edits it, runs `cat probe.txt` and checks the contents. A child agent claims and completes the parent's board task. The parent receives its completion message. The test sets workspace-write only in disposable profiles. The test scripts are excluded from the installed bundle. Real account access, model decisions, other operating systems and live browser authorization remain unverified.
 
@@ -164,7 +172,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.11.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.12.0.tgz"
 dsh --profile demo --dump-config
 ```
 
@@ -197,7 +205,7 @@ The first two checks after installation require no account. The last command imp
 
 ## Upgrade verification
 
-To test a scoped 0.10.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
+To test a scoped 0.11.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
 
 ## Performance checks
 

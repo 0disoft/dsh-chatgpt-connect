@@ -192,6 +192,17 @@ try {
     await page.locator(".cg-list b").first().textContent(),
     "GPT-6.3 Sol",
   );
+  const row = page.locator(".cg-list > div").first();
+  await row.getByText(/Images/).waitFor();
+  await row.locator("summary").click();
+  await row.getByLabel("Context limit").fill("64000");
+  await row.getByLabel("Reasoning effort").selectOption("low");
+  await row.getByRole("button", { name: "Apply" }).click();
+  await row.getByText(/Custom/).waitFor();
+  assert.match(await row.locator(".cg-muted").innerText(), /64,?000/);
+  await row.getByRole("button", { name: "Reset" }).click();
+  await row.getByText(/Custom/).waitFor({ state: "hidden" });
+  assert.equal(await row.getByLabel("Context limit").inputValue(), "");
   const old = await primary.read();
   await primary.write({
     ...old,

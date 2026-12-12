@@ -65,6 +65,7 @@ export function apply(ctx) {
             display_name: "GPT-6.3 " + name,
             slug: "gpt-6.3-" + name.toLowerCase(),
             context_window: 272000,
+            input_modalities: name === "Sol" ? ["text", "image"] : ["text"],
             supported_reasoning_levels: ["low", "medium", "high"],
             visibility: "list",
           })),

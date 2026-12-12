@@ -1,7 +1,8 @@
-import { LlmError, } from "@deepseek-ai/dsh-llm";
+import { LlmError, projectToolUpdates, } from "@deepseek-ai/dsh-llm";
+import { imagePart } from "./images.js";
 import { declarations } from "./tools.js";
 import { provider } from "./catalog.js";
-export function payload(options, model) {
+export function payload(options, model, urls) {
     if (options.provider !== provider || options.model !== model.id)
         throw new LlmError("Incorrect ChatGPT route", "INVALID_REQUEST");
     if (options.stop?.length)
@@ -12,13 +13,14 @@ export function payload(options, model) {
     const input = [];
     // The Harness projects the active schemas for every turn. Do not replay
     // removed or deferred historical capabilities as live definitions.
-    if (options.tools?.length)
-        input.push(declarations(options.tools));
+    const { tools, messages } = projectToolUpdates(options.messages, options.tools, undefined, options.toolHistory);
+    if (tools?.length)
+        input.push(declarations(tools));
     const pending = new Set();
     const seen = new Set();
     if (options.system)
         input.push({ role: "developer", content: options.system });
-    for (const msg of options.messages) {
+    for (const msg of messages) {
         if (msg.role === "tool") {
             if (!pending.delete(msg.toolCallId))
                 throw new LlmError("Unmatched tool result", "INVALID_REQUEST");
@@ -33,6 +35,20 @@ export function payload(options, model) {
                 type: "function_call_output",
                 call_id: msg.toolCallId,
                 output: msg.isError ? "Tool failed: " + output : output,
+            });
+            continue;
+        }
+        if (msg.role === "user" && msg.content.some((b) => b.type === "image")) {
+            input.push({
+                role: "user",
+                content: msg.content.map((b) => {
+                    if (b.type === "text")
+                        return { type: "input_text", text: b.text };
+                    if (b.type === "image" &&
+                        (b.offloaded || model.inputModalities?.includes("image")))
+                        return imagePart(b, urls);
+                    throw new LlmError("Unsupported chat content", "UNSUPPORTED_CONTENT");
+                }),
             });
             continue;
         }

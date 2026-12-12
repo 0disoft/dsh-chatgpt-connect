@@ -1,3 +1,4 @@
+import { type Attachments, priceImages, target } from "./images.ts";
 import { preferences } from "./preferences.ts";
 import { watchCatalog } from "./refresh.ts";
 import {
@@ -21,6 +22,7 @@ export const inject = ["llm"];
 export const mockId = "chatgpt-connect-mock";
 type Registry = Pick<LlmRuntime, "registerAdapter" | "listProviders">;
 type Host = {
+  get?: (key: "attachments") => Attachments | undefined;
   llm?: Partial<Registry>;
   emit?: (event: "llm/models-updated", provider: string) => void;
   inject?: (services: string[], callback: (ctx: WebContext) => void) => void;
@@ -56,6 +58,20 @@ export class ConnectAdapter extends LlmAdapter {
     super();
     this.catalog = catalog;
     this.mock = mock;
+  }
+  override imageRequestTarget(
+    provider: string,
+    id: string,
+    image: Parameters<typeof target>[0],
+  ) {
+    return provider === route && !this.mock
+      ? target(image)
+      : super.imageRequestTarget(provider, id, image);
+  }
+  override imageRequestPricing(provider: string, id: string) {
+    return provider === route && this.catalog.supportsImages(id)
+      ? { priceImages }
+      : undefined;
   }
   override providerInfo() {
     return {
@@ -178,6 +194,8 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
 
   if (config.mode === "mock" || config.mode === "disconnected") return;
   const prefs = preferences();
+  catalog.attachments = () => ctx.get?.("attachments");
+  catalog.options = () => prefs.options(binding.accountId);
   catalog.order = () => {
     const p = prefs.read(binding.accountId);
     return [...p.favorites, ...p.recent];

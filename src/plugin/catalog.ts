@@ -1,3 +1,5 @@
+import type { Attachments } from "./images.ts";
+import type { ModelOptions } from "./preferences.ts";
 import { catalogTtl as ttl } from "./refresh.ts";
 import {
   LlmError,
@@ -33,7 +35,11 @@ export function parseCatalog(data: unknown): LlmResolvedModelInfo[] {
         typeof row.display_name === "string" && row.display_name.trim()
           ? row.display_name
           : id,
-      inputModalities: ["text"],
+      inputModalities:
+        Array.isArray(row.input_modalities) &&
+        row.input_modalities.includes("image")
+          ? ["text", "image"]
+          : ["text"],
     };
     if (positive(row.context_window))
       info.context = { contextWindow: row.context_window };
@@ -93,6 +99,50 @@ export class Catalog {
   private disposed = false;
   private requests = 0;
   private changing = false;
+  attachments?: () => Attachments | undefined;
+  options?: () => Map<string, ModelOptions>;
+  private original?: LlmResolvedModelInfo[];
+  supportsImages(id: string) {
+    return (
+      this.cached?.some(
+        (m) => m.id === id && m.inputModalities?.includes("image"),
+      ) ?? false
+    );
+  }
+  advertised(id: string) {
+    return this.original?.find((m) => m.id === id);
+  }
+  private project(models: LlmResolvedModelInfo[]) {
+    let values;
+    try {
+      values = this.options?.();
+    } catch {
+      return models;
+    }
+    if (!values?.size) return models;
+    return models.map((m) => {
+      const setting = values.get(m.id);
+      if (!setting) return m;
+      const copy = structuredClone(m);
+      if (
+        copy.context &&
+        positive(setting.context) &&
+        setting.context <= copy.context.contextWindow
+      )
+        copy.context.contextWindow = setting.context;
+      const effort = copy.reasoning?.efforts.find(
+        (e) => e.id === setting.effort,
+      );
+      if (copy.reasoning && effort) copy.reasoning.defaultEffort = effort.id;
+      return copy;
+    });
+  }
+  reconfigure() {
+    if (this.original) {
+      this.cached = this.project(this.original);
+      this.notify();
+    }
+  }
   order?: () => string[];
   onModel?: (id: string) => void;
   enter() {
@@ -160,6 +210,7 @@ export class Catalog {
     );
     this.pending = undefined;
     const had = this.cached !== undefined;
+    this.original = undefined;
     this.cached = undefined;
     this.stale = false;
     this.updated = undefined;
@@ -269,7 +320,7 @@ export class Catalog {
         throw new LlmError("Catalog read failed", "TRANSPORT");
       });
       signal.throwIfAborted();
-      const models = parseCatalog(data);
+      const original = parseCatalog(data);
       const current = await this.credentials();
       signal.throwIfAborted();
       if (
@@ -278,6 +329,8 @@ export class Catalog {
         version !== this.generation
       )
         throw new LlmError("ChatGPT account changed", "AUTH");
+      this.original = original;
+      const models = this.project(original);
       const different = JSON.stringify(this.cached) !== JSON.stringify(models);
       this.cached = models;
       this.updated = Date.now();

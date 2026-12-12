@@ -9,7 +9,7 @@ import {
 export function declarations(tools: readonly ToolSchema[]) {
   const seen = new Set<string>();
   const functions = tools.map(({ name, description, parameters }) => {
-    if (!name || seen.has(name))
+    if (typeof name !== "string" || !name.trim() || seen.has(name))
       throw new LlmError("Duplicate or empty tool name", "INVALID_REQUEST");
     seen.add(name);
     return { type: "function", name, description, parameters, strict: false };

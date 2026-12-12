@@ -2,7 +2,7 @@ import { LlmError, ToolCallId, } from "@deepseek-ai/dsh-llm";
 export function declarations(tools) {
     const seen = new Set();
     const functions = tools.map(({ name, description, parameters }) => {
-        if (!name || seen.has(name))
+        if (typeof name !== "string" || !name.trim() || seen.has(name))
             throw new LlmError("Duplicate or empty tool name", "INVALID_REQUEST");
         seen.add(name);
         return { type: "function", name, description, parameters, strict: false };

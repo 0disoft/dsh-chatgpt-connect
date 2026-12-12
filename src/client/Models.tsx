@@ -81,6 +81,9 @@ export function Models({
                               : "favorite",
                             false,
                             m.id,
+                            m.image
+                              ? t("이미지 지원", "Images")
+                              : t("텍스트 전용", "Text only"),
                           )
                         }
                       >
@@ -90,6 +93,9 @@ export function Models({
                     <div className="cg-muted">
                       {[
                         m.id,
+                        m.image
+                          ? t("이미지 지원", "Images")
+                          : t("텍스트 전용", "Text only"),
                         m.context
                           ? t(
                               m.context.toLocaleString() + " 토큰",
@@ -101,6 +107,82 @@ export function Models({
                         .filter(Boolean)
                         .join(" · ")}
                     </div>
+                    {(m.limit || m.efforts.length > 0) && (
+                      <details className="cg-tune">
+                        <summary>
+                          {t("모델 설정", "Model settings")}
+                          {m.cap || m.effort
+                            ? " · " + t("사용자 지정", "Custom")
+                            : ""}
+                        </summary>
+                        <form
+                          key={JSON.stringify([state.accountId, m])}
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const data = new FormData(e.currentTarget);
+                            void run(
+                              "configure",
+                              false,
+                              m.id,
+                              JSON.stringify({
+                                context: data.get("cap")
+                                  ? Number(data.get("cap"))
+                                  : undefined,
+                                effort: data.get("effort") || undefined,
+                              }),
+                            );
+                          }}
+                        >
+                          {m.limit && (
+                            <label>
+                              {t("컨텍스트 한도", "Context limit")}
+                              <input
+                                name="cap"
+                                type="number"
+                                min="1"
+                                max={m.limit}
+                                placeholder={String(m.limit)}
+                                defaultValue={m.cap}
+                                disabled={disabled}
+                              />
+                            </label>
+                          )}
+                          {m.efforts.length > 0 && (
+                            <label>
+                              {t("기본 추론 수준", "Reasoning effort")}
+                              <select
+                                name="effort"
+                                defaultValue={m.effort ?? ""}
+                                disabled={disabled}
+                              >
+                                <option value="">
+                                  {t("모델 기본값", "Model default")}{" "}
+                                  {m.defaultEffort}
+                                </option>
+                                {m.efforts.map((v) => (
+                                  <option key={v} value={v}>
+                                    {v}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+                          <button type="submit" disabled={disabled}>
+                            {t("적용", "Apply")}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={disabled}
+                            onClick={(e) => {
+                              e.currentTarget.form?.reset();
+                              void run("configure", false, m.id, "{}");
+                            }}
+                          >
+                            {t("초기화", "Reset")}
+                          </button>
+                        </form>
+                      </details>
+                    )}
                   </div>
                 ))}
                 {!list.length && (

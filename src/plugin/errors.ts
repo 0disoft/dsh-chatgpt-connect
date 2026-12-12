@@ -1,5 +1,9 @@
 // Only these public codes and static recovery hints may cross a diagnostic boundary.
 export const hints = {
+  INVALID_MODEL_OPTIONS: [
+    "모델의 컨텍스트 한도와 지원 추론 수준을 확인하세요.",
+    "Check the model context limit and supported reasoning levels.",
+  ],
   TASK_ACTIVE: [
     "진행 중인 작업이 끝난 뒤 다시 시도하세요.",
     "Wait for active tasks to finish and try again.",

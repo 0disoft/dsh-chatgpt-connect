@@ -12,6 +12,7 @@ export function preferences(dir) {
         try {
             db.exec(`PRAGMA busy_timeout=1000;
     CREATE TABLE IF NOT EXISTS prefs(id TEXT PRIMARY KEY,alias TEXT NOT NULL DEFAULT '',favorites TEXT NOT NULL DEFAULT '[]',recent TEXT NOT NULL DEFAULT '[]');
+    CREATE TABLE IF NOT EXISTS model_options(id TEXT,model TEXT,cap INTEGER,effort TEXT,PRIMARY KEY(id,model));
     CREATE TABLE IF NOT EXISTS cli(name TEXT PRIMARY KEY,account TEXT NOT NULL);`);
             return operation(db);
         }
@@ -51,6 +52,22 @@ export function preferences(dir) {
         });
     }
     return {
+        options: (id) => use((db) => new Map(db
+            .prepare("SELECT model,cap,effort FROM model_options WHERE id=?")
+            .all(slotId(id))
+            .map((row) => [
+            String(row.model),
+            {
+                context: row.cap === null ? undefined : Number(row.cap),
+                effort: row.effort === null ? undefined : String(row.effort),
+            },
+        ]))),
+        configure: (id, model, value) => use((db) => {
+            if (value.context === undefined && value.effort === undefined)
+                db.prepare("DELETE FROM model_options WHERE id=? AND model=?").run(slotId(id), model);
+            else
+                db.prepare("INSERT OR REPLACE INTO model_options VALUES(?,?,?,?)").run(slotId(id), model, value.context ?? null, value.effort ?? null);
+        }),
         read: (id) => use((db) => read(db, id)),
         rename: (id, label) => edit(id, (p) => {
             if (label.length > 48 || /[\p{Cc}\p{Cf}]/u.test(label))
@@ -66,7 +83,10 @@ export function preferences(dir) {
             p.recent = [model, ...p.recent.filter((m) => m !== model)].slice(0, 5);
         }),
         forget: (id) => use((db) => {
+            db.exec("BEGIN IMMEDIATE");
             db.prepare("DELETE FROM prefs WHERE id=?").run(slotId(id));
+            db.prepare("DELETE FROM model_options WHERE id=?").run(id);
+            db.exec("COMMIT");
         }),
         cli: (name) => use((db) => db.prepare("SELECT account FROM cli WHERE name=?").get(name)
             ?.account),

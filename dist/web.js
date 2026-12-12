@@ -129,12 +129,26 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
             const result = await catalog.snapshot(force, signal);
             if (!result.auth)
                 return { connected: false, pending, models: [] };
-            base.models = result.models.map((m) => ({
-                id: m.id,
-                name: m.name,
-                efforts: m.reasoning?.efforts.map((e) => e.name) ?? [],
-                context: m.context?.contextWindow,
-            }));
+            const values = panel ? prefs.options(panel.id) : undefined;
+            base.models = result.models.map((m) => {
+                const raw = catalog.advertised(m.id);
+                const opt = values?.get(m.id);
+                return {
+                    limit: raw?.context?.contextWindow,
+                    image: m.inputModalities?.includes("image") ?? false,
+                    defaultEffort: raw?.reasoning?.defaultEffort,
+                    cap: opt?.context === m.context?.contextWindow
+                        ? opt?.context
+                        : undefined,
+                    effort: opt?.effort === m.reasoning?.defaultEffort
+                        ? opt?.effort
+                        : undefined,
+                    id: m.id,
+                    name: m.name,
+                    efforts: m.reasoning?.efforts.map((e) => e.id) ?? [],
+                    context: m.context?.contextWindow,
+                };
+            });
             base.updated = catalog.updated;
             if (catalog.stale)
                 base.error = "STALE";
@@ -144,7 +158,7 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
         }
         return base;
     }
-    async function action(op, model, signal, target, label) {
+    async function action(op, model, signal, target, label, settings) {
         if (op === "status" || op === "accounts") {
             try {
                 return await view(false, signal);
@@ -208,6 +222,38 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
                         prefs.forget(id);
                         return { ...(await view(false, signal)), revoked: result.revoked };
                     }
+                    return view(false, signal);
+                }
+                if (op === "configure") {
+                    if (!model)
+                        throw Error("UNKNOWN_MODEL");
+                    await catalog.resolve(model, signal);
+                    const raw = catalog.advertised(model);
+                    let value;
+                    try {
+                        value = JSON.parse(settings ?? "");
+                    }
+                    catch {
+                        throw Error("INVALID_MODEL_OPTIONS");
+                    }
+                    if (!raw ||
+                        !value ||
+                        typeof value !== "object" ||
+                        Array.isArray(value) ||
+                        Object.keys(value).some((k) => !["context", "effort"].includes(k)))
+                        throw Error("INVALID_MODEL_OPTIONS");
+                    const { context, effort } = value;
+                    if (context !== undefined &&
+                        (!Number.isSafeInteger(context) ||
+                            context < 1 ||
+                            !raw.context ||
+                            context > raw.context.contextWindow))
+                        throw Error("INVALID_MODEL_OPTIONS");
+                    if (effort !== undefined &&
+                        !raw.reasoning?.efforts.some((e) => e.id === effort))
+                        throw Error("INVALID_MODEL_OPTIONS");
+                    prefs.configure(panel.id, model, { context, effort });
+                    catalog.reconfigure();
                     return view(false, signal);
                 }
                 if (["favorite", "unfavorite", "recent"].includes(op)) {
@@ -316,7 +362,7 @@ export function mount(ctx, catalog, binding, registered) {
                         throw Error("SESSION_CHANGED");
                     const target = String(req.headers["x-connect-target"] ?? "");
                     const label = decodeURIComponent(String(req.headers["x-connect-label"] ?? ""));
-                    const data = await ui.action(op, model, signal, target, label);
+                    const data = await ui.action(op, model, signal, target, label, String(req.headers["x-connect-options"] ?? ""));
                     if (!data.switched && !data.report && !data.url) {
                         const current = prefs.read(binding.accountId);
                         const available = new Set(data.models.map((m) => m.id));

@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { preferences } from "../src/plugin/preferences.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { IncomingMessage } from "node:http";
@@ -44,7 +48,7 @@ const dummyAuth = {
   begin: async () => ({ status: "cancelled" as const }),
   cancel: () => {},
 };
-function setup() {
+function setup(dir?: string) {
   let state: Registration | null = {
     subject: "private-subject",
     client: "private-client",
@@ -73,12 +77,27 @@ function setup() {
     fetches++;
     return Response.json({
       models: [
-        { slug: "fixture", display_name: "Sample", visibility: "list" },
+        {
+          slug: "fixture",
+          display_name: "Sample",
+          visibility: "list",
+          ...(dir
+            ? { context_window: 1024, supported_reasoning_levels: ["low"] }
+            : {}),
+        },
         { slug: "hidden", visibility: "hide" },
       ],
     });
   });
-  const ui = controls(dummyAuth, catalog, async () => session);
+  if (dir) catalog.options = () => preferences(dir).options("work");
+  const ui = controls(
+    dummyAuth,
+    catalog,
+    async () => session,
+    undefined,
+    undefined,
+    dir ? { id: "work", dir } : undefined,
+  );
   return { ui, fetches: () => fetches };
 }
 test("views exclude grants, raw identifiers and hidden models", async () => {
@@ -203,4 +222,37 @@ test("unknown diagnostic details including arbitrary codes are never echoed", as
   const report = (await ui.action("doctor")).report;
   assert.equal(report?.error, "KEYRING");
   assert.doesNotMatch(JSON.stringify(report), /private-/);
+});
+
+test("model settings validate the raw catalog and reconfigure without network refresh", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "web-settings-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { ui, fetches } = setup(dir);
+  const configure = (value: unknown) =>
+    ui.action(
+      "configure",
+      "fixture",
+      undefined,
+      undefined,
+      undefined,
+      JSON.stringify(value),
+    );
+  for (const value of [
+    { context: 1025 },
+    { context: 0 },
+    { context: 4.2 },
+    { context: "100" },
+    { effort: "high" },
+    { image: true },
+    null,
+  ])
+    await assert.rejects(configure(value), /INVALID_MODEL_OPTIONS/);
+  assert.equal(preferences(dir).options("work").size, 0);
+  const changed = (await configure({ context: 512, effort: "low" })).models[0];
+  assert.equal(changed.context, 512);
+  assert.equal(changed.limit, 1024);
+  assert.equal(changed.effort, "low");
+  assert.equal((await configure({ context: 800 })).models[0].context, 800);
+  assert.equal((await configure({})).models[0].context, 1024);
+  assert.equal(fetches(), 1);
 });

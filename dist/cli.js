@@ -120,6 +120,7 @@ async function diagnostics(command, args, explicit) {
         const binding = await selected(explicit);
         host.provider = profileDirectory() && !explicit ? "configured" : "unknown";
         const catalog = new Catalog(binding.session);
+        catalog.options = () => prefs.options(binding.accountId);
         if (command === "doctor")
             return print(await diagnose(host, binding.manager, catalog));
         if (command === "models") {

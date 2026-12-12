@@ -1,3 +1,4 @@
+import { priceImages, target } from "./images.js";
 import { preferences } from "./preferences.js";
 import { watchCatalog } from "./refresh.js";
 import { LlmAdapter, LlmError, } from "@deepseek-ai/dsh-llm";
@@ -35,6 +36,16 @@ export class ConnectAdapter extends LlmAdapter {
         super();
         this.catalog = catalog;
         this.mock = mock;
+    }
+    imageRequestTarget(provider, id, image) {
+        return provider === route && !this.mock
+            ? target(image)
+            : super.imageRequestTarget(provider, id, image);
+    }
+    imageRequestPricing(provider, id) {
+        return provider === route && this.catalog.supportsImages(id)
+            ? { priceImages }
+            : undefined;
     }
     providerInfo() {
         return {
@@ -136,6 +147,8 @@ export function apply(ctx, config = {}) {
     if (config.mode === "mock" || config.mode === "disconnected")
         return;
     const prefs = preferences();
+    catalog.attachments = () => ctx.get?.("attachments");
+    catalog.options = () => prefs.options(binding.accountId);
     catalog.order = () => {
         const p = prefs.read(binding.accountId);
         return [...p.favorites, ...p.recent];

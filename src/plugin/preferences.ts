@@ -3,6 +3,7 @@ import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { slotId, secureDir } from "./vault.ts";
 
+export type ModelOptions = { context?: number; effort?: string };
 export type Preferences = {
   alias: string;
   favorites: string[];
@@ -17,6 +18,7 @@ export function preferences(dir?: string) {
     try {
       db.exec(`PRAGMA busy_timeout=1000;
     CREATE TABLE IF NOT EXISTS prefs(id TEXT PRIMARY KEY,alias TEXT NOT NULL DEFAULT '',favorites TEXT NOT NULL DEFAULT '[]',recent TEXT NOT NULL DEFAULT '[]');
+    CREATE TABLE IF NOT EXISTS model_options(id TEXT,model TEXT,cap INTEGER,effort TEXT,PRIMARY KEY(id,model));
     CREATE TABLE IF NOT EXISTS cli(name TEXT PRIMARY KEY,account TEXT NOT NULL);`);
       return operation(db);
     } finally {
@@ -62,6 +64,34 @@ export function preferences(dir?: string) {
     });
   }
   return {
+    options: (id: string) =>
+      use(
+        (db) =>
+          new Map<string, ModelOptions>(
+            db
+              .prepare("SELECT model,cap,effort FROM model_options WHERE id=?")
+              .all(slotId(id))
+              .map((row) => [
+                String(row.model),
+                {
+                  context: row.cap === null ? undefined : Number(row.cap),
+                  effort: row.effort === null ? undefined : String(row.effort),
+                },
+              ]),
+          ),
+      ),
+    configure: (id: string, model: string, value: ModelOptions) =>
+      use((db) => {
+        if (value.context === undefined && value.effort === undefined)
+          db.prepare("DELETE FROM model_options WHERE id=? AND model=?").run(
+            slotId(id),
+            model,
+          );
+        else
+          db.prepare(
+            "INSERT OR REPLACE INTO model_options VALUES(?,?,?,?)",
+          ).run(slotId(id), model, value.context ?? null, value.effort ?? null);
+      }),
     read: (id: string) => use((db) => read(db, id)),
     rename: (id: string, label: string) =>
       edit(id, (p) => {
@@ -80,7 +110,10 @@ export function preferences(dir?: string) {
       }),
     forget: (id: string) =>
       use((db) => {
+        db.exec("BEGIN IMMEDIATE");
         db.prepare("DELETE FROM prefs WHERE id=?").run(slotId(id));
+        db.prepare("DELETE FROM model_options WHERE id=?").run(id);
+        db.exec("COMMIT");
       }),
     cli: (name: string) =>
       use(

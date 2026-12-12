@@ -19,7 +19,9 @@ async function send(
       "x-connect-account": accountId,
       "x-connect-model": encodeURIComponent(model),
       "x-connect-target": target,
-      "x-connect-label": encodeURIComponent(label),
+      ...(op === "configure"
+        ? { "x-connect-options": label }
+        : { "x-connect-label": encodeURIComponent(label) }),
       "x-connect-list": showAccounts ? "1" : "0",
     },
     cache: "no-store",
@@ -104,12 +106,14 @@ export function useConnection(compact: boolean) {
         op,
         op === "test"
           ? selected?.id
-          : ["favorite", "unfavorite", "recent"].includes(op)
+          : ["favorite", "unfavorite", "recent", "configure"].includes(op)
             ? target
             : "",
         controller.signal,
         state?.accountId,
-        ["favorite", "unfavorite", "recent"].includes(op) ? "" : target,
+        ["favorite", "unfavorite", "recent", "configure"].includes(op)
+          ? ""
+          : target,
         label,
         managing || op === "accounts",
       );

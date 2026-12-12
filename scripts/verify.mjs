@@ -126,6 +126,7 @@ async function signedSession(ctx, key) {
               visibility: "list",
               display_name: "Astra fixture",
               context_window: 272000,
+              input_modalities: ["text", "image"],
               supported_reasoning_levels: [
                 { effort: "medium" },
                 { effort: "high" },
@@ -142,6 +143,10 @@ async function signedSession(ctx, key) {
       assert.equal(body.model, "gpt-6.3-astra");
       assert.equal(body.reasoning.effort, "high");
       assert.equal(body.input[0].role, "developer");
+      const parts = body.input.at(-1).content;
+      assert.equal(parts[0].text, "Hello");
+      assert.equal(parts[1].type, "input_image");
+      assert.match(parts[1].image_url, /^data:image\/(png|jpeg|webp);base64,/);
       assert.equal(body.store, false);
       assert.equal(body.stream, true);
       const events = [
@@ -255,6 +260,16 @@ async function signedSession(ctx, key) {
     const provider = "chatgpt-connect";
     const models = await ctx.llm.listModels(provider);
     assert.equal(models.length, 1);
+    assert.ok(models[0].inputModalities.includes("image"));
+    const attachment = await ctx
+      .get("attachments")
+      .saveImage({
+        mediaType: "image/png",
+        data: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      });
     const chunks = await Array.fromAsync(
       ctx.llm.stream({
         provider,
@@ -262,7 +277,13 @@ async function signedSession(ctx, key) {
         system: "Test",
         reasoningEffort: "high",
         messages: [
-          { role: "user", content: [{ type: "text", text: "Hello" }] },
+          {
+            role: "user",
+            content: [
+              { type: "text", text: "Hello" },
+              { type: "image", attachment },
+            ],
+          },
         ],
       }),
     );
