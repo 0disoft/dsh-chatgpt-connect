@@ -296,12 +296,16 @@ try {
     .getByText("1,350", { exact: true })
     .waitFor();
   await visible("75%");
-  await click("30 days");
+  await usage.getByRole("button", { name: "30 days", exact: true }).click();
+  await usage
+    .locator(".cg-days progress")
+    .nth(29)
+    .waitFor({ state: "attached" });
   await usage.getByText("Daily tokens").click();
   await page.waitForFunction(
     () => document.querySelectorAll(".cg-days progress").length === 30,
   );
-  await click("Today");
+  await usage.getByRole("button", { name: "Today", exact: true }).click();
   await usage
     .locator(".cg-metrics")
     .getByText("1,350", { exact: true })

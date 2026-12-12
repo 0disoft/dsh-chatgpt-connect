@@ -1,3 +1,4 @@
+import { imageLimits } from "./harness.js";
 import { LlmError, IMAGE_OFFLOAD_REQUIRED_CODE, offloadedImageText, requiredImageOffload, } from "@deepseek-ai/dsh-llm";
 export const budget = {
     representation: "base64",
@@ -10,10 +11,7 @@ export function target(ref) {
     return {
         width: Math.max(1, Math.round(ref.width * scale)),
         height: Math.max(1, Math.round(ref.height * scale)),
-        maxBytes,
-        // DSH 0.3 separates the preferred target from the hard byte limit.
-        maxImageBytes: maxBytes,
-        imageTargetBytes: maxBytes,
+        ...imageLimits(maxBytes),
     };
 }
 // Planning estimate only. Usage events always come from the server.

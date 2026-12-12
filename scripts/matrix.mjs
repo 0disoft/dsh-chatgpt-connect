@@ -1,0 +1,12 @@
+import { matrix } from "../src/plugin/harness.ts";
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+const pkg = JSON.parse(readFileSync("package.json"));
+const versions = Object.keys(matrix);
+assert.equal(pkg.engines.dsh, versions.join(" || "));
+assert.equal(pkg.peerDependencies["@deepseek-ai/dsh-llm"], pkg.engines.dsh);
+assert.equal(matrix[pkg.devDependencies["@deepseek-ai/dsh-llm"]], "verified");
+const workflow = readFileSync(".github/workflows/compatibility.yml", "utf8");
+const hosts = workflow.match(/^ +dsh: (\[.*\])$/m);
+assert.deepEqual(JSON.parse(hosts[1].replaceAll("'", '"')), versions);
+console.log(matrix);

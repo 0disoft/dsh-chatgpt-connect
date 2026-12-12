@@ -30,27 +30,8 @@ type Host = {
   logger: { warn: (message: string) => void };
 };
 
-export function compatibility(service: Host["llm"]) {
-  if (
-    typeof service?.registerAdapter !== "function" ||
-    typeof service.listProviders !== "function"
-  )
-    return "MISSING_LLM_API";
-  let providers;
-  try {
-    providers = service.listProviders();
-  } catch {
-    return "PROVIDER_LIST_UNAVAILABLE";
-  }
-  if (
-    !Array.isArray(providers) ||
-    providers.some((p) => typeof p?.id !== "string")
-  )
-    return "INVALID_PROVIDER_LIST";
-  if (providers.some((p) => p.id === route)) return "ROUTE_OCCUPIED";
-  return "READY";
-}
-
+import { compatibility } from "./harness.ts";
+export { compatibility };
 export class ConnectAdapter extends LlmAdapter {
   private readonly mock: boolean;
   private readonly catalog: Catalog;

@@ -2,9 +2,13 @@
 
 An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT registration per Harness profile, discover its available models and use screenshots, streamed text and tools in native or PTC mode.
 
-**v0.13.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+[한국어](docs/ko.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+
+**v0.14.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
+
+Run `dsh-chatgpt-connect compatibility` to identify the installed Harness version or append an exact version to check the matrix offline. The verified version is 0.2.2-rc.5. Support for 0.3.0-alpha.1 is experimental. Unlisted versions require qualification. See the [release procedure](docs/release.md) for checksum generation and publication gates.
 
 Use a supported DSH version on a local desktop with an unlocked OS keyring. Start with a separate profile. Choose one installation method.
 
@@ -18,7 +22,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.13.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.14.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
@@ -75,7 +79,7 @@ The bundle names two tested Harness versions. Keep the existing runtime until th
 
 A rejected access token triggers at most one renewal for that exact registration. Only catalog reads can retry automatically in the adapter. Inference failures return to the caller without a second POST. Check whether a tool produced side effects before retrying an interrupted turn.
 
-Run `TEST_KEYRING=1 npm run verify:release` on a Linux desktop with Secret Service and Chrome. Set PREVIOUS_BUNDLE to the prior compatible tarball path to additionally test upgrading and rolling back, then removing and reinstalling. These tests create disposable profiles. A GitHub Actions workflow covers portable checks on Windows, macOS and Linux when the repository is published. Native keyring and browser tests require a desktop environment and remain separate from hosted CI.
+Run `TEST_KEYRING=1 npm run verify:release` on a Linux desktop with Secret Service and Chrome. Set PREVIOUS_BUNDLE to the prior compatible tarball path to additionally test upgrading and rolling back, then removing and reinstalling. These tests create disposable profiles. A GitHub Actions workflow covers portable checks on Windows, macOS and Linux when the repository is published. The CI jobs exercise native keyrings on all three OS families and Chrome on Linux. Check job results before claiming platform support.
 
 ### Web settings
 
@@ -187,7 +191,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.13.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.14.0.tgz"
 dsh --profile demo --dump-config
 ```
 
@@ -220,7 +224,7 @@ The first two checks after installation require no account. The last command imp
 
 ## Upgrade verification
 
-To test a scoped 0.12.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
+To test a scoped 0.13.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
 
 ## Performance checks
 

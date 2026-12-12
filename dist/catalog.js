@@ -3,7 +3,8 @@ import { LlmError, ReasoningEffortId, } from "@deepseek-ai/dsh-llm";
 import { request } from "./http.js";
 export { request } from "./http.js";
 import { registration } from "./registry.js";
-export const provider = "chatgpt-connect";
+import { provider } from "./harness.js";
+export { provider };
 export const session = registration("default").session;
 function object(x) {
     return typeof x === "object" && x !== null;

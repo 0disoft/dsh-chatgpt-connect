@@ -1,3 +1,4 @@
+import { checkArchive } from "./archive.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdtempSync,
@@ -34,40 +35,7 @@ const archive =
   "-" +
   manifest.version +
   ".tgz";
-const list = execFileSync("tar", ["tzf", archive], { encoding: "utf8" })
-  .trim()
-  .split("\n")
-  .sort();
-assert.deepEqual(list, [
-  "package/LICENSE",
-  "package/README.md",
-  "package/cordis.patch.yml",
-  "package/dist/account.js",
-  "package/dist/auth.js",
-  "package/dist/catalog.js",
-  "package/dist/check.js",
-  "package/dist/cli.js",
-  "package/dist/client.js",
-  "package/dist/doctor.js",
-  "package/dist/errors.js",
-  "package/dist/http.js",
-  "package/dist/images.js",
-  "package/dist/index.js",
-  "package/dist/meter.js",
-  "package/dist/payload.js",
-  "package/dist/preferences.js",
-  "package/dist/refresh.js",
-  "package/dist/registry.js",
-  "package/dist/responses.js",
-  "package/dist/stream.js",
-  "package/dist/switch.js",
-  "package/dist/tools.js",
-  "package/dist/transport.js",
-  "package/dist/usage.js",
-  "package/dist/vault.js",
-  "package/dist/web.js",
-  "package/package.json",
-]);
+checkArchive(archive);
 try {
   copyFileSync(resolve(archive), join(folder, archive));
   run("plugin", "--profile", "probe", "add", join(folder, archive));

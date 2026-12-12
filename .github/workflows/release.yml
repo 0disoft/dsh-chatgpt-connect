@@ -1,0 +1,69 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Select the release tag as the workflow ref and repeat it here
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: connect-release
+  cancel-in-progress: false
+jobs:
+  checks:
+    if: github.ref_type == 'tag' && inputs.confirm == github.ref_name
+    uses: ./.github/workflows/compatibility.yml
+  release:
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: github-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26
+      - name: Check tag, build and prepare the index
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/main
+          git diff --exit-code HEAD origin/main -- . ':!market/index.json'
+          npm ci --ignore-scripts
+          npm install --global --ignore-scripts @deepseek-ai/dsh@0.2.2-rc.5
+          npm run bundle
+          git diff --exit-code -- dist
+          node scripts/release.mjs "$GITHUB_REF_NAME"
+          node scripts/release.mjs "$GITHUB_REF_NAME" --stage
+          node scripts/market.mjs --head
+          if ! git diff --quiet HEAD origin/main -- market/index.json; then
+            git diff --exit-code origin/main -- market/index.json
+          fi
+      - name: Publish verified assets and update main without force
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "$GITHUB_REF^{commit}")"
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes ./*.tgz SHA256SUMS
+          fi
+          gh release download "$GITHUB_REF_NAME" --dir "$RUNNER_TEMP/assets"
+          (cd "$RUNNER_TEMP/assets" && node "$GITHUB_WORKSPACE/scripts/verify-assets.mjs" "$GITHUB_WORKSPACE")
+          if ! git diff --quiet origin/main -- market/index.json; then
+            git add market/index.json
+            git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Index $GITHUB_REF_NAME"
+            git push origin HEAD:main
+          fi
+          git fetch origin main
+          git diff --exit-code FETCH_HEAD -- market/index.json
+          node scripts/market.mjs
+          mkdir "$RUNNER_TEMP/install"
+          DSH_HOME="$RUNNER_TEMP/install" dsh plugin --profile check add "$RUNNER_TEMP/assets/"*.tgz
+          "$RUNNER_TEMP/install/profiles/check/node_modules/.bin/dsh-chatgpt-connect" --version | grep -Fx "${GITHUB_REF_NAME#v}"

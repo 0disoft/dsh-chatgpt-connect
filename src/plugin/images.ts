@@ -1,3 +1,4 @@
+import { imageLimits } from "./harness.ts";
 import {
   LlmError,
   IMAGE_OFFLOAD_REQUIRED_CODE,
@@ -20,10 +21,7 @@ export function target(ref: Ref) {
   return {
     width: Math.max(1, Math.round(ref.width * scale)),
     height: Math.max(1, Math.round(ref.height * scale)),
-    maxBytes,
-    // DSH 0.3 separates the preferred target from the hard byte limit.
-    maxImageBytes: maxBytes,
-    imageTargetBytes: maxBytes,
+    ...imageLimits(maxBytes),
   };
 }
 export interface Attachments {

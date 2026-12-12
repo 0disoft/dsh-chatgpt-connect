@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { support } from "./plugin/harness.ts";
 import assert from "node:assert/strict";
 
 const root =
@@ -21,6 +22,10 @@ function dep(path: string) {
     )! + "/"
   );
 }
+const harness = JSON.parse(
+  readFileSync(resolve(root, "package.json"), "utf8"),
+).version;
+assert.notEqual(support(harness), "unverified", "Unverified DSH version");
 const pi = dep("@earendil-works/pi-ai");
 const dsh = resolve(dep("@deepseek-ai/dsh-llm"), "..") + "/";
 
@@ -128,7 +133,8 @@ const additional = wire.input.find((x: any) => x.type === "additional_tools");
 const findings = {
   simulatedStop: result.stopReason,
   aliasFields,
-  harness: JSON.parse(source("package.json")).version,
+  harness,
+  status: support(harness),
   pi: JSON.parse(source(pi + "package.json")).version,
   hostSkipsOpenAIOAuth: /UNSERVED_OAUTH.*\['openai'\]/.test(
     source(dsh + "dsh-llm-pi-ai/src/login.ts"),

@@ -55,11 +55,8 @@ export interface View {
   report?: Report;
   revoked?: boolean | null;
 }
-type WebPeer = { principal?: { kind: string }; signal?: AbortSignal };
-type Connection = {
-  browserPeer: object;
-  admit(req: IncomingMessage): { peer: object } | { rejection: number };
-};
+import { admitted, type WebPeer, type Connection } from "./harness.ts";
+export { admitted };
 export type WebContext = {
   authorization: AuthorizationService;
   get(name: "configEditor"): Editor | undefined;
@@ -79,48 +76,6 @@ export type WebContext = {
   };
   effect(fn: () => () => void): unknown;
 };
-export function admitted(
-  connection: Connection,
-  req: IncomingMessage,
-  peer?: WebPeer,
-) {
-  // 0.3 provides a distinct authenticated browser peer to the route itself.
-  // 0.2 requires explicit admission against the singleton browser peer.
-  if (req.headers.authorization) return 403;
-  if (peer !== undefined) {
-    if (
-      peer?.principal?.kind !== "owner" ||
-      peer.signal?.aborted ||
-      !req.headers.cookie
-    )
-      return 403;
-  } else {
-    const check = connection.admit(req);
-    if ("rejection" in check) return check.rejection;
-    if (!check.peer || check.peer !== connection.browserPeer) return 403;
-  }
-  if (
-    !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
-      req.socket.remoteAddress ?? "",
-    )
-  )
-    return 403;
-  if (req.method !== "POST") return 405;
-  const scheme =
-    "encrypted" in req.socket && req.socket.encrypted ? "https" : "http";
-  if (
-    !req.headers.host ||
-    !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?$/i.test(
-      req.headers.host,
-    ) ||
-    (req.headers["sec-fetch-site"] !== undefined &&
-      req.headers["sec-fetch-site"] !== "same-origin") ||
-    req.headers.origin !== scheme + "://" + req.headers.host ||
-    req.headers["x-chatgpt-connect"] !== "1"
-  )
-    return 403;
-  return 200;
-}
 export function controls(
   auth: Pick<AuthorizationService, "begin" | "cancel">,
   catalog: Catalog,

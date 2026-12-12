@@ -1,0 +1,23 @@
+# Changes
+
+## 0.14.0
+
+- Centralized Harness compatibility checks, browser admission and image limits. Added an offline version query.
+- Added archive verification, checksum generation, guarded release workflows and a separate opt-in npm publication workflow.
+- Added four upgrade and rollback paths, native credential store CI checks and Korean setup instructions.
+
+## 0.13.0
+
+Local usage by registration and model, daily history and CLI reports.
+
+## 0.12.0
+
+Screenshot input, model-specific defaults and per-request tool validation.
+
+## 0.11.0
+
+Account dashboard, guarded profile switching, favorites and recent models.
+
+## 0.10.0
+
+Named registrations with isolated credentials and profile selection.

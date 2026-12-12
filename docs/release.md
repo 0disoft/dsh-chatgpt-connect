@@ -1,0 +1,36 @@
+# Release procedure
+
+## Local qualification
+
+Keep the full Git history. Install the exact Harness CLI and pnpm, use an unlocked desktop keyring and Chrome, then run the following for each supported CLI. The upgrade suite rebuilds pinned prior packages with lifecycle scripts disabled. No registry publication occurs.
+
+```sh
+npm ci --ignore-scripts
+TEST_KEYRING=1 npm run verify:release
+TEST_KEYRING=1 npm run upgrades
+npm run release:check -- v0.14.0
+npm run release:check -- v0.14.0 --verify
+node scripts/market.mjs --candidate
+```
+
+Review the allowlist, lockfile, git diff and release notes. Commit source and generated dist together. The release tag must point at this source commit. A separate local index commit is optional. To prepare it, run the following from the clean source commit.
+
+```sh
+npm run release:check -- v0.14.0 --stage
+node scripts/market.mjs --head
+git diff -- market/index.json
+```
+
+## GitHub
+
+Protect release tags and the github-release environment with required reviewers. Only authorized maintainers should create a tag or push changes. When authorized, push the source to main and its matching tag. Dispatch Release on that tag and repeat its exact name. The checks run before the write job. The job requires main to match the tagged tree except for the expected index update. It validates archive content, creates SHA256SUMS, checks downloaded assets, pushes only the pinned index, then installs the downloaded archive in a disposable profile.
+
+If a protected branch rejects the push, submit the generated index as a reviewed change. Rerun against the same tag after merging. Existing assets must match byte for byte. Investigate any mismatch and use a new version for corrections. A market-only commit may follow the source commit. Never retarget a released tag.
+
+## npm remains disabled by default
+
+The GitHub release workflow has no npm publish step. Leave APPROVED_NPM_TAG unset. Before enabling publication, confirm package ownership, first-publish eligibility and repository identity. Configure the npm trusted publisher for this repository, workflow npm.yml and environment npm-production. Require reviewers, prevent self-review and limit the environment to protected tags. Use a GitHub-hosted runner with npm 11.5.1 or newer. Do not configure a fallback publication token.
+
+Only after approval, set the repository variable APPROVED_NPM_TAG to the exact version tag, dispatch Approved npm publication on that tag and confirm the tag. The job validates the published GitHub assets against the tag before using OIDC. Clear the variable after the run. A failed post-publication check requires inspecting the registry before taking further action.
+
+See [npm trusted publishers](https://docs.npmjs.com/trusted-publishers/) and [GitHub environment protection](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).

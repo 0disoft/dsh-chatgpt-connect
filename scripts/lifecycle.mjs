@@ -11,8 +11,10 @@ import {
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
+import { preferences } from "../dist/preferences.js";
 import { keyring } from "../dist/vault.js";
 const root = mkdtempSync(join(tmpdir(), "cgpc-lifecycle-"));
+const prefs = preferences(join(root, ".config", "dsh-chatgpt-connect"));
 const home = join(root, "home"),
   profile = join(home, "profiles/web");
 const manifest = JSON.parse(readFileSync("package.json", "utf8"));
@@ -100,11 +102,17 @@ try {
     });
   }
   if (previous) {
+    if (store && /^0\.1[123]\./.test(old.version)) {
+      cli("account", "alias", "default", "before");
+      assert.equal(prefs.read("default").alias, "before");
+    }
     plugin("add", archive);
+    prefs.configure("default", "fixture", { context: 4096 });
+    prefs.record("default", "fixture", { outcome: "completed", elapsedMs: 10 });
     check(before, manifest.version);
     if (store) {
       assert.equal(cli("status").connected, true);
-      assert.equal(cli("usage", "--days", "1").totals.requests, 0);
+      assert.equal(cli("usage", "--days", "1").totals.requests, 1);
       secondary = await keyring(
         join(root, ".config", "dsh-chatgpt-connect"),
         "work",
@@ -176,6 +184,10 @@ export function apply(ctx){
       assert.equal(cli("status").connected, true);
       assert.equal((await secondary.read()).revision, "work-original");
     }
+    if (store && /^0\.1[123]\./.test(old.version)) {
+      cli("account", "alias", "default", "after");
+      assert.equal(prefs.read("default").alias, "after");
+    }
     check(before, old.version);
     console.log(
       "Upgrade and rollback verified:",
@@ -187,6 +199,10 @@ export function apply(ctx){
   check(before, null);
   plugin("add", archive);
   check(before, manifest.version);
+  if (previous) {
+    assert.equal(prefs.usage("default").totals.requests, 1);
+    assert.equal(prefs.options("default").get("fixture")?.context, 4096);
+  }
   if (store) {
     assert.equal((await store.read()).revision, "original");
     assert.equal(cli("status").connected, true);

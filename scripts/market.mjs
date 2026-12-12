@@ -19,6 +19,25 @@ const url =
 const data = process.argv.includes("--live")
   ? await (await fetch(url, { redirect: "error" })).json()
   : json("market/index.json");
+const head = () =>
+  execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+if (process.argv.includes("--candidate")) {
+  assert.ok(!process.argv.includes("--live"));
+  const rows = data.plugins.find((p) => p.name === manifest.name).versions;
+  if (!rows.some((v) => v.version === manifest.version))
+    rows.unshift({
+      version: manifest.version,
+      publishTimestamp: Number(
+        execFileSync("git", ["log", "-1", "--format=%ct"]),
+      ),
+      source: {
+        type: "git",
+        url: manifest.homepage.split("#")[0],
+        commit: head(),
+      },
+      engines: { dsh: manifest.engines.dsh },
+    });
+}
 const index = parseMarketIndex(data, url);
 const plugin = index.plugins.find((p) => p.name === manifest.name);
 const release = plugin.versions.find((v) => v.version === manifest.version);
@@ -28,4 +47,5 @@ assert.match(
   spec,
   /^git\+https:\/\/github\.com\/0disoft\/dsh-chatgpt-connect\.git#[a-f0-9]{40}$/,
 );
+if (process.argv.includes("--head")) assert.ok(spec.endsWith("#" + head()));
 console.log(spec);

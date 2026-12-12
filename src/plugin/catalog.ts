@@ -10,7 +10,8 @@ import { request } from "./http.ts";
 export { request } from "./http.ts";
 import { registration } from "./registry.ts";
 
-export const provider = "chatgpt-connect";
+import { provider } from "./harness.ts";
+export { provider };
 export type Session = { scope: string; access: string; expires?: number };
 export type Source = (rejected?: Session) => Promise<Session | null>;
 export const session: Source = registration("default").session;

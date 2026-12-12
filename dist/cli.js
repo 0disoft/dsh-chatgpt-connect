@@ -7,6 +7,7 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
     }
     return path;
 };
+import { matrix, support } from "./harness.js";
 import { preferences } from "./preferences.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -88,6 +89,7 @@ async function selected(explicit) {
     }
 }
 async function diagnostics(command, args, explicit) {
+    let harness;
     const host = {
         installation: "failed",
         compatibility: "skipped",
@@ -103,7 +105,8 @@ async function diagnostics(command, args, explicit) {
             throw Error("UNAVAILABLE");
         host.installation = "ok";
         host.compatibility = "failed";
-        if (!pkg.engines.dsh.split(" || ").includes(dsh.version))
+        harness = { version: dsh.version, status: support(dsh.version) };
+        if (harness.status === "unverified")
             throw Error("UNAVAILABLE");
         const llm = pathToFileURL(createRequire(path).resolve("@deepseek-ai/dsh-llm")).href;
         registerHooks({
@@ -113,6 +116,12 @@ async function diagnostics(command, args, explicit) {
                     : next(id, ctx);
             },
         });
+        const api = await import(__rewriteRelativeImportExtension(llm));
+        if (typeof api.LlmAdapter !== "function" ||
+            ["projectToolUpdates", "requiredImageOffload", "offloadedImageText"].some((key) => typeof api[key] !== "function")) {
+            harness.status = support(dsh.version, false);
+            throw Error("UNAVAILABLE");
+        }
         const { Catalog } = await import("./catalog.js");
         host.compatibility = "ok";
         if (profileDirectory())
@@ -149,11 +158,13 @@ async function diagnostics(command, args, explicit) {
         });
     }
     function print(report) {
-        const data = { version: pkg.version, ...report };
+        const data = { version: pkg.version, harness, ...report };
         if (args.includes("--json"))
             console.log(JSON.stringify(data));
         else {
             console.log("ChatGPT Connect", pkg.version);
+            if (harness)
+                console.log("DSH", harness.version, harness.status);
             for (const [key, value] of Object.entries(report.checks))
                 console.log(key, value);
             if (report.error)
@@ -220,6 +231,17 @@ async function main() {
         const { accountId } = await selected(explicit);
         return console.log(JSON.stringify({ accountId, ...prefs.usage(accountId, Number(args[1] ?? 7)) }, null, 2));
     }
+    if (command === "compatibility" && args.length <= 1) {
+        const dir = hostRoot();
+        if (!args.length && !dir)
+            throw Error("UNAVAILABLE");
+        const version = args[0] ?? json(join(dir, "package.json")).version;
+        const status = support(version);
+        console.log(JSON.stringify({ version, status, matrix }));
+        if (status === "unverified")
+            process.exitCode = 1;
+        return;
+    }
     if (command === "--version" && !args.length)
         return console.log(pkg.version);
     if ((command === "doctor" &&
@@ -234,7 +256,7 @@ async function main() {
     if (!["login", "status", "logout", "forget"].includes(command) ||
         (args.length &&
             !(args.length === 1 && command === "login" && flag === "--firefox"))) {
-        console.log("dsh-chatgpt-connect account add <id> [--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect accounts | login [--firefox] | status | logout | forget | doctor [--json] | models | usage [--days 1|7|30] | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).");
+        console.log("dsh-chatgpt-connect account add <id> [--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect accounts | login [--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days 1|7|30] | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).");
         if (command && command !== "--help")
             process.exitCode = 2;
         return;
