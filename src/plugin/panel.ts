@@ -118,9 +118,9 @@ export function controls(
         assertIdle(panel.agents);
         return session.logout(op === "forget");
       });
-      if (op === "forget") prefs.forget(panel.id);
     } else result = await (await manager()).logout(op === "forget");
     catalog.clear();
+    if (panel && op === "forget") prefs.forget(panel.id);
     return {
       connected: false,
       pending: flow.pending,

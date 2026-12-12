@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -98,7 +99,7 @@ function setup(dir?: string) {
     undefined,
     dir ? { id: "work", dir } : undefined,
   );
-  return { ui, fetches: () => fetches };
+  return { ui, catalog, session, fetches: () => fetches };
 }
 test("views exclude grants, raw identifiers and hidden models", async () => {
   const { ui, fetches } = setup();
@@ -258,4 +259,40 @@ test("model settings validate the raw catalog and reconfigure without network re
   assert.equal((await configure({ context: 800 })).models[0].context, 800);
   assert.equal((await configure({})).models[0].context, 1024);
   assert.equal(fetches(), 1);
+});
+
+test("forget invalidates the catalog even when SQLite cleanup rolls back", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "connect-forget-"));
+  const { catalog, session } = setup(dir);
+  const prefs = preferences(dir, true);
+  t.after(() => {
+    catalog.dispose();
+    prefs.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  prefs.rename("work", "local");
+  const db = new DatabaseSync(join(dir, "preferences.sqlite"));
+  try {
+    db.exec(
+      "CREATE TRIGGER fail_cleanup BEFORE DELETE ON prefs BEGIN SELECT RAISE(ABORT,'cleanup failed'); END;",
+    );
+  } finally {
+    db.close();
+  }
+  const ui = controls(
+    dummyAuth,
+    catalog,
+    async () => session,
+    undefined,
+    undefined,
+    { id: "work", dir, agents: { list: () => [] } },
+    prefs,
+  );
+  await catalog.snapshot();
+  assert.ok(catalog.advertised("fixture"));
+  await assert.rejects(ui.action("forget"), /cleanup failed/);
+  assert.equal(await session.registered(), false);
+  assert.equal(prefs.read("work").alias, "local");
+  assert.equal(catalog.advertised("fixture"), undefined);
+  await assert.rejects(catalog.prepare("fixture"), { code: "AUTH" });
 });
