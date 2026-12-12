@@ -1,10 +1,15 @@
-import type { snapshot } from "./backup.ts";
+import { settingsLimit, type Backup } from "./backup-format.ts";
 import { presetLimits } from "./contract.ts";
 import { fields } from "./operations.ts";
 
 const settings = ["alias", "favorites", "models", "presets", "budget"] as const;
 type Section = (typeof settings)[number] | "usage";
-type Backup = ReturnType<typeof snapshot>;
+type Destination = Pick<
+  Backup,
+  "alias" | "favorites" | "presets" | "budget"
+> & {
+  models: { model: unknown; context?: unknown; effort?: unknown }[];
+};
 export type RestoreOptions = { only?: string; merge?: boolean };
 
 function selection(usage: boolean, { only, merge }: RestoreOptions) {
@@ -43,9 +48,9 @@ export function restoreFlags(command: string, args: string[]) {
 }
 
 // Values are compared by persisted fields, regardless of JSON property order.
-function compare<T>(
+function compare<T, Incoming extends T>(
   before: T[],
-  incoming: T[],
+  incoming: Incoming[],
   key: (v: T) => string,
   value: (v: T) => unknown,
   merge: boolean,
@@ -65,11 +70,11 @@ function compare<T>(
     }
   }
   if (!merge) for (const k of old.keys()) if (!next.has(k)) removed++;
-  const rows = merge
-    ? [...before, ...incoming.filter((v) => !old.has(key(v)))]
-    : incoming;
+  const inserts = merge ? incoming.filter((v) => !old.has(key(v))) : incoming;
+  const rows = merge ? [...before, ...inserts] : inserts;
   return {
     rows,
+    inserts,
     counts: {
       before: old.size,
       after: rows.length,
@@ -81,7 +86,7 @@ function compare<T>(
   };
 }
 export function planRestore(
-  before: Backup,
+  before: Destination,
   data: Backup,
   usage: boolean,
   options: RestoreOptions,
@@ -130,8 +135,8 @@ export function planRestore(
   if (selected.has("presets") && presets.rows.length > presetLimits.count)
     throw Error("PRESET_LIMIT");
   if (
-    (selected.has("favorites") && favorites.rows.length > 10000) ||
-    (selected.has("models") && models.rows.length > 10000)
+    (selected.has("favorites") && favorites.rows.length > settingsLimit) ||
+    (selected.has("models") && models.rows.length > settingsLimit)
   )
     throw Error("INVALID_BACKUP");
   const comparisons = { alias, favorites, models, presets, budget };
@@ -160,8 +165,8 @@ export function planRestore(
     mode: merge ? "merge" : "replace",
     alias: writes("alias") ? (alias.rows[0] ?? "") : before.alias,
     favorites: writes("favorites") ? favorites.rows : before.favorites,
-    models: models.rows.slice(merge ? before.models.length : 0),
-    presets: presets.rows.slice(merge ? before.presets.length : 0),
+    models: models.inserts,
+    presets: presets.inserts,
     budget: Object.fromEntries(budget.rows.map((v) => [v.key, v.value])),
   };
 }

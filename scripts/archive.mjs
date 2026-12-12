@@ -12,6 +12,7 @@ export function checkArchive(archive) {
     "package/cordis.patch.yml",
     "package/dist/account.js",
     "package/dist/auth.js",
+    "package/dist/backup-format.js",
     "package/dist/backup.js",
     "package/dist/browser.js",
     "package/dist/budgets.js",

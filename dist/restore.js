@@ -1,3 +1,4 @@
+import { settingsLimit } from "./backup-format.js";
 import { presetLimits } from "./contract.js";
 import { fields } from "./operations.js";
 const settings = ["alias", "favorites", "models", "presets", "budget"];
@@ -57,11 +58,11 @@ function compare(before, incoming, key, value, merge) {
         for (const k of old.keys())
             if (!next.has(k))
                 removed++;
-    const rows = merge
-        ? [...before, ...incoming.filter((v) => !old.has(key(v)))]
-        : incoming;
+    const inserts = merge ? incoming.filter((v) => !old.has(key(v))) : incoming;
+    const rows = merge ? [...before, ...inserts] : inserts;
     return {
         rows,
+        inserts,
         counts: {
             before: old.size,
             after: rows.length,
@@ -83,8 +84,8 @@ export function planRestore(before, data, usage, options) {
     const budget = compare(entries(before.budget), entries(data.budget), (v) => v.key, (v) => v.value, merge);
     if (selected.has("presets") && presets.rows.length > presetLimits.count)
         throw Error("PRESET_LIMIT");
-    if ((selected.has("favorites") && favorites.rows.length > 10000) ||
-        (selected.has("models") && models.rows.length > 10000))
+    if ((selected.has("favorites") && favorites.rows.length > settingsLimit) ||
+        (selected.has("models") && models.rows.length > settingsLimit))
         throw Error("INVALID_BACKUP");
     const comparisons = { alias, favorites, models, presets, budget };
     const changes = Object.fromEntries(settings
@@ -108,8 +109,8 @@ export function planRestore(before, data, usage, options) {
         mode: merge ? "merge" : "replace",
         alias: writes("alias") ? (alias.rows[0] ?? "") : before.alias,
         favorites: writes("favorites") ? favorites.rows : before.favorites,
-        models: models.rows.slice(merge ? before.models.length : 0),
-        presets: presets.rows.slice(merge ? before.presets.length : 0),
+        models: models.inserts,
+        presets: presets.inserts,
         budget: Object.fromEntries(budget.rows.map((v) => [v.key, v.value])),
     };
 }
