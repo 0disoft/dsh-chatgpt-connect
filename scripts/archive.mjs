@@ -43,6 +43,7 @@ export function checkArchive(archive) {
     "package/dist/refresh.js",
     "package/dist/registry.js",
     "package/dist/responses.js",
+    "package/dist/restore.js",
     "package/dist/settings.js",
     "package/dist/signin.js",
     "package/dist/stream.js",

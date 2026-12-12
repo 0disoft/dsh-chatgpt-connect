@@ -4,7 +4,7 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.23.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.24.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -22,7 +22,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.23.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.24.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
@@ -197,8 +197,8 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 Windows support awaits native CI and desktop validation. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.23.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.23.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.24.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.24.0.tgz"
 ```
 
 Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
@@ -216,7 +216,20 @@ dsh-chatgpt-connect restore settings.json --account work --apply
 dsh-chatgpt-connect check-update
 ```
 
-Preset descriptions are included in backups. Older readers can reject files containing the new optional description field. Keep a prior backup for downgrades. The first restore previews counts. Applying replaces the destination alias, favorites, model settings, presets and local budgets in one transaction. Choose the destination explicitly and back it up first. Sign in separately. Existing recent selections, CLI overrides, catalog history and credentials stay on each device. Model overrides remain subject to the destination catalog. Version 1 files are plain JSON up to 8 MiB. Keep names and preferences private. Backup refuses to overwrite existing files.
+Preset descriptions are included in backups. Older readers can reject files containing the new optional description field. Keep a prior backup for downgrades. The first restore previews counts. By default, applying replaces the destination alias, favorites, model settings, presets and local budgets in one transaction. Choose the destination explicitly and back it up first. Sign in separately. Existing recent selections, CLI overrides, catalog history and credentials stay on each device. Model overrides remain subject to the destination catalog. Version 1 files are plain JSON up to 8 MiB. Keep names and preferences private. Backup refuses to overwrite existing files.
+
+### Selective restore
+
+```sh
+dsh-chatgpt-connect restore settings.json --account work --only presets,budget --merge
+dsh-chatgpt-connect restore settings.json --account work --only presets,budget --merge --apply
+dsh-chatgpt-connect restore history.json --account work --only usage --include-usage
+```
+
+- Choose comma-separated sections from `alias,favorites,models,presets,budget,usage`. Without `--merge`, each selected section is replaced, including deletions when the source is empty.
+- `--merge` fills an empty alias, appends missing favorites in backup order and adds missing model IDs, preset names and individual budget limits. Existing values win. A merge exceeding 32 presets fails before writing.
+- Check `selected` and `changes` for additions, changes, removals, retained conflicts and order-only changes. The top-level favorites, models and presets counts describe the source. Usage counts are requests before and after replacement and expired requests excluded. Previews omit settings values. Apply recalculates against current data in one transaction.
+- Usage is replace-only. When using `--only`, list `usage` and pass `--include-usage` together. The entire file must validate even for a partial restore.
 
 Add `--include-usage` to both backup and restore to replace usage with the saved aggregates still within the last 30 UTC days. Without that flag on restore, existing usage is preserved even when the file includes it.
 
@@ -244,7 +257,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.23.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.24.0.tgz"
 dsh --profile demo --dump-config
 ```
 
@@ -277,7 +290,7 @@ The first two checks after installation require no account. The last command imp
 
 ## Upgrade verification
 
-To test a scoped 0.22.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
+To test a scoped 0.23.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
 
 ## Performance checks
 

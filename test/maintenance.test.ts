@@ -375,7 +375,7 @@ test("CLI restore only replaces existing usage on explicit apply and rolls back 
   assert.deepEqual(p.read("dest").recent, ["old-model"]);
 });
 
-test("restore ages all three usage tables against the destination UTC day", (t) => {
+test("restore ages all usage tables against the destination UTC day", (t) => {
   const now = Date.UTC(2026, 0, 20);
   t.mock.timers.enable({ apis: ["Date"], now });
   const { p } = setup(t);
@@ -397,8 +397,14 @@ test("restore ages all three usage tables against the destination UTC day", (t) 
   const saved = p.backup("work", true);
   assert.equal(saved.usage?.usage_daily.length, 2);
   t.mock.timers.tick(29 * day);
+  const preview = p.restore("dest", saved, false, true, { only: "usage" });
+  assert.deepEqual(preview.usage, { before: 0, after: 1, expired: 1 });
   p.restore("dest", saved, true, true);
   const result = p.backup("dest", true);
+  assert.deepEqual(
+    result.usage?.latency_daily.map((row) => row.model),
+    ["boundary", "boundary"],
+  );
   for (const table of ["usage_daily", "stream_daily", "speed_daily"])
     assert.deepEqual(
       result.usage?.[table].map((row) => row.model),
@@ -432,4 +438,200 @@ test("preset rename rolls back the original and its note when writing the new no
   } finally {
     db.close();
   }
+});
+
+test("each restore section replaces only its own data and preserves local recent selections", (t) => {
+  const { p } = setup(t);
+  const source = p.backup("work", true);
+  for (const only of [
+    "alias",
+    "favorites",
+    "models",
+    "presets",
+    "budget",
+    "usage",
+  ] as const) {
+    const id = "target-" + only;
+    p.rename(id, "local");
+    p.favorite(id, "existing", true);
+    p.configure(id, "existing", { effort: "high" });
+    p.preset(id, "existing", "existing", { description: "note" });
+    p.budget(id, { dayTokens: 400 });
+    p.record(id, "existing", { outcome: "failed", elapsedMs: 1 });
+    p.recent(id, "keep-this");
+    const old = p.backup(id, true),
+      rev = p.revision(id);
+    const usage = only === "usage";
+    const preview = p.restore(id, source, false, usage, { only });
+    assert.deepEqual(preview.selected, [only]);
+    assert.deepEqual(Object.keys(preview.changes), usage ? [] : [only]);
+    assert.doesNotMatch(
+      JSON.stringify(preview),
+      /private-model|개발|existing|분석/,
+    );
+    assert.equal(p.revision(id), rev);
+    assert.deepEqual(p.backup(id, true), old);
+    const result = p.restore(id, source, true, usage, { only });
+    assert.deepEqual(result, { ...preview, applied: true });
+    assert.ok(p.revision(id) > rev);
+    assert.deepEqual(p.backup(id, true), { ...old, [only]: source[only] });
+    assert.deepEqual(p.read(id).recent, ["keep-this"]);
+  }
+});
+test("merge adds missing values, keeps conflicting entries and is idempotent", (t) => {
+  const { p } = setup(t);
+  p.favorite("work", "new", true);
+  p.configure("work", "new", { context: 900 });
+  p.preset("work", "new", "new", { description: "imported" });
+  p.budget("work", { dayRequests: 2, weekRequests: 50 });
+  const data = p.backup("work");
+  p.rename("dest", "local");
+  p.favorite("dest", "existing", true);
+  p.favorite("dest", "sample", true);
+  p.configure("dest", "sample", { context: 10 });
+  p.preset("dest", "분석", "other", { description: "local note" });
+  p.budget("dest", { dayRequests: 3 });
+  const result = p.restore("dest", data, true, false, { merge: true });
+  assert.equal(result.mode, "merge");
+  for (const k of ["alias", "presets", "models", "budget"])
+    assert.equal(result.changes[k].keptConflicts, 1);
+  assert.deepEqual(p.read("dest"), {
+    alias: "local",
+    favorites: ["sample", "existing", "new"],
+    recent: [],
+  });
+  assert.equal(p.options("dest").get("sample")?.context, 10);
+  assert.equal(p.options("dest").get("new")?.context, 900);
+  assert.deepEqual(
+    p.presets("dest").map((v) => v.description),
+    ["imported", "local note"],
+  );
+  assert.deepEqual(p.usage("dest").limits, {
+    dayRequests: 3,
+    weekRequests: 50,
+  });
+  const rev = p.revision("dest");
+  p.restore("dest", data, true, false, { merge: true });
+  assert.equal(p.revision("dest"), rev);
+});
+test("replacement handles order-only changes and empty preset sections", (t) => {
+  const { p } = setup(t);
+  p.favorite("work", "second", true);
+  const data = p.backup("work");
+  const rev = p.revision("work");
+  const result = p.restore(
+    "work",
+    { ...data, favorites: [...data.favorites].reverse() },
+    true,
+    false,
+    { only: "favorites" },
+  );
+  assert.match(JSON.stringify(result.changes.favorites), /"reordered":true/);
+  assert.deepEqual(p.read("work").favorites, ["sample", "second"]);
+  assert.ok(p.revision("work") > rev);
+  const before = p.revision("work");
+  p.restore("work", p.backup("empty"), true, false, { only: "presets" });
+  assert.deepEqual(p.presets("work"), []);
+  assert.ok(p.revision("work") > before);
+});
+test("invalid sections, unselected malformed records and overflow fail without partial writes", (t) => {
+  const { p } = setup(t);
+  const data = p.backup("work", true);
+  for (const only of [
+    "",
+    "models,models",
+    "alias,",
+    "unknown",
+    "usage",
+    "presets,usage",
+  ])
+    assert.throws(
+      () => p.restore("dest", data, true, false, { only }),
+      /INVALID_REQUEST/,
+    );
+  for (const options of [{ only: "alias" }, { merge: true }])
+    assert.throws(
+      () => p.restore("dest", data, true, true, options),
+      /INVALID_REQUEST/,
+    );
+  assert.throws(
+    () =>
+      p.restore("dest", { ...data, budget: { secret: "bad" } }, true, false, {
+        only: "alias",
+      }),
+    /INVALID_BACKUP/,
+  );
+  assert.equal(p.revision("dest"), 0);
+  for (let i = 0; i < 32; i++) p.preset("dest", "p" + i, "a", {});
+  const rev = p.revision("dest");
+  for (const apply of [false, true])
+    assert.throws(
+      () => p.restore("dest", data, apply, false, { merge: true }),
+      /PRESET_LIMIT/,
+    );
+  assert.equal(p.revision("dest"), rev);
+  assert.equal(p.read("dest").alias, "");
+  p.restore("dest", data, true, false, { merge: true, only: "alias" });
+  assert.equal(p.read("dest").alias, "개발");
+});
+test("a late failure during selective merge rolls back all changes", (t) => {
+  const { p, dir } = setup(t);
+  const db = new DatabaseSync(join(dir, "preferences.sqlite"));
+  try {
+    db.exec(
+      "CREATE TRIGGER stop_merge BEFORE INSERT ON local_limits BEGIN SELECT RAISE(ABORT,'merge failure'); END;",
+    );
+  } finally {
+    db.close();
+  }
+  const before = p.backup("dest", true);
+  assert.throws(
+    () =>
+      p.restore("dest", p.backup("work"), true, false, {
+        merge: true,
+        only: "models,presets,budget",
+      }),
+    /merge failure/,
+  );
+  assert.deepEqual(p.backup("dest", true), before);
+  assert.equal(p.revision("dest"), 0);
+});
+test("CLI selective restore previews by default and refuses conflicting flags", (t) => {
+  const { root, p } = setup(t);
+  const file = join(root, "history.json");
+  const cli = (...args: string[]) =>
+    spawnSync(process.execPath, ["src/plugin/cli.ts", ...args], {
+      env: { ...process.env, HOME: root, USERPROFILE: root },
+      encoding: "utf8",
+    });
+  assert.equal(
+    cli("backup", file, "--account", "work", "--include-usage").status,
+    0,
+  );
+  const run = (...args: string[]) =>
+    cli("restore", file, "--account", "dest", ...args);
+  for (const args of [
+    ["--only"],
+    ["--only", "alias", "--only", "models"],
+    ["--merge", "--merge"],
+    ["--include-usage", "--merge"],
+    ["--only", "usage"],
+  ])
+    assert.equal(run("--apply", ...args).status, 1);
+  const args = ["--only", "presets,budget", "--merge"];
+  const preview = JSON.parse(run(...args).stdout);
+  assert.equal(preview.applied, false);
+  assert.equal(preview.changes.presets.added, 1);
+  assert.equal(p.revision("dest"), 0);
+  assert.equal(run(...args, "--apply").status, 0);
+  assert.deepEqual(p.presets("dest"), p.presets("work"));
+  assert.equal(p.read("dest").alias, "");
+  assert.equal(p.usage("dest").totals.requests, 0);
+  const history = run("--only", "usage", "--include-usage", "--apply");
+  assert.deepEqual(JSON.parse(history.stdout).usage, {
+    before: 0,
+    after: 1,
+    expired: 0,
+  });
+  assert.equal(p.usage("dest").latency?.completion.n, 1);
 });

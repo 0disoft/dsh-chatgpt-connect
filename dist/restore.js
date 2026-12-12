@@ -1,0 +1,115 @@
+import { presetLimits } from "./contract.js";
+import { fields } from "./operations.js";
+const settings = ["alias", "favorites", "models", "presets", "budget"];
+function selection(usage, { only, merge }) {
+    const requested = only === undefined
+        ? [...settings, ...(usage ? ["usage"] : [])]
+        : only.split(",");
+    const selected = new Set();
+    for (const name of requested) {
+        const key = [...settings, "usage"].find((k) => k === name);
+        if (!key || selected.has(key))
+            throw Error("INVALID_REQUEST");
+        selected.add(key);
+    }
+    if (selected.has("usage") !== usage || (usage && merge))
+        throw Error("INVALID_REQUEST");
+    return selected;
+}
+export function restoreFlags(command, args) {
+    const flags = new Set();
+    let only;
+    for (let i = 0; i < args.length; i++) {
+        const key = args[i];
+        if (flags.has(key))
+            throw Error("INVALID_REQUEST");
+        flags.add(key);
+        if (key === "--include-usage")
+            continue;
+        if (command !== "restore")
+            throw Error("INVALID_REQUEST");
+        if (key === "--only" && i + 1 < args.length)
+            only = args[++i];
+        else if (key !== "--apply" && key !== "--merge")
+            throw Error("INVALID_REQUEST");
+    }
+    const usage = flags.has("--include-usage"), options = { only, merge: flags.has("--merge") };
+    selection(usage, options);
+    return { usage, apply: flags.has("--apply"), options };
+}
+// Values are compared by persisted fields, regardless of JSON property order.
+function compare(before, incoming, key, value, merge) {
+    const old = new Map(before.map((v) => [key(v), v]));
+    const next = new Map(incoming.map((v) => [key(v), v]));
+    let added = 0, changed = 0, removed = 0, keptConflicts = 0;
+    for (const [k, item] of next) {
+        const prior = old.get(k);
+        if (prior === undefined)
+            added++;
+        else if (JSON.stringify(value(prior)) !== JSON.stringify(value(item))) {
+            if (merge)
+                keptConflicts++;
+            else
+                changed++;
+        }
+    }
+    if (!merge)
+        for (const k of old.keys())
+            if (!next.has(k))
+                removed++;
+    const rows = merge
+        ? [...before, ...incoming.filter((v) => !old.has(key(v)))]
+        : incoming;
+    return {
+        rows,
+        counts: {
+            before: old.size,
+            after: rows.length,
+            added,
+            changed,
+            removed,
+            keptConflicts,
+        },
+    };
+}
+export function planRestore(before, data, usage, options) {
+    const selected = selection(usage, options);
+    const merge = !!options.merge;
+    const alias = compare(before.alias ? [before.alias] : [], data.alias ? [data.alias] : [], () => "alias", (v) => v, merge);
+    const favorites = compare(before.favorites, data.favorites, (v) => v, (v) => v, merge);
+    const models = compare(before.models, data.models, (v) => String(v.model), (v) => [v.context, v.effort], merge);
+    const presets = compare(before.presets, data.presets, (v) => v.name, (v) => [v.model, v.description?.trim(), v.context, v.effort], merge);
+    const entries = (b) => fields.flatMap((key) => b[key] === undefined ? [] : [{ key, value: b[key] }]);
+    const budget = compare(entries(before.budget), entries(data.budget), (v) => v.key, (v) => v.value, merge);
+    if (selected.has("presets") && presets.rows.length > presetLimits.count)
+        throw Error("PRESET_LIMIT");
+    if ((selected.has("favorites") && favorites.rows.length > 10000) ||
+        (selected.has("models") && models.rows.length > 10000))
+        throw Error("INVALID_BACKUP");
+    const comparisons = { alias, favorites, models, presets, budget };
+    const changes = Object.fromEntries(settings
+        .filter((k) => selected.has(k))
+        .map((k) => [k, comparisons[k].counts]));
+    const reordered = selected.has("favorites") &&
+        favorites.rows.length === before.favorites.length &&
+        !favorites.counts.added &&
+        favorites.rows.some((v, i) => v !== before.favorites[i]);
+    if (reordered)
+        Object.assign(changes.favorites, { reordered: true });
+    const writes = (k) => {
+        const c = comparisons[k].counts;
+        return (selected.has(k) &&
+            !!(c.added || c.changed || c.removed || (k === "favorites" && reordered)));
+    };
+    return {
+        changes,
+        writes,
+        selected: [...selected],
+        mode: merge ? "merge" : "replace",
+        alias: writes("alias") ? (alias.rows[0] ?? "") : before.alias,
+        favorites: writes("favorites") ? favorites.rows : before.favorites,
+        models: models.rows.slice(merge ? before.models.length : 0),
+        presets: presets.rows.slice(merge ? before.presets.length : 0),
+        budget: Object.fromEntries(budget.rows.map((v) => [v.key, v.value])),
+    };
+}

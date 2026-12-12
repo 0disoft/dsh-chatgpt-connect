@@ -1,3 +1,4 @@
+import { planRestore, type RestoreOptions } from "./restore.ts";
 import { validBucket } from "./latency.ts";
 import {
   closeSync,
@@ -13,6 +14,7 @@ import {
 import type { DatabaseSync } from "node:sqlite";
 import { presetLimits } from "./contract.ts";
 import {
+  bump,
   budget,
   presets,
   preset,
@@ -264,7 +266,7 @@ function validate(data: unknown, usage: boolean) {
       requireValid(counts.text <= counts.completion);
   }
 }
-export function snapshot(
+function readSnapshot(
   db: DatabaseSync,
   id: string,
   p: Preferences,
@@ -304,6 +306,15 @@ export function snapshot(
         )
       : undefined,
   };
+  return data;
+}
+export function snapshot(
+  db: DatabaseSync,
+  id: string,
+  p: Preferences,
+  withUsage: boolean,
+) {
+  const data = readSnapshot(db, id, p, withUsage);
   validate(data, withUsage);
   return data;
 }
@@ -313,10 +324,39 @@ export function restore(
   input: unknown,
   apply: boolean,
   withUsage: boolean,
+  current: Preferences,
+  options: RestoreOptions = {},
 ) {
   validate(input, withUsage);
   const data = input as ReturnType<typeof snapshot>;
+  const before = readSnapshot(db, id, current, false);
+  const plan = planRestore(before, data, withUsage, options);
+  const cutoff = day(29);
+  const history = withUsage ? data.usage!.usage_daily : undefined;
+  const usage = history
+    ? {
+        before: Number(
+          db
+            .prepare(
+              "SELECT COALESCE(SUM(requests),0) AS n FROM usage_daily WHERE id=?",
+            )
+            .get(id)?.n,
+        ),
+        after: history.reduce(
+          (n, r) => n + (String(r.day) >= cutoff ? Number(r.requests) : 0),
+          0,
+        ),
+        expired: history.reduce(
+          (n, r) => n + (String(r.day) < cutoff ? Number(r.requests) : 0),
+          0,
+        ),
+      }
+    : undefined;
   const summary = {
+    mode: plan.mode,
+    selected: plan.selected,
+    changes: plan.changes,
+    usage,
     applied: apply,
     favorites: data.favorites.length,
     models: data.models.length,
@@ -324,18 +364,26 @@ export function restore(
     replaceUsage: withUsage,
   };
   if (!apply) return summary;
-  db.prepare(
-    "INSERT INTO prefs(id,alias,favorites) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET alias=excluded.alias,favorites=excluded.favorites",
-  ).run(id, data.alias, JSON.stringify(data.favorites));
-  db.prepare("DELETE FROM model_options WHERE id=?").run(id);
-  const insert = db.prepare(
-    "INSERT INTO model_options(id,model,cap,effort) VALUES(?,?,?,?)",
-  );
-  for (const m of data.models)
-    insert.run(id, m.model, m.context ?? null, m.effort ?? null);
-  db.prepare("DELETE FROM model_presets WHERE id=?").run(id);
-  for (const p of data.presets) preset(db, id, p.name, p.model, p);
-  setBudget(db, id, data.budget);
+  if (plan.writes("alias") || plan.writes("favorites"))
+    db.prepare(
+      "INSERT INTO prefs(id,alias,favorites) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET alias=excluded.alias,favorites=excluded.favorites",
+    ).run(id, plan.alias, JSON.stringify(plan.favorites));
+  if (plan.writes("models")) {
+    if (!options.merge)
+      db.prepare("DELETE FROM model_options WHERE id=?").run(id);
+    const insert = db.prepare(
+      "INSERT INTO model_options(id,model,cap,effort) VALUES(?,?,?,?)",
+    );
+    for (const m of plan.models)
+      insert.run(id, m.model, m.context ?? null, m.effort ?? null);
+  }
+  if (plan.writes("presets")) {
+    if (!options.merge)
+      db.prepare("DELETE FROM model_presets WHERE id=?").run(id);
+    for (const p of plan.presets) preset(db, id, p.name, p.model, p);
+    if (!plan.presets.length) bump(db, id);
+  }
+  if (plan.writes("budget")) setBudget(db, id, plan.budget);
   if (withUsage) {
     db.prepare("DELETE FROM usage_daily WHERE id=?").run(id);
     for (const t of names) {
@@ -350,8 +398,9 @@ export function restore(
           ")",
       );
       for (const r of data.usage![t] ?? [])
-        if (String(r.day) >= day(29)) stmt.run(id, ...keys.map((k) => r[k]));
+        if (String(r.day) >= cutoff) stmt.run(id, ...keys.map((k) => r[k]));
     }
+    bump(db, id);
   }
   return summary;
 }

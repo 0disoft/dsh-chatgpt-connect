@@ -54,7 +54,7 @@ CREATE TRIGGER IF NOT EXISTS clear_speed AFTER DELETE ON usage_daily BEGIN
  DELETE FROM speed_daily WHERE id=OLD.id AND day=OLD.day AND model=OLD.model;
 END;
 `;
-function bump(db: DatabaseSync, id: string) {
+export function bump(db: DatabaseSync, id: string) {
   db.prepare(
     "INSERT INTO settings_revision VALUES(?,1) ON CONFLICT(id) DO UPDATE SET revision=revision+1",
   ).run(id);

@@ -1,7 +1,8 @@
+import { planRestore } from "./restore.js";
 import { validBucket } from "./latency.js";
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, readSync, unlinkSync, writeFileSync, } from "node:fs";
 import { presetLimits } from "./contract.js";
-import { budget, presets, preset, setBudget, validBudget, } from "./operations.js";
+import { bump, budget, presets, preset, setBudget, validBudget, } from "./operations.js";
 const tables = {
     usage_daily: "day,model,requests,completed,failed,cancelled,limited,reported,input,cached,output,reasoning,elapsed",
     stream_daily: "day,model,stage,outcome,n,first_n,first_ms,text_n,text_ms,generation_ms",
@@ -200,7 +201,7 @@ function validate(data, usage) {
             requireValid(counts.text <= counts.completion);
     }
 }
-export function snapshot(db, id, p, withUsage) {
+function readSnapshot(db, id, p, withUsage) {
     const data = {
         format,
         version: 1,
@@ -229,13 +230,34 @@ export function snapshot(db, id, p, withUsage) {
             ]))
             : undefined,
     };
+    return data;
+}
+export function snapshot(db, id, p, withUsage) {
+    const data = readSnapshot(db, id, p, withUsage);
     validate(data, withUsage);
     return data;
 }
-export function restore(db, id, input, apply, withUsage) {
+export function restore(db, id, input, apply, withUsage, current, options = {}) {
     validate(input, withUsage);
     const data = input;
+    const before = readSnapshot(db, id, current, false);
+    const plan = planRestore(before, data, withUsage, options);
+    const cutoff = day(29);
+    const history = withUsage ? data.usage.usage_daily : undefined;
+    const usage = history
+        ? {
+            before: Number(db
+                .prepare("SELECT COALESCE(SUM(requests),0) AS n FROM usage_daily WHERE id=?")
+                .get(id)?.n),
+            after: history.reduce((n, r) => n + (String(r.day) >= cutoff ? Number(r.requests) : 0), 0),
+            expired: history.reduce((n, r) => n + (String(r.day) < cutoff ? Number(r.requests) : 0), 0),
+        }
+        : undefined;
     const summary = {
+        mode: plan.mode,
+        selected: plan.selected,
+        changes: plan.changes,
+        usage,
         applied: apply,
         favorites: data.favorites.length,
         models: data.models.length,
@@ -244,15 +266,25 @@ export function restore(db, id, input, apply, withUsage) {
     };
     if (!apply)
         return summary;
-    db.prepare("INSERT INTO prefs(id,alias,favorites) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET alias=excluded.alias,favorites=excluded.favorites").run(id, data.alias, JSON.stringify(data.favorites));
-    db.prepare("DELETE FROM model_options WHERE id=?").run(id);
-    const insert = db.prepare("INSERT INTO model_options(id,model,cap,effort) VALUES(?,?,?,?)");
-    for (const m of data.models)
-        insert.run(id, m.model, m.context ?? null, m.effort ?? null);
-    db.prepare("DELETE FROM model_presets WHERE id=?").run(id);
-    for (const p of data.presets)
-        preset(db, id, p.name, p.model, p);
-    setBudget(db, id, data.budget);
+    if (plan.writes("alias") || plan.writes("favorites"))
+        db.prepare("INSERT INTO prefs(id,alias,favorites) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET alias=excluded.alias,favorites=excluded.favorites").run(id, plan.alias, JSON.stringify(plan.favorites));
+    if (plan.writes("models")) {
+        if (!options.merge)
+            db.prepare("DELETE FROM model_options WHERE id=?").run(id);
+        const insert = db.prepare("INSERT INTO model_options(id,model,cap,effort) VALUES(?,?,?,?)");
+        for (const m of plan.models)
+            insert.run(id, m.model, m.context ?? null, m.effort ?? null);
+    }
+    if (plan.writes("presets")) {
+        if (!options.merge)
+            db.prepare("DELETE FROM model_presets WHERE id=?").run(id);
+        for (const p of plan.presets)
+            preset(db, id, p.name, p.model, p);
+        if (!plan.presets.length)
+            bump(db, id);
+    }
+    if (plan.writes("budget"))
+        setBudget(db, id, plan.budget);
     if (withUsage) {
         db.prepare("DELETE FROM usage_daily WHERE id=?").run(id);
         for (const t of names) {
@@ -265,9 +297,10 @@ export function restore(db, id, input, apply, withUsage) {
                 ",?".repeat(keys.length) +
                 ")");
             for (const r of data.usage[t] ?? [])
-                if (String(r.day) >= day(29))
+                if (String(r.day) >= cutoff)
                     stmt.run(id, ...keys.map((k) => r[k]));
         }
+        bump(db, id);
     }
     return summary;
 }

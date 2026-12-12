@@ -23,6 +23,7 @@ for (const version of [
   "0.20.0",
   "0.21.0",
   "0.22.0",
+  "0.23.0",
 ]) {
   const { commit } = rows.find((v) => v.version === version).source;
   assert.match(commit, /^[a-f0-9]{40}$/);

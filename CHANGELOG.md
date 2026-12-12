@@ -1,5 +1,12 @@
 # Changes
 
+## 0.24.0
+
+- Preview per-section changes and restore selected settings with `--only`.
+- Merge missing entries while preserving destination values with `--merge`.
+- Restore usage independently with explicit opt-in and report expired request counts.
+- Keep the version 1 backup format and default replacement behavior.
+
 ## 0.23.0
 
 - Record bounded first-text and completion histograms, including optional backup and restore.

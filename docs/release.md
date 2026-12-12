@@ -10,15 +10,15 @@ Keep the full Git history. Install the exact Harness CLI and pnpm, use an unlock
 npm ci --ignore-scripts
 TEST_KEYRING=1 npm run verify:release
 TEST_KEYRING=1 npm run upgrades
-npm run release:check -- v0.23.0
-npm run release:check -- v0.23.0 --verify
+npm run release:check -- v0.24.0
+npm run release:check -- v0.24.0 --verify
 node scripts/market.mjs --candidate
 ```
 
 Review the allowlist, lockfile, git diff and release notes. Commit source and generated dist together. The release tag must point at this source commit. A separate local index commit is optional. To prepare it, run the following from the clean source commit.
 
 ```sh
-npm run release:check -- v0.23.0 --stage
+npm run release:check -- v0.24.0 --stage
 node scripts/market.mjs --head
 git diff -- market/index.json
 ```

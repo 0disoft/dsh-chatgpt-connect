@@ -1,3 +1,4 @@
+import type { RestoreOptions } from "./restore.ts";
 import { snapshot, restore } from "./backup.ts";
 import * as ops from "./operations.ts";
 import { record, report, type Attempt } from "./meter.ts";
@@ -70,9 +71,17 @@ export function preferences(dir?: string, persistent = false) {
       use((db) =>
         transaction(db, () => snapshot(db, slotId(id), read(db, id), usage)),
       ),
-    restore: (id: string, data: unknown, apply = false, usage = false) =>
+    restore: (
+      id: string,
+      data: unknown,
+      apply = false,
+      usage = false,
+      options: RestoreOptions = {},
+    ) =>
       use((db) =>
-        transaction(db, () => restore(db, slotId(id), data, apply, usage)),
+        transaction(db, () =>
+          restore(db, slotId(id), data, apply, usage, read(db, id), options),
+        ),
       ),
     budget: (id: string, value: ops.Budget) =>
       use((db) => transaction(db, () => ops.setBudget(db, slotId(id), value))),

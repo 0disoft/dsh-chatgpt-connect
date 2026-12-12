@@ -32,6 +32,10 @@ export const hints = {
         "브라우저를 열지 못했어요. 실행 옵션 없이 다시 로그인하세요.",
         "Cannot launch the browser. Retry login without a browser flag.",
     ],
+    PRESET_LIMIT: [
+        "프리셋 병합 결과가 32개를 초과해요.",
+        "Merging would exceed 32 presets.",
+    ],
     PRESET_EXISTS: [
         "같은 이름의 프리셋이 있어요. 다른 이름을 입력하세요.",
         "A preset with that name already exists. Choose a different name.",

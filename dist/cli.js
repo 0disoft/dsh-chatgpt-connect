@@ -7,6 +7,7 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
     }
     return path;
 };
+import { restoreFlags } from "./restore.js";
 import { checkUpdate } from "./update.js";
 import { backupLimit, readBackupFile, writeBackupFile } from "./backup.js";
 import { csv } from "./export.js";
@@ -201,13 +202,9 @@ async function main() {
     }
     if (command === "backup" || command === "restore") {
         const [file, ...flags] = args;
-        if (!file ||
-            file.startsWith("-") ||
-            flags.some((f) => f !== "--include-usage" &&
-                !(command === "restore" && f === "--apply")) ||
-            new Set(flags).size !== flags.length)
+        if (!file || file.startsWith("-"))
             throw Error("INVALID_REQUEST");
-        const usage = flags.includes("--include-usage"), apply = flags.includes("--apply");
+        const { usage, apply, options } = restoreFlags(command, flags);
         const { accountId } = await selected(explicit);
         if (command === "backup") {
             const text = JSON.stringify(prefs.backup(accountId, usage), null, 2) + "\n";
@@ -230,7 +227,7 @@ async function main() {
         }
         return console.log(JSON.stringify({
             accountId,
-            ...prefs.restore(accountId, input, apply, usage),
+            ...prefs.restore(accountId, input, apply, usage, options),
         }));
     }
     if (command === "accounts" && !args.length && !explicit)
@@ -316,7 +313,7 @@ async function main() {
     if (!args.length &&
         (command === "status" || command === "logout" || command === "forget"))
         return runSession(command, explicit);
-    console.log("dsh-chatgpt-connect account add <id> [--browser|--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect backup <file> [--include-usage] | restore <file> [--apply] [--include-usage] | check-update | accounts | login [--browser|--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days 1|7|30] [--format json|csv] | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).");
+    console.log("dsh-chatgpt-connect account add <id> [--browser|--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect backup <file> [--include-usage] | restore <file> [--only alias,favorites,models,presets,budget,usage] [--merge] [--apply] [--include-usage]\nRestore previews by default. Merge keeps destination conflicts. Usage requires --include-usage and cannot be merged.\n | check-update | accounts | login [--browser|--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days 1|7|30] [--format json|csv] | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).");
     if (command && command !== "--help")
         process.exitCode = 2;
 }
