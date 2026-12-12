@@ -127,6 +127,13 @@ function validate(data, usage) {
         object(data.usage, names.join(","));
         const parents = new Map();
         const distributions = new Map();
+        const cutoff = day(29);
+        const totals = new Map();
+        function add(key, amount) {
+            const total = (totals.get(key) ?? 0) + amount;
+            requireValid(Number.isSafeInteger(total));
+            totals.set(key, total);
+        }
         const stageCounts = new Map();
         for (const table of names) {
             const list = data.usage[table];
@@ -155,6 +162,23 @@ function validate(data, usage) {
                 for (const k of keys.slice(table === "stream_daily" ? 4 : table === "latency_daily" ? 3 : 2)) {
                     const n = row[k];
                     requireValid(typeof n === "number" && Number.isSafeInteger(n) && n >= 0);
+                }
+                // The report reads SQLite SUMs as JS numbers. Bound the retained
+                // window before replacing history, including totals across models.
+                if (usage && row.day >= cutoff) {
+                    if (table === "usage_daily") {
+                        add("requests", Number(row.requests));
+                        add("elapsed", Number(row.elapsed));
+                        add("tokens", Number(row.input) + Number(row.cached) + Number(row.output));
+                    }
+                    else if (table === "stream_daily") {
+                        for (const field of ["first_ms", "text_ms", "generation_ms"])
+                            add(field, Number(row[field]));
+                    }
+                    else if (table === "speed_daily") {
+                        add("output:" + row.model, Number(row.output));
+                        add("ms:" + row.model, Number(row.ms));
+                    }
                 }
                 if (table === "usage_daily") {
                     requireValid(Number(row.requests) > 0 &&

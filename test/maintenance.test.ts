@@ -635,3 +635,22 @@ test("CLI selective restore previews by default and refuses conflicting flags", 
   });
   assert.equal(p.usage("dest").latency?.completion.n, 1);
 });
+
+test("restore rejects unsafe retained sums before replacing readable history", (t) => {
+  const { p } = setup(t);
+  p.record("dest", "keep", { outcome: "failed", elapsedMs: 10 });
+  const before = p.backup("dest", true);
+  const data = p.backup("work", true);
+  const row = data.usage!.usage_daily[0];
+  row.input = Number.MAX_SAFE_INTEGER;
+  for (const apply of [false, true])
+    assert.throws(() => p.restore("dest", data, apply, true), /INVALID_BACKUP/);
+  row.input = Number.MAX_SAFE_INTEGER - Number(row.output);
+  data.usage!.usage_daily.push({ ...row, model: "second", input: 0 });
+  assert.throws(() => p.restore("dest", data, true, true), /INVALID_BACKUP/);
+  assert.deepEqual(p.backup("dest", true), before);
+  assert.equal(p.usage("dest").totals.requests, 1);
+  data.usage!.usage_daily.pop();
+  p.restore("dest", data, true, true);
+  assert.equal(p.usage("dest").totals.total, Number.MAX_SAFE_INTEGER);
+});
