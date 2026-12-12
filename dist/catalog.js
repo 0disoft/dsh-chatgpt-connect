@@ -1,86 +1,24 @@
-import { setTimeout as delay } from "node:timers/promises";
-import { catalogTtl as ttl } from "./refresh.js";
-import { LlmError, ReasoningEffortId, } from "@deepseek-ai/dsh-llm";
-import { request } from "./http.js";
+import { LlmError } from "@deepseek-ai/dsh-llm";
 export { request } from "./http.js";
 import { registration } from "./registry.js";
 import { provider } from "./harness.js";
 export { provider };
+import { CatalogSession, observe, } from "./catalog-session.js";
+import { CatalogCache } from "./catalog-cache.js";
+import { projectModels } from "./catalog-projection.js";
+import { fetchModels } from "./catalog-source.js";
+export { parseCatalog } from "./catalog-source.js";
 export const session = registration("default").session;
-function object(x) {
-    return typeof x === "object" && x !== null;
-}
-function positive(x) {
-    return typeof x === "number" && Number.isSafeInteger(x) && x > 0;
-}
-export function parseCatalog(data) {
-    if (!object(data) || !Array.isArray(data.models))
-        throw new LlmError("Missing ChatGPT model catalog", "INVALID_CATALOG");
-    const entries = new Map();
-    for (const row of data.models) {
-        if (!object(row) || row.visibility !== "list")
-            continue;
-        const id = row.slug;
-        if (typeof id !== "string" || !id.trim() || entries.has(id))
-            continue;
-        const info = {
-            provider,
-            id,
-            name: typeof row.display_name === "string" && row.display_name.trim()
-                ? row.display_name
-                : id,
-            inputModalities: Array.isArray(row.input_modalities) &&
-                row.input_modalities.includes("image")
-                ? ["text", "image"]
-                : ["text"],
-        };
-        if (positive(row.context_window))
-            info.context = { contextWindow: row.context_window };
-        const raw = row.supported_reasoning_levels ?? row.supported_reasoning_efforts;
-        if (Array.isArray(raw)) {
-            const levels = new Set();
-            for (const entry of raw) {
-                const value = object(entry) ? entry.effort : entry;
-                if (typeof value === "string" && /^[a-z0-9_-]{1,40}$/.test(value))
-                    levels.add(value);
-            }
-            const preferred = row.default_reasoning_level ?? row.default_reasoning_effort;
-            if (levels.size)
-                info.reasoning = {
-                    efforts: Array.from(levels, (id) => ({
-                        id: ReasoningEffortId(id),
-                        name: id.charAt(0).toUpperCase() + id.slice(1),
-                    })),
-                    ...(typeof preferred === "string" && levels.has(preferred)
-                        ? { defaultEffort: ReasoningEffortId(preferred) }
-                        : {}),
-                };
-        }
-        entries.set(id, info);
-    }
-    return [...entries.values()];
-}
-// One observer can leave without interrupting a rotation or other subscribers.
-function observe(task, signal) {
-    if (!signal)
-        return task;
-    return new Promise((resolve, reject) => {
-        const abort = () => reject(signal.reason);
-        signal.addEventListener("abort", abort, { once: true });
-        task
-            .then(resolve, reject)
-            .finally(() => signal.removeEventListener("abort", abort));
-        if (signal.aborted)
-            abort();
-    });
-}
 export class Catalog {
-    updated;
-    stale = false;
-    source;
+    cache = new CatalogCache();
+    identity;
     send;
-    generation = 0;
-    lifecycle = new AbortController();
+    get updated() {
+        return this.cache.updated;
+    }
+    get stale() {
+        return this.cache.stale;
+    }
     disposed = false;
     requests = 0;
     changing = false;
@@ -90,7 +28,7 @@ export class Catalog {
     original;
     byId = new Map();
     supportsImages(id) {
-        return (this.cached?.some((m) => m.id === id && m.inputModalities?.includes("image")) ?? false);
+        return (this.cache.models?.some((m) => m.id === id && m.inputModalities?.includes("image")) ?? false);
     }
     advertised(id) {
         return this.byId.get(id);
@@ -108,22 +46,7 @@ export class Catalog {
             this.applied = undefined;
             return models;
         }
-        if (!values?.size)
-            return models;
-        return models.map((m) => {
-            const setting = values.get(m.id);
-            if (!setting)
-                return m;
-            const copy = structuredClone(m);
-            if (copy.context &&
-                positive(setting.context) &&
-                setting.context <= copy.context.contextWindow)
-                copy.context.contextWindow = setting.context;
-            const effort = copy.reasoning?.efforts.find((e) => e.id === setting.effort);
-            if (copy.reasoning && effort)
-                copy.reasoning.defaultEffort = effort.id;
-            return copy;
-        });
+        return projectModels(models, values);
     }
     applied;
     revision;
@@ -133,7 +56,7 @@ export class Catalog {
     }
     reconfigure() {
         if (this.original) {
-            this.cached = this.project(this.original, true);
+            this.cache.models = this.project(this.original, true);
             this.notify();
         }
     }
@@ -163,21 +86,14 @@ export class Catalog {
         this.clear();
     }
     dispatchSignal(scope, caller) {
-        if (this.disposed || this.scope !== scope)
-            throw new LlmError("ChatGPT account changed", "AUTH");
-        return caller
-            ? AbortSignal.any([caller, this.lifecycle.signal])
-            : this.lifecycle.signal;
+        return this.identity.dispatchSignal(scope, caller);
     }
-    scope;
-    cached;
-    until = 0;
-    pending;
-    reading;
-    rotation;
+    recover(rejected, signal) {
+        return this.identity.recover(rejected, signal);
+    }
     changed;
     constructor(source = session, send = (...args) => fetch(...args), changed = () => { }) {
-        this.source = source;
+        this.identity = new CatalogSession(source, () => this.clear());
         this.send = send;
         this.changed = changed;
     }
@@ -189,164 +105,59 @@ export class Catalog {
         catch { }
     }
     change(scope, invalidate = false) {
-        if (!invalidate && scope === this.scope)
+        if (!invalidate && scope === this.identity.scope)
             return;
-        this.generation++;
-        this.lifecycle.abort(new LlmError("ChatGPT account changed", "AUTH"));
-        this.lifecycle = new AbortController();
-        this.scope = scope;
-        this.until = 0;
-        this.reading = undefined;
-        this.rotation = undefined;
-        this.pending?.controller.abort(new LlmError("ChatGPT account changed", "AUTH"));
-        this.pending = undefined;
-        const had = this.cached !== undefined;
+        this.identity.reset(scope);
+        const had = this.cache.models !== undefined;
+        this.cache.clear();
         this.original = undefined;
         this.byId.clear();
         this.applied = undefined;
-        this.cached = undefined;
-        this.stale = false;
-        this.updated = undefined;
         if (had && !this.disposed)
             this.notify();
-    }
-    credentials() {
-        if (this.reading)
-            return this.reading;
-        const task = this.source()
-            .catch(() => {
-            if (this.reading === task)
-                this.clear();
-            throw new LlmError("ChatGPT session unavailable", "AUTH");
-        })
-            .finally(() => {
-            if (this.reading === task)
-                this.reading = undefined;
-        });
-        this.reading = task;
-        return task;
-    }
-    recover(rejected, signal) {
-        // A caller can stop waiting while the rotation keeps its shared slot
-        // until the credential store has finished committing the replacement.
-        return observe(this.rotate(rejected), signal);
-    }
-    async rotate(rejected) {
-        if (this.scope !== rejected.scope)
-            return null;
-        let rotation = this.rotation;
-        if (!rotation || rotation.rejected.access !== rejected.access) {
-            rotation = { rejected, result: this.source(rejected).catch(() => null) };
-            this.rotation = rotation;
-        }
-        try {
-            const next = await rotation.result;
-            return next?.scope === rejected.scope &&
-                this.scope === rejected.scope &&
-                next.access !== rejected.access
-                ? next
-                : null;
-        }
-        finally {
-            if (this.rotation === rotation)
-                this.rotation = undefined;
-        }
     }
     async snapshot(force = false, signal, localOnly = false) {
         signal?.throwIfAborted();
         if (this.disposed)
             throw new LlmError("ChatGPT profile closed", "AUTH");
-        const before = this.generation;
-        const auth = await observe(this.credentials(), signal);
+        const before = this.identity.generation;
+        const auth = await observe(this.identity.credentials(), signal);
         signal?.throwIfAborted();
-        if (before !== this.generation && auth?.scope !== this.scope)
+        if (before !== this.identity.generation &&
+            auth?.scope !== this.identity.scope)
             throw new LlmError("ChatGPT account changed", "AUTH");
         this.change(auth?.scope);
         if (!auth)
             return { auth, models: [] };
-        const version = this.generation;
-        if (localOnly && !this.cached)
+        const version = this.identity.generation;
+        if (localOnly && !this.cache.models)
             throw Error("STALE");
-        if (!force && this.cached && (localOnly || Date.now() < this.until))
-            return { auth, models: this.cached };
-        let task = this.pending;
-        if (!task) {
-            const controller = new AbortController();
-            task = {
-                controller,
-                readers: 0,
-                result: this.load(auth, version, controller.signal).finally(() => {
-                    if (this.pending === task)
-                        this.pending = undefined;
-                }),
-            };
-            this.pending = task;
-        }
-        task.readers++;
-        try {
-            const result = await observe(task.result, signal);
-            signal?.throwIfAborted();
-            if (version !== this.generation)
-                throw new LlmError("ChatGPT account changed", "AUTH");
-            return result;
-        }
-        finally {
-            if (--task.readers === 0 && this.pending === task) {
-                this.pending = undefined;
-                task.controller.abort();
-            }
-        }
+        if (!force && this.cache.models && (localOnly || this.cache.fresh))
+            return { auth, models: this.cache.models };
+        const result = await this.cache.lookup((s) => this.load(auth, version, s), signal);
+        signal?.throwIfAborted();
+        if (version !== this.identity.generation)
+            throw new LlmError("ChatGPT account changed", "AUTH");
+        return result;
     }
     // Only metadata is reusable. generate() always reads the live account before POST.
     async prepare(id, signal) {
         signal?.throwIfAborted();
-        const cached = this.cached?.find((m) => m.id === id);
-        if (cached && this.scope && Date.now() < this.until && !this.stale)
-            return { model: cached, scope: this.scope };
+        const cached = this.cache.models?.find((m) => m.id === id);
+        if (cached && this.identity.scope && this.cache.fresh && !this.stale)
+            return { model: cached, scope: this.identity.scope };
         const { auth, model } = await this.resolve(id, signal);
         return { model, scope: auth.scope };
     }
     async load(auth, version, signal) {
         try {
-            let res;
-            try {
-                res = await request("models", auth.access, this.send, signal);
-            }
-            catch (e) {
-                signal.throwIfAborted();
-                if (!(e instanceof LlmError))
-                    throw e;
-                let next;
-                if (e.failure.status === 401)
-                    next = await this.recover(auth, signal);
-                else if (["SERVER", "TRANSPORT", "TIMEOUT"].includes(e.code) &&
-                    !e.failure.providerRetryAfterMs) {
-                    await delay(250, undefined, { signal });
-                    next = await this.credentials();
-                    if (next?.scope !== auth.scope)
-                        throw new LlmError("Account changed before retry", "AUTH");
-                }
-                else
-                    throw e;
-                if (!next || version !== this.generation)
-                    throw e;
-                res = await request("models", next.access, this.send, signal);
-            }
-            const data = await res.json().catch((e) => {
-                signal.throwIfAborted();
-                if (e?.name === "TimeoutError")
-                    throw new LlmError("Catalog timed out", "TIMEOUT");
-                if (e instanceof SyntaxError)
-                    throw new LlmError("Invalid catalog", "INVALID_CATALOG");
-                throw new LlmError("Catalog read failed", "TRANSPORT");
-            });
+            const original = await fetchModels(auth, version, signal, this.identity, this.send);
             signal.throwIfAborted();
-            const original = parseCatalog(data);
-            const current = await this.credentials();
+            const current = await this.identity.credentials();
             signal.throwIfAborted();
             if (!current ||
                 auth.scope !== current.scope ||
-                version !== this.generation)
+                version !== this.identity.generation)
                 throw new LlmError("ChatGPT account changed", "AUTH");
             // Local history must never interfere with a successful discovery.
             try {
@@ -356,32 +167,27 @@ export class Catalog {
             this.original = original;
             this.byId = new Map(original.map((m) => [m.id, m]));
             const models = this.project(original);
-            const different = JSON.stringify(this.cached) !== JSON.stringify(models);
-            this.cached = models;
-            this.updated = Date.now();
-            this.stale = false;
-            this.until = Date.now() + ttl;
-            if (different)
+            if (this.cache.store(models))
                 this.notify();
             return { auth: current, models };
         }
         catch (error) {
             signal.throwIfAborted();
-            if (version === this.generation && error instanceof LlmError) {
+            if (version === this.identity.generation && error instanceof LlmError) {
                 if (error.code === "AUTH")
                     this.clear();
-                if (this.cached &&
+                if (this.cache.models &&
                     ["SERVER", "TIMEOUT", "TRANSPORT"].includes(error.code)) {
-                    const current = await this.credentials();
+                    const current = await this.identity.credentials();
                     signal.throwIfAborted();
-                    if (version !== this.generation || current?.scope !== auth.scope) {
-                        if (version === this.generation)
+                    if (version !== this.identity.generation ||
+                        current?.scope !== auth.scope) {
+                        if (version === this.identity.generation)
                             this.change();
                         throw new LlmError("Account changed during refresh", "AUTH");
                     }
-                    this.stale = true;
-                    this.until = Date.now() + 60000;
-                    return { auth: current, models: this.cached };
+                    this.cache.markStale();
+                    return { auth: current, models: this.cache.models };
                 }
             }
             throw error;
@@ -399,7 +205,7 @@ export class Catalog {
         return { auth, model };
     }
     clear(scope) {
-        if (scope === undefined || this.scope === scope)
+        if (scope === undefined || this.identity.scope === scope)
             this.change(undefined, true);
     }
 }

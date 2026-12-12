@@ -1,7 +1,7 @@
 import { LlmError, projectToolUpdates, } from "@deepseek-ai/dsh-llm";
 import { imagePart } from "./images.js";
 import { declarations } from "./tools.js";
-import { provider } from "./catalog.js";
+import { provider } from "./harness.js";
 export function payload(options, model, urls) {
     if (options.provider !== provider || options.model !== model.id)
         throw new LlmError("Incorrect ChatGPT route", "INVALID_REQUEST");

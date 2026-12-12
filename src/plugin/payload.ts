@@ -6,7 +6,7 @@ import {
 } from "@deepseek-ai/dsh-llm";
 import { imagePart } from "./images.ts";
 import { declarations } from "./tools.ts";
-import { provider } from "./catalog.ts";
+import { provider } from "./harness.ts";
 export function payload(
   options: GenerateOptions,
   model: LlmResolvedModelInfo,
