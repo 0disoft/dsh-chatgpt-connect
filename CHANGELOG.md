@@ -2,6 +2,9 @@
 
 ## 0.19.0
 
+- Show a shared ChatGPT Connect icon in the installed plugin list and plugin market.
+- Keep streamed tool calls and session renewal consistent, validate backup restores and preserve transaction errors.
+- Reduce image, streaming and accounting overhead. Share settings validation and command dispatch.
 - Added scheduled DSH discovery, isolated candidate qualification and synthetic catalog, event and usage fixtures.
 - Added versioned settings backup, preview and atomic restore with optional usage transfer.
 - Added an opt-in release check and environment details in redacted diagnostics.

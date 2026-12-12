@@ -47,6 +47,7 @@ export function checkArchive(archive) {
     "package/dist/vault.js",
     "package/dist/web.js",
     "package/dist/windows.js",
+    "package/icon.svg",
     "package/package.json",
   ]);
   for (const entry of list) {

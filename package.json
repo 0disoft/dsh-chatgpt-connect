@@ -38,7 +38,9 @@
     "typescript": "^7.0.2"
   },
   "main": "./dist/index.js",
+  "icon": "./icon.svg",
   "files": [
+    "icon.svg",
     "dist/*.js",
     "cordis.patch.yml"
   ],

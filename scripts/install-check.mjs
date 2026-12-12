@@ -53,8 +53,10 @@ for (const target of [archive, source]) {
     assert.equal(manifest.name, pkg.name);
     assert.equal(manifest.version, pkg.version);
     assert.deepEqual(manifest.engines, pkg.engines);
+    assert.equal(manifest.icon, "./icon.svg");
     for (const file of [
       "cordis.patch.yml",
+      "icon.svg",
       ...readdirSync("dist")
         .filter((f) => f.endsWith(".js"))
         .map((f) => "dist/" + f),

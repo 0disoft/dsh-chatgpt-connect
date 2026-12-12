@@ -33,6 +33,7 @@ if (mode === "--stage") {
       "src",
       "README.md",
       "cordis.patch.yml",
+      "icon.svg",
       "market/index.json",
     ),
     "",

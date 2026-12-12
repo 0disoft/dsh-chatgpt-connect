@@ -49,6 +49,7 @@ try {
     "README.md",
     "LICENSE",
     "cordis.patch.yml",
+    "icon.svg",
     file,
     "SHA256SUMS",
   ])
@@ -61,6 +62,7 @@ try {
     "README.md",
     "LICENSE",
     "cordis.patch.yml",
+    "icon.svg",
   );
   git(
     "-c",

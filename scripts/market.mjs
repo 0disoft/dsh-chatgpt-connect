@@ -51,6 +51,7 @@ if (process.argv.includes("--candidate")) {
 }
 const index = parseMarketIndex(data, url);
 const plugin = index.plugins.find((p) => p.name === manifest.name);
+assert.equal(plugin.icon, new URL("../icon.svg", url).href);
 const release = plugin.versions.find((v) => v.version === manifest.version);
 assert.equal(release.engines.dsh, manifest.engines.dsh);
 const { spec } = marketInstallTarget(plugin.name, release);
