@@ -654,3 +654,82 @@ test("restore rejects unsafe retained sums before replacing readable history", (
   p.restore("dest", data, true, true);
   assert.equal(p.usage("dest").totals.total, Number.MAX_SAFE_INTEGER);
 });
+
+test("selective merge recomputes conflicts after another profile edits the destination", (t) => {
+  const { dir, p } = setup(t);
+  p.preset("work", "extra", "sample", {
+    context: 1200,
+    description: "incoming",
+  });
+  p.budget("work", { dayRequests: 2, weekTokens: 500 });
+  const data = p.backup("work", true);
+  const options = { only: "presets,budget", merge: true };
+  const preview = p.restore("dest", data, false, false, options);
+  const empty = {
+    before: 0,
+    after: 2,
+    added: 2,
+    changed: 0,
+    removed: 0,
+    keptConflicts: 0,
+  };
+  assert.deepEqual(preview.changes, { presets: empty, budget: empty });
+  const other = preferences(dir, true);
+  try {
+    other.preset("dest", "분석", "local", {
+      effort: "low",
+      description: "keep",
+    });
+    other.budget("dest", { dayRequests: 9, dayTokens: 70 });
+    other.rename("dest", "latest");
+    other.favorite("dest", "local", true);
+    const latest = other.backup("dest", true);
+    const applied = p.restore("dest", data, true, false, options);
+    const counts = {
+      before: 1,
+      after: 2,
+      added: 1,
+      changed: 0,
+      removed: 0,
+      keptConflicts: 1,
+    };
+    assert.deepEqual(applied.changes, {
+      presets: counts,
+      budget: { ...counts, before: 2, after: 3 },
+    });
+    const imported = data.presets.find((v) => v.name === "extra");
+    assert.ok(imported);
+    assert.deepEqual(other.backup("dest", true), {
+      ...latest,
+      presets: [imported, ...latest.presets],
+      budget: { ...latest.budget, weekTokens: 500 },
+    });
+  } finally {
+    other.close();
+  }
+});
+
+test("replacement preview counts removals separately from changed and unchanged models", (t) => {
+  const { p } = setup(t);
+  p.configure("work", "unchanged", { context: 900 });
+  p.configure("work", "new", { context: 10 });
+  p.configure("dest", "unchanged", { context: 900 });
+  p.configure("dest", "sample", { context: 2026, effort: "high" });
+  p.configure("dest", "obsolete", { context: 600 });
+  const data = p.backup("work"),
+    options = { only: "models" };
+  const prior = p.options("dest");
+  const preview = p.restore("dest", data, false, false, options);
+  assert.deepEqual(preview.changes.models, {
+    before: 3,
+    after: 3,
+    added: 1,
+    changed: 1,
+    removed: 1,
+    keptConflicts: 0,
+  });
+  assert.deepEqual(p.options("dest"), prior);
+  const applied = p.restore("dest", data, true, false, options);
+  assert.deepEqual(applied.changes, preview.changes);
+  assert.deepEqual(p.options("dest"), p.options("work"));
+});
