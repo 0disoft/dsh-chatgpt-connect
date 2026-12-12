@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src/plugin",
+    "outDir": "dist",
+    "rewriteRelativeImportExtensions": true,
+    "noEmitOnError": true,
+    "noImplicitOverride": true
+  },
+  "include": ["src/plugin/**/*.ts"]
+}

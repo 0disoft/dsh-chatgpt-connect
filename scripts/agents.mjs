@@ -1,0 +1,208 @@
+import assert from "node:assert/strict";
+import { readFileSync, mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const textResult = (text) => ({
+  type: "message",
+  role: "assistant",
+  content: [{ type: "output_text", text }],
+});
+function response(item) {
+  const events = [];
+  if (item.type === "function_call") {
+    const { arguments: args } = item;
+    events.push({
+      type: "response.output_item.added",
+      output_index: 0,
+      item: { ...item, status: "in_progress", arguments: "" },
+    });
+    for (const delta of [args.slice(0, 5), args.slice(5)])
+      events.push({
+        type: "response.function_call_arguments.delta",
+        output_index: 0,
+        item_id: item.id,
+        delta,
+      });
+    events.push({
+      type: "response.function_call_arguments.done",
+      output_index: 0,
+      item_id: item.id,
+      arguments: args,
+    });
+  }
+  events.push(
+    { type: "response.output_item.done", output_index: 0, item },
+    {
+      type: "response.completed",
+      response: {
+        status: "completed",
+        output: [item],
+        usage: { input_tokens: 20, output_tokens: 5 },
+      },
+    },
+  );
+  return new Response(
+    events.map((e) => "data: " + JSON.stringify(e) + "\n\n").join(""),
+    { headers: { "content-type": "text/event-stream" } },
+  );
+}
+export function fixture(ptc) {
+  const file_path = "probe.txt";
+  const steps = [
+    ["write", { file_path, content: "before-42" }],
+    ["read", { file_path }],
+    ["edit", { file_path, old_string: "before-42", new_string: "after-42" }],
+    [
+      "bash",
+      { description: "Read the test fixture file", command: "cat probe.txt" },
+    ],
+    [
+      "team_task_create",
+      { subject: "fixture-board", description: "Verify shared board" },
+    ],
+    ["team_task_list", {}],
+    [
+      "subagent",
+      {
+        name: "reviewer",
+        description: "Verify the shared board",
+        prompt: "CHILD_BOARD_CHECK",
+      },
+    ],
+  ];
+  const childSteps = [
+    ["team_task_list", {}],
+    [
+      "team_task_update",
+      { task_id: "task-1", expected_revision: 1, action: "claim" },
+    ],
+    [
+      "team_task_update",
+      { task_id: "task-1", expected_revision: 2, action: "complete" },
+    ],
+  ];
+  let index = 0,
+    child = 0,
+    delivered = false,
+    disabledChecked = false;
+  const results = new Map();
+  const request = (body) => {
+    const tools = body.input
+      .filter((x) => x.type === "additional_tools")
+      .flatMap((x) => x.tools.map((t) => t.name));
+    if (
+      body.input.some(
+        (x) => x.role === "user" && JSON.stringify(x).includes("NO_TEAM_CHECK"),
+      ) &&
+      !body.input.some(
+        (x) => x.role === "user" && JSON.stringify(x).includes("ROOT_PROBE"),
+      )
+    ) {
+      assert.ok(!tools.includes("team_task_create"));
+      if (ptc)
+        assert.ok(
+          !body.input.some(
+            (x) =>
+              x.role === "developer" &&
+              JSON.stringify(x).includes("team_task_create"),
+          ),
+        );
+      disabledChecked = true;
+      return response(textResult("NO_TEAM_OK"));
+    }
+    const isChild = body.input.some(
+      (x) =>
+        x.role === "user" && JSON.stringify(x).includes("CHILD_BOARD_CHECK"),
+    );
+    for (const item of body.input)
+      if (item.type === "function_call_output")
+        results.set(item.call_id, item.output);
+    if (
+      !isChild &&
+      body.input.some((x) => JSON.stringify(x).includes("CHILD_DONE"))
+    )
+      delivered = true;
+    const n = isChild ? child++ : index++;
+    const step = isChild ? childSteps[n] : steps[n];
+    if (!step)
+      return response(textResult(isChild ? "CHILD_DONE" : "ROOT_DONE"));
+    const [tool, args] = step;
+    const name = ptc ? "run_code" : tool;
+    if (!tools.includes(name))
+      throw Error("Missing " + name + " in " + tools.join(","));
+    const definition = body.input
+      .filter((item) => item.type === "additional_tools")
+      .flatMap((item) => item.tools)
+      .find((t) => t.name === name);
+    const invoke = "await tools." + tool + "(" + JSON.stringify(args) + ")";
+    const program = definition?.description.includes("inspect(...values)")
+      ? "inspect(" + invoke + ")"
+      : "return " + invoke;
+    const params = ptc
+      ? {
+          code: program,
+          description: "Test " + tool,
+        }
+      : args;
+    const id = (isChild ? "child" : "root") + n;
+    return response({
+      id: "fc_" + id,
+      type: "function_call",
+      name,
+      call_id: "call_" + id,
+      status: "completed",
+      arguments: JSON.stringify(params),
+    });
+  };
+  async function run(ctx) {
+    const cwd = resolve(process.cwd(), ptc ? "ptc-test" : "native-test");
+    mkdirSync(cwd, { recursive: true });
+    const handle = await ctx.agents.create({
+      sessionId: "session-" + randomUUID(),
+      meta: { cwd },
+      agentOptions: {
+        provider: "chatgpt-connect",
+        model: "gpt-6.3-astra",
+        reasoningEffort: "high",
+      },
+    });
+    const { agent } = handle;
+    try {
+      await ctx.agentTeams.setEnabled(agent, false);
+      agent.followup({
+        id: randomUUID(),
+        role: "user",
+        source: { kind: "user" },
+        content: [{ type: "text", text: "NO_TEAM_CHECK" }],
+      });
+      await agent.whenIdle();
+      assert.ok(disabledChecked);
+      await ctx.agentTeams.setEnabled(agent, true);
+      agent.followup({
+        id: randomUUID(),
+        role: "user",
+        source: { kind: "user" },
+        content: [{ type: "text", text: "ROOT_PROBE" }],
+      });
+      await agent.whenIdle();
+      for (let i = 0; i < 100 && index >= 7 && !delivered; i++)
+        await sleep(100);
+      await agent.whenIdle();
+
+      assert.equal(readFileSync(resolve(cwd, file_path), "utf8"), "after-42");
+      assert.match(results.get("call_root1"), /before-42/);
+      assert.match(results.get("call_root3"), /after-42/);
+      assert.match(results.get("call_root5"), /fixture-board/);
+      assert.match(results.get("call_child0"), /fixture-board/);
+      assert.match(results.get("call_child2"), /completed/);
+      assert.match(results.get("call_child2"), /reviewer/);
+      assert.ok(delivered);
+      console.log("PASS agent loop");
+    } finally {
+      await handle.dispose();
+    }
+  }
+  return { request, run };
+}

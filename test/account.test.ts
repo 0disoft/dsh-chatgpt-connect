@@ -1,0 +1,275 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { account } from "../src/plugin/account.ts";
+import { keyring, type Registration, type Vault } from "../src/plugin/vault.ts";
+import { listen } from "../src/plugin/auth.ts";
+
+function memory(): Vault {
+  let state: Registration | null = null;
+  let queue = Promise.resolve();
+  return {
+    host: "mock",
+    read: async () => state,
+    write: async (r) => {
+      state = r;
+    },
+    exclusive(fn) {
+      const done = queue.then(fn);
+      queue = done.then(
+        () => {},
+        () => {},
+      );
+      return done;
+    },
+  };
+}
+async function consent(url: string) {
+  const params = new URL(url).searchParams;
+  const cb = new URL(params.get("redirect_uri")!);
+  cb.searchParams.set("state", params.get("state")!);
+  cb.searchParams.set("code", "example");
+  if (params.get("client_id") === "dynamic_agent_client")
+    cb.searchParams.set("client_id", "registered");
+  else {
+    assert.equal(params.get("client_id"), "registered");
+    assert.equal(params.has("agent_name_hint"), false);
+  }
+  assert.equal((await fetch(cb)).status, 200);
+}
+function fixture(store = memory()) {
+  const events: string[] = [];
+  const options = {
+    sub: "alice",
+    scope: "resource.invoke chatgpt.tokens.use.direct",
+    ttl: 3600,
+    refreshStatus: 200,
+    revokeStatus: 200,
+  };
+  const manager = account(store, {
+    delay: async () => {},
+    verify: async () => ({
+      sub: options.sub,
+      "https://api.openai.com/auth": { chatgpt_plan_type: "business" },
+    }),
+    post: async (path, fields) => {
+      assert.equal(fields.client_id, "registered");
+      if (path === "revoke") {
+        events.push("revoke:" + fields.token);
+        return new Response(null, { status: options.revokeStatus });
+      }
+      events.push(fields.grant_type);
+      if (fields.grant_type === "refresh_token") {
+        assert.equal(fields.refresh_token, "mock-refresh");
+        if (options.refreshStatus !== 200)
+          return Response.json(
+            { error: "invalid_grant" },
+            { status: options.refreshStatus },
+          );
+        return Response.json({
+          access_token: "rotated-access",
+          refresh_token: "rotated-refresh",
+          expires_in: 3600,
+          token_type: "bearer",
+        });
+      }
+      return Response.json({
+        access_token: "mock-access",
+        refresh_token: "mock-refresh",
+        scope: options.scope,
+        expires_in: options.ttl,
+        id_token: "mock-id",
+        token_type: "Bearer",
+      });
+    },
+  });
+  return { manager, events, options, store };
+}
+test("login, redacted status, logout and reauthorization", async () => {
+  const { manager, events, store } = fixture();
+  assert.deepEqual(await manager.status(), { connected: false });
+  await manager.login(consent);
+  assert.equal((await manager.status()).business, true);
+  assert.doesNotMatch(
+    JSON.stringify(await manager.status()),
+    /alice|mock-|registered/,
+  );
+  await assert.rejects(manager.login(consent), /ALREADY_CONNECTED/);
+  assert.equal((await manager.logout()).revoked, true);
+  assert.equal((await store.read())?.grant, undefined);
+  await manager.login(consent);
+  await manager.logout(true);
+  assert.equal(await store.read(), null);
+  assert.deepEqual(events, [
+    "authorization_code",
+    "revoke:mock-refresh",
+    "authorization_code",
+    "revoke:mock-refresh",
+  ]);
+});
+test("one rotating refresh across concurrent requests", async () => {
+  const { manager, events, options } = fixture();
+  options.ttl = 1;
+  await manager.login(consent);
+  assert.deepEqual(await Promise.all([manager.access(), manager.access()]), [
+    "rotated-access",
+    "rotated-access",
+  ]);
+  await manager.logout();
+  assert.deepEqual(events, [
+    "authorization_code",
+    "refresh_token",
+    "revoke:rotated-refresh",
+  ]);
+});
+test("rollback when Harness commit fails", async () => {
+  const { manager, store, events } = fixture();
+  await assert.rejects(
+    manager.login(consent, undefined, async () => {
+      throw Error("commit");
+    }),
+    /commit/,
+  );
+  assert.equal(await store.read(), null);
+  assert.equal(events.at(-1), "revoke:mock-refresh");
+});
+test("plan consent and verified subject enforced", async () => {
+  const { manager, options, store } = fixture();
+  await manager.login(consent);
+  await manager.logout();
+  options.sub = "bob";
+  await assert.rejects(manager.login(consent), /ACCOUNT_MISMATCH/);
+  options.sub = "alice";
+  options.scope = "openid";
+  await assert.rejects(manager.login(consent), /PLAN_NOT_GRANTED/);
+  assert.equal((await store.read())?.grant, undefined);
+});
+test("invalid grant clears session but transient failure preserves it", async () => {
+  const { manager, options, store } = fixture();
+  options.ttl = 30;
+  await manager.login(consent);
+  options.refreshStatus = 503;
+  await assert.rejects(manager.status(), /REFRESH_FAILED/);
+  assert.ok((await store.read())?.grant);
+  options.refreshStatus = 400;
+  await assert.rejects(manager.access(), /LOGIN_REQUIRED/);
+  assert.deepEqual(await manager.status(), { connected: false });
+});
+test("unsuccessful revocation warns after retry and clears tokens", async () => {
+  const { manager, events, options } = fixture();
+  await manager.login(consent);
+  options.revokeStatus = 503;
+  assert.equal((await manager.logout()).revoked, false);
+  assert.deepEqual(events.slice(1), [
+    "revoke:mock-refresh",
+    "revoke:mock-refresh",
+  ]);
+  assert.deepEqual(await manager.status(), { connected: false });
+});
+test("cancellation stops an outstanding sign-in", async () => {
+  const { manager, events } = fixture();
+  const controller = new AbortController();
+  await assert.rejects(
+    manager.login(() => controller.abort(), controller.signal),
+    /LOGIN_CANCELLED/,
+  );
+  assert.deepEqual(events, []);
+});
+test("callback cannot replace issued client", async () => {
+  const { pending, result } = await listen("mock", 2000, "old");
+  const check = assert.rejects(result, /CONSENT_INCOMPLETE/);
+  await fetch(
+    pending.redirect + "?code=example&client_id=other&state=" + pending.state,
+  );
+  await check;
+});
+test("browser launch failure closes callback", async () => {
+  const { manager } = fixture();
+  await assert.rejects(
+    manager.login(() => {
+      throw Error("browser");
+    }),
+    /browser/,
+  );
+});
+test(
+  "real OS keyring persists across independent clients and serializes rotation",
+  { skip: process.env.TEST_KEYRING !== "1" },
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "chatgpt-vault-"));
+    const store = await keyring(dir);
+    try {
+      const a = fixture(store),
+        b = fixture(await keyring(dir));
+      a.options.ttl = 1;
+      await a.manager.login(consent);
+      assert.deepEqual(
+        await Promise.all([a.manager.access(), b.manager.access()]),
+        ["rotated-access", "rotated-access"],
+      );
+      assert.equal(
+        [...a.events, ...b.events].filter((x) => x === "refresh_token").length,
+        1,
+      );
+      await b.manager.logout(true);
+      assert.equal(await store.read(), null);
+    } finally {
+      await store.write(null);
+      rmSync(dir, { force: true, recursive: true });
+    }
+  },
+);
+test("a terminal nested refresh error requires fresh authorization", async () => {
+  const { manager, store, options } = fixture();
+  options.ttl = 20;
+  await manager.login(consent);
+  const second = account(store, {
+    post: async () =>
+      Response.json(
+        { error: { code: "refresh_token_reused" } },
+        { status: 401 },
+      ),
+  });
+  await assert.rejects(second.status(), /LOGIN_REQUIRED/);
+  assert.deepEqual(await manager.status(), { connected: false });
+});
+test("two sign-ins cannot overwrite each other", async () => {
+  const { manager, events } = fixture();
+  await assert.rejects(
+    manager.login(async (url) => {
+      await manager.login(consent);
+      await consent(url);
+    }),
+    /SESSION_CHANGED/,
+  );
+  assert.deepEqual(events, ["authorization_code"]);
+  assert.equal((await manager.status()).connected, true);
+});
+test("already aborted requests do not open a browser", async () => {
+  const { manager } = fixture();
+  let opened = false;
+  await assert.rejects(
+    manager.login(() => {
+      opened = true;
+    }, AbortSignal.abort()),
+    { name: "AbortError" },
+  );
+  assert.equal(opened, false);
+});
+test("two 401 handlers rotate once and cannot rotate a replacement account", async () => {
+  const { manager, events } = fixture();
+  await manager.login(consent);
+  const prior = (await manager.session())!;
+  const both = await Promise.all([
+    manager.session(prior),
+    manager.session(prior),
+  ]);
+  assert.equal(both[0]?.access, "rotated-access");
+  assert.deepEqual(both[0], both[1]);
+  await manager.logout(true);
+  await manager.login(consent);
+  await assert.rejects(manager.session(prior), /SESSION_CHANGED/);
+  assert.equal(events.filter((x) => x === "refresh_token").length, 1);
+});

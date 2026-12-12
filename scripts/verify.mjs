@@ -1,0 +1,290 @@
+// Loaded only in the disposable CLI process created by smoke.mjs.
+import { fixture } from "./agents.mjs";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+export const inject = ["llm", "authorization", "agents", "agentTeams"];
+export function apply(ctx) {
+  const expected = readFileSync(new URL("./expected", import.meta.url), "utf8");
+  const provider = "chatgpt-connect";
+  const model = "chatgpt-connect-mock";
+  async function verify() {
+    const matches = ctx.llm.listProviders().filter((p) => p.id === provider);
+    assert.equal(matches.length, expected === "removed" ? 0 : 1);
+    const flow = ctx.authorization.describe("dsh-chatgpt-connect/default");
+    assert.equal(
+      flow?.methods[0].id,
+      expected === "account" ? "oauth" : undefined,
+    );
+    if (expected === "account" && process.env.TEST_KEYRING === "1") {
+      const key = "dsh-chatgpt-connect/default";
+      let callback;
+      const outcome = await ctx.authorization.begin({
+        key,
+        interaction: {
+          notify(notice) {
+            const auth = new URL(notice.url);
+            assert.equal(auth.origin, "https://auth.openai.com");
+            callback = auth.searchParams.get("redirect_uri");
+            ctx.authorization.cancel(key);
+          },
+          prompt() {
+            throw Error("Unexpected prompt");
+          },
+        },
+      });
+      assert.equal(outcome.status, "cancelled");
+      assert.equal(new URL(callback).hostname, "127.0.0.1");
+      await assert.rejects(fetch(callback));
+      assert.equal(ctx.authorization.describe(key).inFlight, false);
+      console.log("PASS login cancellation");
+      await signedSession(ctx, key);
+    }
+    if (expected === "removed") return;
+    const models = await ctx.llm.listModels(provider);
+    assert.deepEqual(
+      models.map((m) => m.id),
+      expected === "mock" ? [model] : [],
+    );
+    if (expected === "mock") {
+      const chunks = await Array.fromAsync(
+        ctx.llm.stream({
+          provider,
+          model,
+          messages: [
+            { role: "user", content: [{ type: "text", text: "probe" }] },
+          ],
+        }),
+      );
+      assert.deepEqual(
+        chunks.map((c) => c.type),
+        ["block-start", "text-delta", "block-end", "usage", "finish"],
+      );
+      assert.equal(chunks[1].text, "ChatGPT Connect offline mock OK");
+      assert.equal(chunks.at(-1).reason.kind, "stop");
+    }
+  }
+  // Let peer plugins finish activation before reading the registry.
+  setTimeout(
+    () =>
+      verify().then(
+        () => {
+          console.log("PASS " + expected);
+          process.exit(0);
+        },
+        (e) => {
+          console.error(e);
+          process.exit(1);
+        },
+      ),
+    1500,
+  );
+}
+
+// This fixture runs only in the temporary profile. No network transport from
+// the fixture can reach an identity provider or the user's real keyring entry.
+async function signedSession(ctx, key) {
+  const { homedir } = await import("node:os");
+  const { resolve } = await import("node:path");
+  const { generateKeyPairSync, sign, createHash } = await import("node:crypto");
+  assert.equal(homedir(), resolve(process.env.DSH_HOME, ".."));
+  assert.match(homedir(), /dsh-chatgpt-smoke-/);
+  const { account } =
+    await import("./node_modules/@0disoft/dsh-chatgpt-connect/dist/account.js");
+  const { keyring } =
+    await import("./node_modules/@0disoft/dsh-chatgpt-connect/dist/vault.js");
+  const store = await keyring();
+  assert.equal(await store.read(), null);
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  });
+  const original = globalThis.fetch;
+  const issuer = "https://auth.openai.com";
+  const encode = (x) => Buffer.from(JSON.stringify(x)).toString("base64url");
+  let params, callback;
+  const calls = [];
+  const agents = fixture(process.env.PTC_PROBE === "1");
+  let testing = false;
+  globalThis.fetch = async (url, init) => {
+    const target = new URL(url);
+    if (target.origin === "https://api.openai.com") {
+      assert.equal(init.headers.authorization, "Bearer fixture-second");
+      assert.ok(init.headers["user-agent"]);
+      if (target.pathname === "/v1/models") {
+        calls.push("catalog");
+        return Response.json({
+          models: [
+            {
+              slug: "gpt-6.3-astra",
+              visibility: "list",
+              display_name: "Astra fixture",
+              context_window: 272000,
+              supported_reasoning_levels: [
+                { effort: "medium" },
+                { effort: "high" },
+              ],
+              default_reasoning_level: "medium",
+            },
+          ],
+        });
+      }
+      assert.equal(target.pathname, "/v1/responses");
+      if (testing) return agents.request(JSON.parse(init.body));
+      calls.push("responses");
+      const body = JSON.parse(init.body);
+      assert.equal(body.model, "gpt-6.3-astra");
+      assert.equal(body.reasoning.effort, "high");
+      assert.equal(body.input[0].role, "developer");
+      assert.equal(body.store, false);
+      assert.equal(body.stream, true);
+      const events = [
+        { type: "response.output_text.delta", delta: "Hello " },
+        { type: "response.output_text.delta", delta: "Astra" },
+        {
+          type: "response.completed",
+          response: {
+            status: "completed",
+            output: [
+              {
+                type: "message",
+                content: [{ type: "output_text", text: "Hello Astra" }],
+              },
+            ],
+            usage: { input_tokens: 20, output_tokens: 4 },
+          },
+        },
+      ];
+      return new Response(
+        events.map((e) => "data: " + JSON.stringify(e) + "\n\n").join(""),
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    }
+    assert.equal(target.origin, issuer);
+    if (target.pathname === "/.well-known/jwks.json")
+      return Response.json({
+        keys: [
+          { ...publicKey.export({ format: "jwk" }), alg: "RS256", kid: "test" },
+        ],
+      });
+    const form = init.body;
+    assert.equal(form.get("client_id"), "fixture-client");
+    if (target.pathname === "/api/accounts/oauth/revoke") {
+      assert.equal(form.get("token"), "fixture-rotated");
+      calls.push("revoke");
+      return new Response(null, { status: 200 });
+    }
+    assert.equal(target.pathname, "/api/accounts/oauth/token");
+    const type = form.get("grant_type");
+    calls.push(type);
+    if (type === "refresh_token") {
+      assert.equal(form.get("refresh_token"), "fixture-refresh");
+      return Response.json({
+        token_type: "Bearer",
+        access_token: "fixture-second",
+        refresh_token: "fixture-rotated",
+        expires_in: 3600,
+      });
+    }
+    assert.equal(type, "authorization_code");
+    assert.equal(
+      createHash("sha256")
+        .update(form.get("code_verifier"))
+        .digest("base64url"),
+      params.get("code_challenge"),
+    );
+    const body =
+      encode({ alg: "RS256", kid: "test" }) +
+      "." +
+      encode({
+        iss: issuer,
+        sub: "fixture",
+        aud: "fixture-client",
+        nonce: params.get("nonce"),
+        exp: Math.floor(Date.now() / 1000) + 300,
+      });
+    const jwt =
+      body +
+      "." +
+      sign("RSA-SHA256", Buffer.from(body), privateKey).toString("base64url");
+    return Response.json({
+      id_token: jwt,
+      token_type: "Bearer",
+      access_token: "fixture-first",
+      refresh_token: "fixture-refresh",
+      scope: params.get("scope"),
+      expires_in: 60,
+    });
+  };
+  try {
+    const outcome = await ctx.authorization.begin({
+      key,
+      interaction: {
+        notify({ url }) {
+          params = new URL(url).searchParams;
+          const cb = new URL(params.get("redirect_uri"));
+          assert.equal(cb.hostname, "127.0.0.1");
+          cb.search = new URLSearchParams({
+            state: params.get("state"),
+            code: "fixture",
+            client_id: "fixture-client",
+          }).toString();
+          callback = original(cb, { redirect: "error" });
+        },
+        prompt() {
+          throw Error("unexpected prompt");
+        },
+      },
+    });
+    assert.equal((await callback).status, 200);
+    assert.equal(outcome.status, "authorized");
+    const data = readFileSync(
+      resolve(process.env.DSH_HOME, ".credentials.yaml"),
+      "utf8",
+    );
+    assert.ok(data.includes("os-keyring"));
+    assert.ok(!data.includes("fixture-"));
+    const client = account(store);
+    assert.equal(await client.access(), "fixture-second");
+    const provider = "chatgpt-connect";
+    const models = await ctx.llm.listModels(provider);
+    assert.equal(models.length, 1);
+    const chunks = await Array.fromAsync(
+      ctx.llm.stream({
+        provider,
+        model: models[0].id,
+        system: "Test",
+        reasoningEffort: "high",
+        messages: [
+          { role: "user", content: [{ type: "text", text: "Hello" }] },
+        ],
+      }),
+    );
+    assert.deepEqual(
+      chunks.map((c) => c.type),
+      [
+        "block-start",
+        "text-delta",
+        "text-delta",
+        "block-end",
+        "usage",
+        "finish",
+      ],
+    );
+    assert.equal(chunks[3].block.text, "Hello Astra");
+    testing = true;
+    await agents.run(ctx);
+    testing = false;
+    assert.equal((await client.logout(true)).revoked, true);
+    assert.equal(await store.read(), null);
+    assert.deepEqual(calls, [
+      "authorization_code",
+      "refresh_token",
+      "catalog",
+      "responses",
+      "revoke",
+    ]);
+    console.log("PASS signed session");
+  } finally {
+    globalThis.fetch = original;
+    await store.write(null);
+  }
+}

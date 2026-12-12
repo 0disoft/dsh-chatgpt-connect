@@ -1,0 +1,152 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { IncomingMessage } from "node:http";
+import { admitted, controls } from "../src/plugin/web.ts";
+import { Catalog } from "../src/plugin/catalog.ts";
+import { account } from "../src/plugin/account.ts";
+import type { Registration, Vault } from "../src/plugin/vault.ts";
+
+const browserPeer = {};
+const req = (
+  origin = "http://127.0.0.1:3080",
+  method = "POST",
+  remoteAddress = "127.0.0.1",
+) =>
+  ({
+    headers: { host: "127.0.0.1:3080", origin, "x-chatgpt-connect": "1" },
+    socket: { remoteAddress },
+    method,
+  }) as unknown as IncomingMessage;
+const connection = { browserPeer, admit: () => ({ peer: browserPeer }) };
+test("requires authenticated Harness owner browser on loopback", () => {
+  assert.equal(admitted(connection, req()), 200);
+  assert.equal(
+    admitted({ ...connection, admit: () => ({ rejection: 401 }) }, req()),
+    401,
+  );
+  assert.equal(
+    admitted({ ...connection, admit: () => ({ peer: {} }) }, req()),
+    403,
+  );
+  assert.equal(
+    admitted(connection, req(undefined, undefined, "192.0.2.1")),
+    403,
+  );
+});
+test("rejects cross-origin requests, missing client header and GET", () => {
+  assert.equal(admitted(connection, req("https://untrusted.example")), 403);
+  const missing = req();
+  delete missing.headers["x-chatgpt-connect"];
+  assert.equal(admitted(connection, missing), 403);
+  assert.equal(admitted(connection, req(undefined, "GET")), 405);
+});
+const dummyAuth = {
+  begin: async () => ({ status: "cancelled" as const }),
+  cancel: () => {},
+};
+function setup() {
+  let state: Registration | null = {
+    subject: "private-subject",
+    client: "private-client",
+    revision: "one",
+    grant: {
+      account: "a•••@example.com",
+      business: true,
+      access: "private-access",
+      refresh: "private-refresh",
+      expires: Date.now() + 3600000,
+    },
+  };
+  const vault: Vault = {
+    host: "fixture",
+    read: async () => state,
+    write: async (data) => {
+      state = data;
+    },
+    exclusive: (fn) => fn(),
+  };
+  const session = account(vault, {
+    post: async () => new Response(null, { status: 400 }),
+  });
+  let fetches = 0;
+  const catalog = new Catalog(session.session, async () => {
+    fetches++;
+    return Response.json({
+      models: [
+        { slug: "fixture", display_name: "Sample", visibility: "list" },
+        { slug: "hidden", visibility: "hide" },
+      ],
+    });
+  });
+  const ui = controls(dummyAuth, catalog, async () => session);
+  return { ui, fetches: () => fetches };
+}
+test("views exclude grants, raw identifiers and hidden models", async () => {
+  const { ui, fetches } = setup();
+  const view = await ui.action("status");
+  assert.equal(view.account, "a•••@example.com");
+  assert.equal(view.models.length, 1);
+  assert.doesNotMatch(JSON.stringify(view), /private-|hidden/);
+  await ui.action("status");
+  assert.equal(fetches(), 1);
+  await ui.action("sync");
+  assert.equal(fetches(), 2);
+});
+test("logout warns on failed revocation, forget removes registration", async () => {
+  const { ui } = setup();
+  assert.equal((await ui.action("logout")).revoked, false);
+  assert.equal((await ui.action("status")).registered, true);
+  await ui.action("forget");
+  assert.equal((await ui.action("status")).registered, false);
+});
+test("refuses invalid actions and unlisted test models", async () => {
+  const { ui, fetches } = setup();
+  await assert.rejects(ui.action("test", "other"), { code: "UNKNOWN_MODEL" });
+  await assert.rejects(ui.action("bad"), { code: "INVALID_REQUEST" });
+  assert.equal(fetches(), 1);
+});
+test("sign-in failure details never reach the user interface", async () => {
+  const ui = controls(
+    {
+      ...dummyAuth,
+      begin: async () => {
+        throw Error("sensitive data");
+      },
+    },
+    new Catalog(async () => null),
+  );
+  assert.deepEqual(await ui.action("login"), {
+    connected: false,
+    pending: false,
+    models: [],
+    url: undefined,
+    error: "SIGN_IN",
+  });
+});
+test("new Harness peers require an active cookie owner, local authority and same-origin browser", () => {
+  const owner = { principal: { kind: "owner" } };
+  const request = req();
+  request.headers.cookie = "fixture";
+  const strict = {
+    ...connection,
+    admit: () => {
+      throw Error("unexpected legacy admission");
+    },
+  };
+  assert.equal(admitted(strict, request, owner), 200);
+  assert.equal(admitted(strict, request, { principal: { kind: "user" } }), 403);
+  assert.equal(
+    admitted(strict, request, { ...owner, signal: AbortSignal.abort() }),
+    403,
+  );
+  assert.equal(admitted(strict, req(), owner), 403);
+  request.headers.authorization = "Bearer fixture";
+  assert.equal(admitted(strict, request, owner), 403);
+  delete request.headers.authorization;
+  request.headers["sec-fetch-site"] = "cross-site";
+  assert.equal(admitted(strict, request, owner), 403);
+  delete request.headers["sec-fetch-site"];
+  request.headers.host = "other.example";
+  request.headers.origin = "http://other.example";
+  assert.equal(admitted(strict, request, owner), 403);
+});

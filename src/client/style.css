@@ -1,0 +1,182 @@
+.cgpc {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 6px 2px 24px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.cgpc[data-compact="true"] {
+  border-top: 1px solid #8884;
+  margin-top: 20px;
+  padding-top: 18px;
+}
+.cgpc strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+.cgpc p {
+  margin: 0;
+}
+.cgpc .cg-row,
+.cgpc .cg-actions,
+.cgpc .cg-lang,
+.cgpc .cg-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.cgpc .cg-row {
+  justify-content: space-between;
+}
+.cgpc button,
+.cgpc input,
+.cgpc select {
+  font: inherit;
+  line-height: 1.4;
+  border: 1px solid #8886;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  padding: 8px 13px;
+  min-width: 0;
+  max-width: 100%;
+}
+.cgpc button {
+  cursor: pointer;
+  font-weight: 500;
+}
+.cgpc button:hover,
+.cgpc button[aria-pressed="true"] {
+  background: #8883;
+}
+.cgpc button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.cgpc button.cg-main {
+  background: #2862cb;
+  color: white;
+  border: 1px solid transparent;
+}
+.cgpc button.cg-main:hover {
+  background: #2053b2;
+}
+.cgpc button.cg-link {
+  background: none;
+  border-color: transparent;
+  padding: 4px 0;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cgpc .cg-lang {
+  gap: 2px;
+  border-radius: 9px;
+  border: 1px solid #8885;
+  padding: 2px;
+}
+.cgpc .cg-lang button {
+  font-size: 12px;
+  border: none;
+  padding: 5px 10px;
+  border-radius: 6px;
+}
+.cgpc .cg-card,
+.cgpc .cg-list {
+  border: 1px solid #8885;
+  border-radius: 14px;
+  padding: 15px 17px;
+  background: #8881;
+  display: grid;
+  gap: 6px;
+}
+.cgpc .cg-list {
+  max-height: 180px;
+  overflow: auto;
+  gap: 0;
+  padding: 0;
+  margin-bottom: 6px;
+}
+.cgpc .cg-list > div,
+.cgpc .cg-list p {
+  padding: 9px 16px;
+}
+.cgpc .cg-list > div + div {
+  border-top: 1px solid #8884;
+}
+.cgpc .cg-status i {
+  width: 9px;
+  height: 9px;
+  border-radius: 100%;
+  background: #9297a1;
+}
+.cgpc .cg-status[data-tone="on"] i {
+  background: #19b283;
+}
+.cgpc .cg-status[data-tone="waiting"] i {
+  background: #de9e31;
+}
+.cgpc .cg-account {
+  font-size: 18px;
+  font-weight: 600;
+}
+.cgpc .cg-muted {
+  font-size: 13px;
+  opacity: 0.76;
+}
+.cgpc .cg-alert,
+.cgpc .cg-good {
+  padding: 10px 14px;
+  background: #f5932220;
+  border-inline-start: 3px solid #df972e;
+  border-radius: 4px;
+}
+.cgpc .cg-good {
+  background: #16ad8420;
+  border-color: #16ad84;
+}
+.cgpc select {
+  flex: 1 1 160px;
+}
+.cgpc option {
+  background: Canvas;
+  color: CanvasText;
+}
+.cgpc :focus-visible {
+  outline: 2px solid #6093f2;
+  outline-offset: 2px;
+}
+.cgpc [aria-live]:empty {
+  display: none;
+}
+
+.cgpc .cg-card .cg-actions {
+  margin-top: 6px;
+}
+.cgpc .cg-row:first-of-type strong {
+  font-size: 19px;
+  letter-spacing: -0.4px;
+}
+.cgpc .cg-card p,
+.cgpc .cg-muted {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.cgpc .cg-list b {
+  font-weight: 600;
+}
+.cgpc .cg-list .cg-muted {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.cgpc .cg-card .cg-muted {
+  font-variant-numeric: tabular-nums;
+}
+.cgpc .cg-link:hover {
+  text-decoration-thickness: 2px;
+}

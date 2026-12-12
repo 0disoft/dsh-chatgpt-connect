@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "module": "NodeNext",
+    "target": "es2023",
+    "jsx":"react-jsx",
+    "lib": ["esnext", "dom", "dom.iterable", "dom.asynciterable"],
+    "strict": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["src", "test", "scripts/live.ts"]
+}

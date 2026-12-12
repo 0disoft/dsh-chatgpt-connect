@@ -1,0 +1,106 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+  statSync,
+} from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { hostID } from "../src/plugin/auth.ts";
+import { Catalog, provider } from "../src/plugin/catalog.ts";
+import { generate } from "../src/plugin/responses.ts";
+
+const model = "demo";
+const visible = () =>
+  Response.json({ models: [{ visibility: "list", slug: model }] });
+const expired = { scope: "original", access: "expired" };
+const updated = { scope: "original", access: "renewed" };
+test("a 401 on model discovery is retried once with the replacement token", async () => {
+  let state = expired;
+  const headers: string[] = [];
+  const c = new Catalog(
+    async (failed) => {
+      if (failed) state = updated;
+      return state;
+    },
+    async (url, options) => {
+      headers.push(new Headers(options?.headers).get("authorization")!);
+      return headers.length === 1
+        ? new Response(null, { status: 401 })
+        : visible();
+    },
+  );
+  assert.deepEqual((await c.resolve(model)).auth, updated);
+  assert.deepEqual(headers, ["Bearer expired", "Bearer renewed"]);
+});
+for (const status of [401, 403, 429, 500])
+  test("no replay of inference HTTP " + status, async () => {
+    let posts = 0,
+      rotations = 0;
+    const c = new Catalog(
+      async (failed) => {
+        if (failed) {
+          rotations++;
+          return updated;
+        }
+        return expired;
+      },
+      async (url, options) => {
+        if (options?.method === "POST") {
+          posts++;
+          return new Response(null, { status });
+        }
+        return visible();
+      },
+    );
+    await assert.rejects(
+      Array.fromAsync(generate(c, { model, provider, messages: [] })),
+    );
+    assert.equal(posts, 1);
+    assert.equal(rotations, status === 401 ? 1 : 0);
+  });
+test("catalog recovery stops at a second 401", async () => {
+  let requests = 0;
+  const c = new Catalog(
+    async (failed) => (failed ? updated : expired),
+    async () => {
+      requests++;
+      return new Response(null, { status: 401 });
+    },
+  );
+  await assert.rejects(c.snapshot(), { code: "AUTH" });
+  assert.equal(requests, 2);
+});
+test("no model retry crosses workspace boundaries", async () => {
+  let requests = 0;
+  const c = new Catalog(
+    async (failed) =>
+      failed ? { scope: "new", access: "different" } : expired,
+    async () => {
+      requests++;
+      return new Response(null, { status: 401 });
+    },
+  );
+  await assert.rejects(c.snapshot(), { code: "AUTH" });
+  assert.equal(requests, 1);
+});
+test("host IDs use persistent UUIDs and reject malformed files", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "cgpc-id-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const id = hostID(dir);
+  assert.equal(hostID(dir), id);
+  const file = join(dir, "host-id");
+  if (process.platform !== "win32")
+    assert.equal(statSync(file).mode & 0o077, 0);
+  writeFileSync(file, "urn:uuid:" + "-".repeat(36));
+  assert.throws(() => hostID(dir), /HOST_ID/);
+  if (process.platform !== "win32") {
+    rmSync(file);
+    symlinkSync("other", file);
+    writeFileSync(join(dir, "other"), id);
+    assert.throws(() => hostID(dir), /HOST_ID/);
+  }
+});

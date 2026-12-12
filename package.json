@@ -1,0 +1,94 @@
+{
+  "name": "@0disoft/dsh-chatgpt-connect",
+  "version": "0.7.0-alpha.1",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18",
+    "dsh": "0.2.2-rc.5 || 0.3.0-alpha.1"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "check": "tsc --noEmit",
+    "probe": "node src/probe.ts",
+    "inspect:dsh": "node src/inspect.ts",
+    "build": "tsc -p tsconfig.build.json && node scripts/client.mjs",
+    "bundle": "npm run build && npm pack --ignore-scripts",
+    "smoke": "npm run bundle && node scripts/smoke.mjs",
+    "verify": "npm run check && npm test && npm run inspect:dsh && npm run smoke",
+    "auth": "node src/plugin/cli.ts",
+    "models": "node scripts/live.ts",
+    "test:astra": "node scripts/live.ts --astra",
+    "test:web": "npm run bundle && node scripts/browser.mjs",
+    "lifecycle": "node scripts/lifecycle.mjs",
+    "verify:release": "npm run verify && npm run lifecycle && node scripts/browser.mjs"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-authorization": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-credentials": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
+    "@types/node": "^24.19.5",
+    "@types/react": "^18.3.32",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.0",
+    "prettier": "^3.10.2",
+    "typescript": "^7.0.2"
+  },
+  "main": "./dist/index.js",
+  "files": [
+    "dist/*.js",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-settings-models"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5 || 0.3.0-alpha.1"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@napi-rs/keyring": "2.1.2",
+    "eventsource-parser": "4.1.3",
+    "jose": "6.3.1"
+  },
+  "bin": {
+    "dsh-chatgpt-connect": "./dist/cli.js"
+  },
+  "exports": {
+    ".": "./dist/index.js",
+    "./client": "./dist/client.js",
+    "./package.json": "./package.json"
+  },
+  "description": "Connect a ChatGPT account to DeepSeek Harness with browser sign-in, model discovery and streamed tool calls.",
+  "license": "MIT",
+  "author": "0disoft",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/0disoft/dsh-chatgpt-connect.git"
+  },
+  "homepage": "https://github.com/0disoft/dsh-chatgpt-connect#readme",
+  "bugs": {
+    "url": "https://github.com/0disoft/dsh-chatgpt-connect/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "alpha"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "chatgpt"
+  ]
+}

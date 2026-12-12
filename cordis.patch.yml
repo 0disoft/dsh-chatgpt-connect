@@ -1,0 +1,5 @@
+- insert:
+    - id: chatgpt-connect
+      name: '@0disoft/dsh-chatgpt-connect'
+      config:
+        mode: account
