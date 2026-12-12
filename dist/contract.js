@@ -26,6 +26,9 @@ const actions = {
     usage: "period",
     "clear-usage": "period",
 };
+export function isUsageAction(op) {
+    return actions[op] === "period";
+}
 export function requestHeaders(op, account, target = "", label = "", list = false) {
     const model = actions[op] === "model";
     return {

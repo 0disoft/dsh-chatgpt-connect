@@ -1,7 +1,7 @@
 import * as runtime from "@deepseek-ai/dsh-llm";
 import { inspectHarness, supported } from "./harness.ts";
 import { moduleVersion } from "./platform.ts";
-import { parseRequest, type View } from "./contract.ts";
+import { isUsageAction, parseRequest, type View } from "./contract.ts";
 import { signIn } from "./signin.ts";
 import {
   accountActions,
@@ -283,7 +283,7 @@ export function mount(
             res.end(JSON.stringify(prefs.revision(binding.accountId)));
             return;
           }
-          if (op === "usage" || op === "clear-usage" || op === "budget") {
+          if (isUsageAction(op)) {
             res.end(
               JSON.stringify(
                 usageAction(

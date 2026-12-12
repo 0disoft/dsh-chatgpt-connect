@@ -8,7 +8,7 @@ import {
   type Editor,
   type Agents,
 } from "./switch.ts";
-import type { View } from "./contract.ts";
+import type { UsageAction, View } from "./contract.ts";
 import type { LlmResolvedModelInfo } from "@deepseek-ai/dsh-llm";
 export type Panel = {
   id: string;
@@ -156,7 +156,7 @@ export async function updateModel(
 export function usageAction(
   prefs: Store,
   id: string,
-  op: "usage" | "clear-usage" | "budget",
+  op: UsageAction,
   days: number,
   label?: string,
 ) {

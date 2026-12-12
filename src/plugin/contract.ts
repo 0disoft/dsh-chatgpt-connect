@@ -69,10 +69,14 @@ const actions = {
   "clear-usage": "period",
 } as const;
 export type Action = keyof typeof actions;
-export type PanelAction = Exclude<
-  Action,
-  "usage" | "clear-usage" | "revision" | "budget"
->;
+type ActionsFor<T extends (typeof actions)[Action]> = {
+  [K in Action]: (typeof actions)[K] extends T ? K : never;
+}[Action];
+export type UsageAction = ActionsFor<"period">;
+export type PanelAction = Exclude<Action, UsageAction | "revision">;
+export function isUsageAction(op: Action): op is UsageAction {
+  return actions[op] === "period";
+}
 export function requestHeaders(
   op: Action,
   account: string,
@@ -155,11 +159,7 @@ export function rankModels<T extends { id: string }>(
   );
 }
 
-type TargetAction = {
-  [K in PanelAction]: (typeof actions)[K] extends "model" | "account"
-    ? K
-    : never;
-}[PanelAction];
+type TargetAction = ActionsFor<"model" | "account">;
 export type PanelArgs =
   | [op: Exclude<PanelAction, TargetAction> | "test", quiet?: boolean]
   | [

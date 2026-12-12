@@ -3,6 +3,7 @@ import {
   requestHeaders,
   type Action,
   type PanelArgs,
+  type UsageAction,
 } from "../plugin/contract.ts";
 import { transition, initialState } from "./connectionState.ts";
 import { useState, useReducer, useRef, useEffect } from "react";
@@ -10,7 +11,7 @@ import type { View } from "../plugin/contract.ts";
 import { publicCode } from "../plugin/errors.ts";
 type Reply<A extends Action> = A extends "revision"
   ? number
-  : A extends "usage" | "clear-usage" | "budget"
+  : A extends UsageAction
     ? import("../plugin/meter.ts").UsageReport
     : View;
 export async function send<A extends Action>(
