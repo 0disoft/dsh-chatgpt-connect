@@ -112,7 +112,7 @@ try {
       assert.ok(output.includes("PASS signed session"));
       assert.ok(output.includes("PASS agent loop"));
       console.log(
-        "Harness file edit, Bash, child activation, task claim and completion passed",
+        "Harness file edit, shell, child activation, task claim and completion passed",
       );
     }
     console.log("Harness profile passed:", mode);

@@ -56,7 +56,18 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm install --global --allow-scripts=pnpm pnpm@12.29.0
       - run: pnpm --version
-      - run: npm install --global --ignore-scripts @deepseek-ai/dsh@${{ matrix.dsh }}
+      - if: runner.os != 'Windows'
+        run: npm install --global --ignore-scripts @deepseek-ai/dsh@${{ matrix.dsh }}
+      - if: runner.os == 'Windows'
+        name: Install Harness in the runner temp directory
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'harness'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          '{"private":true}' | Set-Content (Join-Path $dir 'package.json')
+          pnpm --dir $dir add --ignore-scripts --config.node-linker=hoisted '@deepseek-ai/dsh@${{ matrix.dsh }}'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "DSH_ROOT=$(Join-Path $dir 'node_modules/@deepseek-ai/dsh')" | Out-File -FilePath $env:GITHUB_ENV -Append
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y gnome-keyring dbus-x11
       - if: runner.os == 'Linux'

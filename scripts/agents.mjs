@@ -55,8 +55,14 @@ export function fixture(ptc) {
     ["read", { file_path }],
     ["edit", { file_path, old_string: "before-42", new_string: "after-42" }],
     [
-      "bash",
-      { description: "Read the test fixture file", command: "cat probe.txt" },
+      process.platform === "win32" ? "pwsh" : "bash",
+      {
+        description: "Read the test fixture file",
+        command:
+          process.platform === "win32"
+            ? "Get-Content -LiteralPath probe.txt"
+            : "cat probe.txt",
+      },
     ],
     [
       "team_task_create",

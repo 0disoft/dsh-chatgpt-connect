@@ -1,5 +1,9 @@
 # Changes
 
+## 0.24.2
+
+- Exercise the native PowerShell tool on Windows and Bash on Linux and macOS in the Harness integration suite.
+
 ## 0.24.1
 
 - Allow concurrent Windows profile writers more time to acquire the SQLite lock.
