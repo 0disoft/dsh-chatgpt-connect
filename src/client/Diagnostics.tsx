@@ -27,9 +27,11 @@ export function Feedback({
         </p>
       ) : notice ? (
         <p className="cg-good">
-          {notice === "verified"
-            ? t("응답 테스트 통과", "Response verified")
-            : t("모델 목록을 동기화했어요.", "Models synced.")}
+          {notice === "tool-verified"
+            ? t("도구 호출 검사 통과", "Tool round trip verified")
+            : notice === "verified"
+              ? t("응답 테스트 통과", "Response verified")
+              : t("모델 목록을 동기화했어요.", "Models synced.")}
         </p>
       ) : busy ? (
         <p>{t("처리 중…", "Working…")}</p>

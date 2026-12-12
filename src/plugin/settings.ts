@@ -8,7 +8,7 @@ import {
   type Editor,
   type Agents,
 } from "./switch.ts";
-import type { UsageAction, View } from "./contract.ts";
+import { compatibleOptions, type UsageAction, type View } from "./contract.ts";
 import type { LlmResolvedModelInfo } from "@deepseek-ai/dsh-llm";
 export type Panel = {
   id: string;
@@ -71,10 +71,11 @@ export function modelView(
   models: LlmResolvedModelInfo[],
 ) {
   const values = panel ? prefs.options(panel.id) : undefined;
-  return models.map((m) => {
+  const rows = models.map((m) => {
     const raw = catalog.advertised(m.id);
     const opt = values?.get(m.id);
     return {
+      checks: catalog.checks.get(m.id),
       limit: raw?.context?.contextWindow,
       image: m.inputModalities?.includes("image") ?? false,
       defaultEffort: raw?.reasoning?.defaultEffort,
@@ -87,6 +88,13 @@ export function modelView(
       context: m.context?.contextWindow,
     };
   });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const incompatible = Array.from(values ?? []).flatMap(([model, saved]) =>
+    compatibleOptions(byId.get(model), saved).valid
+      ? []
+      : [{ model, ...saved }],
+  );
+  return { models: rows, incompatible };
 }
 export async function updateModel(
   op: string,
@@ -102,8 +110,27 @@ export async function updateModel(
     prefs.preset(panel.id, settings ?? "", model);
     return;
   }
+  if (op === "repair") {
+    const snapshot = await catalog.snapshot(false, signal, true);
+    if (!snapshot.auth || catalog.stale) throw Error("STALE");
+    const { models, incompatible } = modelView(
+      catalog,
+      prefs,
+      panel,
+      snapshot.models,
+    );
+    const saved = incompatible.find((x) => x.model === model);
+    if (!saved) throw Error("SESSION_CHANGED");
+    const plan = compatibleOptions(
+      models.find((x) => x.id === model),
+      saved,
+    );
+    prefs.configure(panel.id, model, plan.options);
+    catalog.reconfigure();
+    return;
+  }
   await catalog.resolve(model, signal, true);
-  if (op === "configure" || op === "preset") {
+  if (op === "configure" || op === "preset" || op === "edit-preset") {
     const raw = catalog.advertised(model);
     let value;
     try {
@@ -119,7 +146,8 @@ export async function updateModel(
       Object.keys(value).some(
         (k) =>
           !["context", "effort"].includes(k) &&
-          !(op === "preset" && k === "name"),
+          !(op !== "configure" && ["name", "description"].includes(k)) &&
+          !(op === "edit-preset" && ["source", "copy"].includes(k)),
       )
     )
       throw Error("INVALID_MODEL_OPTIONS");
@@ -137,9 +165,22 @@ export async function updateModel(
       !raw.reasoning?.efforts.some((e) => e.id === effort)
     )
       throw Error("INVALID_MODEL_OPTIONS");
-    if (op === "preset") {
+    if (op === "preset" || op === "edit-preset") {
       if (typeof value.name !== "string") throw Error("INVALID_REQUEST");
-      prefs.preset(panel.id, value.name, model, { context, effort });
+      if (
+        op === "edit-preset" &&
+        (typeof value.source !== "string" || typeof value.copy !== "boolean")
+      )
+        throw Error("INVALID_REQUEST");
+      prefs.preset(
+        panel.id,
+        value.name,
+        model,
+        { context, effort, description: value.description },
+        op === "edit-preset"
+          ? { source: value.source, copy: value.copy }
+          : undefined,
+      );
       return;
     }
     prefs.configure(panel.id, model, { context, effort });

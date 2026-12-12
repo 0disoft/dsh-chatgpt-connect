@@ -4,7 +4,7 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.21.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.22.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -22,7 +22,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.21.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.22.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
@@ -113,7 +113,9 @@ Argument fragments stream as progress. The adapter verifies the offered name, ID
 
 ### Choosing models
 
-Under **Model settings**, enter a task name and save up to 32 presets per registration. Saving keeps current defaults. **Apply preset** updates context and reasoning defaults for the specified model and selects it for the connection test. Choose your chat model in Harness separately. Unsupported presets stay visible for deletion. The latest catalog comparison shows changes between the last two distinct successful lists, including advertised context, reasoning options and image support. Local caps do not affect this comparison.
+Select a test model to compare advertised capabilities and effective defaults. **Test response** uses one request. **Test tool call** uses up to two plan requests after confirmation. It checks a simulated function call and a random result marker without executing generated code. A mismatch is a failed check, not proof that a model lacks tool support. The panel keeps the last completed text and tool results separately in memory for this profile. Changing accounts, capabilities or effective settings clears affected results. Restarting Harness clears the history. CLI tests run separately.
+
+Under **Model settings**, enter a task name and save up to 32 presets per registration. Saving keeps current defaults. **Apply preset** updates context and reasoning defaults for the specified model and selects it for the connection test. Choose your chat model in Harness separately. Use **Edit preset** to rename, change the target or edit the optional description (up to 160 characters). **Duplicate preset** saves a separate copy. Names must be unique when editing or copying. Review unsupported values before moving to another model. **Review saved settings** removes incompatible overrides only after confirmation. Removed models stay available for preset reassignment or deletion. The latest catalog comparison shows changes between the last two distinct successful lists, including advertised context, reasoning options and image support. Local caps do not affect this comparison.
 
 **Model filters** combine image support, minimum effective context and observed results for the selected usage period. Error filters count failures and rate limits. Speed and first-text rankings require at least three corresponding samples. They cannot measure answer quality.
 
@@ -191,8 +193,8 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 Windows support awaits native CI and desktop validation. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.21.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.21.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.22.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.22.0.tgz"
 ```
 
 Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
@@ -210,7 +212,7 @@ dsh-chatgpt-connect restore settings.json --account work --apply
 dsh-chatgpt-connect check-update
 ```
 
-The first restore previews counts. Applying replaces the destination alias, favorites, model settings, presets and local budgets in one transaction. Choose the destination explicitly and back it up first. Sign in separately. Existing recent selections, CLI overrides, catalog history and credentials stay on each device. Model overrides remain subject to the destination catalog. Version 1 files are plain JSON up to 8 MiB. Keep names and preferences private. Backup refuses to overwrite existing files.
+Preset descriptions are included in backups. Older readers can reject files containing the new optional description field. Keep a prior backup for downgrades. The first restore previews counts. Applying replaces the destination alias, favorites, model settings, presets and local budgets in one transaction. Choose the destination explicitly and back it up first. Sign in separately. Existing recent selections, CLI overrides, catalog history and credentials stay on each device. Model overrides remain subject to the destination catalog. Version 1 files are plain JSON up to 8 MiB. Keep names and preferences private. Backup refuses to overwrite existing files.
 
 Add `--include-usage` to both backup and restore to replace usage with the saved aggregates still within the last 30 UTC days. Without that flag on restore, existing usage is preserved even when the file includes it.
 
@@ -238,7 +240,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.21.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.22.0.tgz"
 dsh --profile demo --dump-config
 ```
 
@@ -271,7 +273,7 @@ The first two checks after installation require no account. The last command imp
 
 ## Upgrade verification
 
-To test a scoped 0.20.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
+To test a scoped 0.21.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
 
 ## Performance checks
 

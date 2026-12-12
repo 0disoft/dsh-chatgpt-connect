@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { filterModels, presetLimits } from "../plugin/contract.ts";
-import { Presets, CatalogChanges } from "./ModelTools.tsx";
+import { Presets } from "./Presets.tsx";
+import { CatalogChanges, Impact, CheckSummary } from "./ModelTools.tsx";
 import type { ConnectionState } from "./useConnection.ts";
 export function Models({
   t,
@@ -47,6 +48,7 @@ export function Models({
             </div>
           )}
           <CatalogChanges changes={state.changes} t={t} />
+          <Impact state={state} run={run} t={t} disabled={disabled} />
           <Presets state={state} run={run} t={t} disabled={disabled} />
           {state.models.length > 0 ? (
             <>
@@ -180,6 +182,7 @@ export function Models({
                         .filter(Boolean)
                         .join(" · ")}
                     </div>
+                    <CheckSummary model={m} t={t} ko={ko} />
                     <details className="cg-tune">
                       <summary>
                         {t("모델 설정", "Model settings")}
@@ -188,7 +191,14 @@ export function Models({
                           : ""}
                       </summary>
                       <form
-                        key={JSON.stringify([state.accountId, m])}
+                        key={JSON.stringify([
+                          state.accountId,
+                          m.id,
+                          m.limit,
+                          m.cap,
+                          m.effort,
+                          m.efforts,
+                        ])}
                         onSubmit={(e) => {
                           e.preventDefault();
                           const data = new FormData(e.currentTarget);
@@ -222,6 +232,11 @@ export function Models({
                             m.id,
                             JSON.stringify({
                               name: save ? name : undefined,
+                              description: save
+                                ? String(
+                                    data.get("description") ?? "",
+                                  ).trim() || undefined
+                                : undefined,
                               context: data.get("cap")
                                 ? Number(data.get("cap"))
                                 : undefined,
@@ -285,6 +300,14 @@ export function Models({
                             disabled={disabled}
                           />
                         </label>
+                        <label className="cg-description">
+                          {t("설명 · 작업 목적", "Description or purpose")}
+                          <input
+                            name="description"
+                            maxLength={presetLimits.descriptionLength}
+                            disabled={disabled}
+                          />
+                        </label>
                         <button disabled={disabled} name="save" type="submit">
                           {t("프리셋 저장", "Save preset")}
                         </button>
@@ -296,48 +319,9 @@ export function Models({
                   <p>{t("검색 결과가 없어요.", "No matching models.")}</p>
                 )}
               </div>
-              <strong>{t("모델 응답 테스트", "Connection test")}</strong>
-              <p className="cg-muted">
-                {t(
-                  "요청 1회가 플랜 한도나 크레딧을 사용해요. 기본 모델은 유지돼요.",
-                  "One short request uses plan allowance or credits. Your chat model stays unchanged.",
-                )}
-              </p>
-              <div className="cg-actions">
-                <select
-                  aria-label={t("테스트 모델", "Test model")}
-                  disabled={disabled}
-                  value={selected?.id}
-                  onChange={(e) => {
-                    choose(e.target.value);
-                    tell("");
-                  }}
-                >
-                  {state.models.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  disabled={disabled}
-                  data-step="test"
-                  className="cg-main"
-                  onClick={() => {
-                    if (
-                      confirm(
-                        t(
-                          "선택한 모델에 테스트 요청을 한 번 보낼까요?",
-                          "Send one test request to the selected model?",
-                        ),
-                      )
-                    )
-                      void run("test");
-                  }}
-                >
-                  {t("응답 테스트", "Test response")}
-                </button>
-              </div>
+              <ConnectionTest
+                {...{ t, ko, selected, disabled, state, choose, tell, run }}
+              />
             </>
           ) : (
             <p>
@@ -349,6 +333,84 @@ export function Models({
           )}
         </>
       )}
+    </>
+  );
+}
+
+function ConnectionTest({
+  t,
+  ko,
+  selected,
+  disabled,
+  state,
+  choose,
+  tell,
+  run,
+}: Pick<
+  ConnectionState,
+  "t" | "ko" | "selected" | "disabled" | "choose" | "tell" | "run"
+> & { state: NonNullable<ConnectionState["state"]> }) {
+  return (
+    <>
+      <strong>{t("모델 응답 테스트", "Connection test")}</strong>
+      <p className="cg-muted">
+        {t(
+          "응답 검사는 1회, 도구 검사는 최대 2회 플랜 한도나 크레딧을 사용해요. 모델이 제안한 코드는 실행하지 않아요.",
+          "Response checks use one plan request. Tool checks use up to two. No model-provided code runs.",
+        )}
+      </p>
+      <div className="cg-actions">
+        <select
+          aria-label={t("테스트 모델", "Test model")}
+          disabled={disabled}
+          value={selected?.id}
+          onChange={(e) => {
+            choose(e.target.value);
+            tell("");
+          }}
+        >
+          {state.models.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+        <button
+          disabled={disabled}
+          data-step="test"
+          className="cg-main"
+          onClick={() => {
+            if (
+              confirm(
+                t(
+                  "선택한 모델에 테스트 요청을 한 번 보낼까요?",
+                  "Send one test request to the selected model?",
+                ),
+              )
+            )
+              void run("test");
+          }}
+        >
+          {t("응답 테스트", "Test response")}
+        </button>
+        <button
+          disabled={disabled || !selected}
+          onClick={() => {
+            if (
+              confirm(
+                t(
+                  "도구 호출과 결과 전달을 검사할까요? 플랜 요청을 최대 2회 사용합니다.",
+                  "Check tool calling and result delivery? Uses up to two plan requests.",
+                ),
+              )
+            )
+              void run("test-tool");
+          }}
+        >
+          {t("도구 호출 검사", "Test tool call")}
+        </button>
+      </div>
+      {selected && <CheckSummary model={selected} t={t} ko={ko} detailed />}
     </>
   );
 }

@@ -19,7 +19,11 @@ export function accountingStatement(db: DatabaseSync, sql: string) {
   return statement;
 }
 
-export type Preset = ModelOptions & { name: string; model: string };
+export type Preset = ModelOptions & {
+  name: string;
+  model: string;
+  description?: string;
+};
 export const fields = [
   "dayTokens",
   "dayRequests",
@@ -42,6 +46,7 @@ export type Changes = {
 
 export const operationalSchema = `
 CREATE TABLE IF NOT EXISTS model_presets(id TEXT,name TEXT,model TEXT,cap INTEGER,effort TEXT,PRIMARY KEY(id,name)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS preset_notes(id TEXT,name TEXT,description TEXT NOT NULL,PRIMARY KEY(id,name),FOREIGN KEY(id,name) REFERENCES model_presets(id,name) ON DELETE CASCADE) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS local_limits(id TEXT PRIMARY KEY, limits TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS catalog_history(id TEXT PRIMARY KEY, current TEXT NOT NULL, previous TEXT);
 CREATE TABLE IF NOT EXISTS speed_daily(id TEXT,day TEXT,model TEXT,n INTEGER,output INTEGER,ms INTEGER,PRIMARY KEY(id,day,model)) WITHOUT ROWID;
@@ -87,11 +92,12 @@ export function setBudget(db: DatabaseSync, id: string, value: Budget) {
 export function presets(db: DatabaseSync, id: string): Preset[] {
   return db
     .prepare(
-      "SELECT name,model,cap AS context,effort FROM model_presets WHERE id=? ORDER BY name",
+      "SELECT name,model,cap AS context,effort,description FROM model_presets LEFT JOIN preset_notes USING(id,name) WHERE id=? ORDER BY name",
     )
     .all(id)
     .map((r) => ({
       name: String(r.name),
+      ...(r.description === null ? {} : { description: String(r.description) }),
       model: String(r.model),
       context: r.context === null ? undefined : Number(r.context),
       effort: r.effort === null ? undefined : String(r.effort),
@@ -102,7 +108,8 @@ export function preset(
   id: string,
   name: string,
   model: string,
-  options?: ModelOptions,
+  options?: ModelOptions & { description?: string },
+  edit?: { source: string; copy: boolean },
 ) {
   if (
     !name.trim() ||
@@ -112,6 +119,28 @@ export function preset(
   )
     throw Error("INVALID_REQUEST");
   if (options) {
+    const description = options.description;
+    if (
+      description !== undefined &&
+      (typeof description !== "string" ||
+        description.length > presetLimits.descriptionLength ||
+        /[\p{Cc}\p{Cf}]/u.test(description))
+    )
+      throw Error("INVALID_REQUEST");
+    if (edit) {
+      const all = presets(db, id);
+      if (!all.some((p) => p.name === edit.source))
+        throw Error("SESSION_CHANGED");
+      if (edit.copy || name.trim() !== edit.source) {
+        if (all.some((p) => p.name === name.trim()))
+          throw Error("PRESET_EXISTS");
+        if (!edit.copy)
+          db.prepare("DELETE FROM model_presets WHERE id=? AND name=?").run(
+            id,
+            edit.source,
+          );
+      }
+    }
     if (
       presets(db, id).length >= presetLimits.count &&
       !db
@@ -126,6 +155,12 @@ export function preset(
       options.context ?? null,
       options.effort ?? null,
     );
+    if (description?.trim())
+      db.prepare("INSERT OR REPLACE INTO preset_notes VALUES(?,?,?)").run(
+        id,
+        name.trim(),
+        description.trim(),
+      );
   } else
     db.prepare(
       "DELETE FROM model_presets WHERE id=? AND name=? AND model=?",

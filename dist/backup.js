@@ -101,8 +101,10 @@ function validate(data, usage) {
         for (const row of list) {
             object(row, kind === "models"
                 ? "model,context,effort"
-                : "name,model,context,effort");
+                : "name,model,context,effort,description");
             text(row.model);
+            if (row.description !== undefined)
+                text(row.description, presetLimits.descriptionLength);
             const key = kind === "models" ? row.model : row.name;
             text(key, kind === "models" ? 512 : presetLimits.nameLength);
             requireValid(!seen.has(key) && key.trim() === key);

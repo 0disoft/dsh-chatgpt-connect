@@ -77,9 +77,17 @@ export function preferences(dir?: string, persistent = false) {
     budget: (id: string, value: ops.Budget) =>
       use((db) => transaction(db, () => ops.setBudget(db, slotId(id), value))),
     presets: (id: string) => use((db) => ops.presets(db, slotId(id))),
-    preset: (id: string, name: string, model: string, value?: ModelOptions) =>
+    preset: (
+      id: string,
+      name: string,
+      model: string,
+      value?: Parameters<typeof ops.preset>[4],
+      edit?: Parameters<typeof ops.preset>[5],
+    ) =>
       use((db) =>
-        transaction(db, () => ops.preset(db, slotId(id), name, model, value)),
+        transaction(db, () =>
+          ops.preset(db, slotId(id), name, model, value, edit),
+        ),
       ),
     observeCatalog: (
       id: string,

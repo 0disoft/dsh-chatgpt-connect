@@ -60,6 +60,19 @@ export function transition(prev: State, event: Event): State {
         data.connected !== prev.state?.connected ||
         op === "logout" ||
         op === "forget";
+      const probe =
+        prev.notice === "verified"
+          ? "text"
+          : prev.notice === "tool-verified"
+            ? "tool"
+            : undefined;
+      const staleProbe =
+        probe &&
+        !data.models.some(
+          (m) =>
+            m.checks?.[probe]?.passed &&
+            m.checks[probe]?.at === prev.state?.checkedAt,
+        );
       const keep =
         quiet &&
         !reset &&
@@ -67,17 +80,22 @@ export function transition(prev: State, event: Event): State {
         ["REVOCATION_UNCONFIRMED", "MISMATCH"].includes(prev.error);
       return {
         ...prev,
-        state: data,
+        state:
+          reset || data.checkedAt !== undefined
+            ? data
+            : { ...data, checkedAt: prev.state?.checkedAt },
         retrySeconds: data.retrySeconds,
         managing: prev.managing || op === "accounts",
         report: quiet && !reset ? prev.report : undefined,
         chosen: reset ? "" : prev.chosen,
         query: reset ? "" : prev.query,
         notice: data.verified
-          ? "verified"
+          ? op === "test-tool"
+            ? "tool-verified"
+            : "verified"
           : op === "sync" && !data.error
             ? "synced"
-            : reset
+            : reset || staleProbe
               ? ""
               : prev.notice,
         error:

@@ -1,5 +1,12 @@
 # Changes
 
+## 0.22.0
+
+- Compare model capabilities with effective defaults and inspect the last completed response and tool checks.
+- Confirm a web tool round trip using up to two plan requests. No code from the model runs.
+- Edit, rename, describe and duplicate presets. Review incompatible settings and transfer supported values to a replacement model.
+- Keep preset notes in a separate table and include them as optional backup fields. Earlier backups remain readable.
+
 ## 0.21.0
 
 - Separate catalog discovery, account renewal, shared lookups and local model options while preserving the adapter interface.

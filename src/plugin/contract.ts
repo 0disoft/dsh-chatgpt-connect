@@ -1,7 +1,15 @@
 import type { Preferences } from "./preferences.ts";
 import type { Report } from "./doctor.ts";
-export const presetLimits = { nameLength: 48, count: 32 } as const;
+export const presetLimits = {
+  nameLength: 48,
+  descriptionLength: 160,
+  count: 32,
+} as const;
+export type ProbeResults = Partial<
+  Record<"text" | "tool", { passed: boolean; at: number }>
+>;
 export interface View {
+  incompatible?: { model: string; context?: number; effort?: string }[];
   revision?: number;
   presets?: import("./operations.ts").Preset[];
   changes?: import("./operations.ts").Changes;
@@ -30,6 +38,7 @@ export interface View {
     limit?: number;
     image: boolean;
     defaultEffort?: string;
+    checks?: ProbeResults;
     cap?: number;
     effort?: string;
   }[];
@@ -38,6 +47,7 @@ export interface View {
   retrySeconds?: number;
   url?: string;
   verified?: boolean;
+  checkedAt?: number;
   report?: Report;
   revoked?: boolean | null;
 }
@@ -59,7 +69,10 @@ const actions = {
   switch: "account",
   rename: "account",
   test: "model",
+  "test-tool": "model",
+  "edit-preset": "model",
   configure: "model",
+  repair: "model",
   preset: "model",
   "delete-preset": "model",
   budget: "period",
@@ -147,7 +160,10 @@ export function parseRequest(
     list = read("list");
   if (
     !["", "0", "1"].includes(list) ||
-    (label && !["rename", "preset", "delete-preset", "budget"].includes(op)) ||
+    (label &&
+      !["rename", "preset", "edit-preset", "delete-preset", "budget"].includes(
+        op,
+      )) ||
     (settings && op !== "configure")
   )
     invalid();
@@ -189,17 +205,26 @@ export function rankModels<T extends { id: string }>(
 
 type TargetAction = ActionsFor<"model" | "account">;
 export type PanelArgs =
-  | [op: Exclude<PanelAction, TargetAction> | "test", quiet?: boolean]
+  | [
+      op: Exclude<PanelAction, TargetAction> | "test" | "test-tool",
+      quiet?: boolean,
+    ]
   | [
       op: Exclude<
         TargetAction,
-        "configure" | "preset" | "delete-preset" | "rename" | "test"
+        | "configure"
+        | "preset"
+        | "edit-preset"
+        | "delete-preset"
+        | "rename"
+        | "test"
+        | "test-tool"
       >,
       quiet: boolean,
       target: string,
     ]
   | [
-      op: "configure" | "preset" | "delete-preset" | "rename",
+      op: "configure" | "preset" | "edit-preset" | "delete-preset" | "rename",
       quiet: boolean,
       target: string,
       value: string,
@@ -231,4 +256,26 @@ export function filterModels(
   if (mode === "speed")
     visible.sort((a, b) => samples.get(b.id)!.tps! - samples.get(a.id)!.tps!);
   return visible;
+}
+
+export function compatibleOptions(
+  model: View["models"][number] | undefined,
+  saved: { context?: number; effort?: string },
+) {
+  const missing = !model;
+  const contextConflict =
+    saved.context !== undefined &&
+    (!model?.limit || saved.context > model.limit);
+  const effortConflict =
+    saved.effort !== undefined && !model?.efforts.includes(saved.effort);
+  return {
+    missing,
+    contextConflict,
+    effortConflict,
+    valid: !missing && !contextConflict && !effortConflict,
+    options: {
+      context: contextConflict ? undefined : saved.context,
+      effort: effortConflict ? undefined : saved.effort,
+    },
+  };
 }

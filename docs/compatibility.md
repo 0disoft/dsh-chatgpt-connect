@@ -26,7 +26,7 @@ A runner pass covers that runner only. Check the desktop session and keyring pro
 - **LOGIN_REQUIRED** — Sign in through the correct profile. A failed model request requires an explicit retry.
 - **Upgrade failure** — Stop the profile, retain its configuration and private data, and install the previous verified archive into the same profile. Restart and check the selected account and model. Do not use Forget for rollback. Named profiles need 0.10 or later. Earlier versions can ignore newer preferences.
 
-The transition suite covers 0.10.0 through 0.20.0. The first version predates aliases. The suite checks compatible alias edits, keyring registration identity, profile patches and survival of newer model settings and usage after rollback and reinstall.
+The transition suite covers 0.10.0 through 0.21.0. The first version predates aliases. The suite checks compatible alias edits, keyring registration identity, profile patches and survival of newer model settings and usage after rollback and reinstall.
 
 
 ## Windows acceptance

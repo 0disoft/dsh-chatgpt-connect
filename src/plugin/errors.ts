@@ -32,6 +32,10 @@ export const hints = {
     "브라우저를 열지 못했어요. 실행 옵션 없이 다시 로그인하세요.",
     "Cannot launch the browser. Retry login without a browser flag.",
   ],
+  PRESET_EXISTS: [
+    "같은 이름의 프리셋이 있어요. 다른 이름을 입력하세요.",
+    "A preset with that name already exists. Choose a different name.",
+  ],
   INVALID_MODEL_OPTIONS: [
     "모델의 컨텍스트 한도와 지원 추론 수준을 확인하세요.",
     "Check the model context limit and supported reasoning levels.",

@@ -43,7 +43,7 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
             const result = await catalog.snapshot(force, signal, local);
             if (!result.auth)
                 return { connected: false, pending, models: [] };
-            base.models = modelView(catalog, prefs, panel, result.models);
+            Object.assign(base, modelView(catalog, prefs, panel, result.models));
             base.updated = catalog.updated;
             if (catalog.stale)
                 base.error = "STALE";
@@ -150,8 +150,10 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
                     if (!accounts)
                         return invalid();
                     return await accounts(op, target, label, signal);
+                case "edit-preset":
                 case "preset":
                 case "delete-preset":
+                case "repair":
                 case "configure":
                 case "favorite":
                 case "unfavorite":
@@ -167,11 +169,17 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
                     return await diagnostic(signal);
                 case "sync":
                     return await view(true, signal);
+                case "test-tool":
                 case "test": {
                     if (!model)
                         return invalid();
-                    const verified = await checkModel(catalog, model, false, signal);
-                    return { ...(await view(false, signal)), verified };
+                    const verified = await checkModel(catalog, model, op === "test-tool", signal);
+                    const current = await view(false, signal);
+                    const checkedAt = catalog.checks.get(model)?.[op === "test-tool" ? "tool" : "text"]
+                        ?.at;
+                    if (checkedAt === undefined)
+                        throw Error("SESSION_CHANGED");
+                    return { ...current, verified, checkedAt };
                 }
                 default:
                     op;

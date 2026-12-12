@@ -6,7 +6,7 @@ export function Setup({
   report,
   pending,
   disabled,
-  notice,
+  selected,
   errorCode,
 }: ConnectionState) {
   const checks = report?.checks;
@@ -68,7 +68,7 @@ export function Setup({
         </li>
         <li>
           {t("응답 확인", "Response check")} —{" "}
-          {notice === "verified"
+          {selected?.checks?.text?.passed
             ? t("통과", "Passed")
             : t(
                 "선택 사항 · 플랜 요청 1회 사용",

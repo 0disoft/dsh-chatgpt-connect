@@ -56,7 +56,7 @@ export function Usage({
       clearInterval(timer);
       request.current?.abort();
     };
-  }, [days, state?.verified, state?.revision]);
+  }, [days, state?.checkedAt, state?.revision]);
   const clearing = useRef(false);
   const v = data?.totals;
   const max = Math.max(1, ...(data?.daily.map((d) => d.total) ?? []));

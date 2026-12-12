@@ -292,9 +292,33 @@ try {
   await row.getByLabel("Context limit").fill("64000");
   await row.getByLabel("Reasoning effort").selectOption("low");
   await row.getByLabel("Preset name").fill("분석");
+  await row.getByLabel("Description or purpose").fill("Review settings");
   await row.getByRole("button", { name: "Save preset" }).click();
   await page.getByText(/Task presets/).click();
   await visible("분석");
+  await visible("Review settings");
+  await click("Edit preset");
+  await page.getByLabel("Save as", { exact: true }).fill("개발");
+  await click("Save changes");
+  await visible("개발");
+  assert.equal(await page.getByText("분석", { exact: true }).count(), 0);
+  await click("Duplicate preset");
+  await page.getByLabel("Save as", { exact: true }).fill("분석");
+  await page.getByLabel("Target model").selectOption("gpt-6.3-terra");
+  await page.getByLabel("Task description").fill("Converted settings");
+  await click("Save copy");
+  await visible("Converted settings");
+  const copy = page
+    .locator(".cg-compare")
+    .filter({ hasText: "Converted settings" });
+  await copy.getByText(/gpt-6.3-terra/).waitFor();
+  page.once("dialog", (d) => d.accept());
+  await copy
+    .getByRole("button", { name: "Delete preset", exact: true })
+    .click();
+  await copy.waitFor({ state: "hidden" });
+  await visible("개발");
+  console.log("Preset rename, description and cross-model duplication passed");
   assert.equal(await row.getByText(/Custom/).count(), 0);
   await click("Apply preset");
   await row.getByText(/Custom/).waitFor();
@@ -443,7 +467,10 @@ try {
     const content = readFileSync(await file.path(), "utf8");
     if (extension === "csv") assert.match(content, /"model".*"gpt-6.3-sol"/);
     else assert.equal(JSON.parse(content).limits.dayRequests, 1);
-    assert.doesNotMatch(content, /test-access|example.com|분석/);
+    assert.doesNotMatch(
+      content,
+      /test-access|example.com|분석|개발|Review settings/,
+    );
   }
   console.log("Presets, image filter, budget alert and both exports passed");
   await usage.getByRole("button", { name: "30 days", exact: true }).click();
@@ -483,6 +510,38 @@ try {
   await click("사용량 기록 삭제");
   await visible("이 기간의 요청이 없어요.");
   console.log("Local usage, date range, token totals and deletion passed");
+  const details = page.locator(".cg-card.cg-probes");
+  await details.getByText(/응답 · 통과/).waitFor();
+  await details.getByText(/도구 · 미검사/).waitFor();
+  page.once("dialog", (d) => d.dismiss());
+  await click("도구 호출 검사");
+  await details.getByText(/도구 · 미검사/).waitFor();
+  page.once("dialog", (d) => d.accept());
+  await click("도구 호출 검사");
+  await visible("도구 호출 검사 통과");
+  await details.getByText(/도구 · 통과/).waitFor();
+  assert.equal(external.usage("work").totals.requests, 2);
+  if (process.env.PROBE_PREVIEW)
+    await details.screenshot({ path: resolve(process.env.PROBE_PREVIEW) });
+  console.log("Web tool round trip and request accounting passed");
+  external.configure("work", "gpt-6.3-sol", {
+    context: 900000,
+    effort: "high",
+  });
+  const review = page.getByText(/검토할 모델 설정/);
+  await review.waitFor({ timeout: 5000 });
+  await details.getByText(/도구 · 미검사/).waitFor();
+  await details.getByText(/응답 · 미검사/).waitFor();
+  await review.click();
+  await page.getByText(/컨텍스트 한도 변경/).waitFor();
+  page.once("dialog", (d) => d.accept());
+  await click("호환되는 값만 유지");
+  await review.waitFor({ state: "hidden" });
+  assert.deepEqual(external.options("work").get("gpt-6.3-sol"), {
+    context: undefined,
+    effort: "high",
+  });
+  console.log("Invalidated old checks and preserved compatible effort");
   await page.getByText("Models", { exact: true }).first().click();
   await click("계정 관리");
   await visible("연결됨");

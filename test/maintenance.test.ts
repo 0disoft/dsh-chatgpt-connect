@@ -405,3 +405,31 @@ test("restore ages all three usage tables against the destination UTC day", (t) 
       ["boundary"],
     );
 });
+
+test("preset rename rolls back the original and its note when writing the new note fails", (t) => {
+  const { p, dir } = setup(t);
+  p.preset("work", "분석", "sample", { description: "original", context: 500 });
+  const before = p.presets("work");
+  const revision = p.revision("work");
+  const db = new DatabaseSync(join(dir, "preferences.sqlite"));
+  try {
+    db.exec(
+      "CREATE TRIGGER block_note BEFORE INSERT ON preset_notes BEGIN SELECT RAISE(ABORT,'reject note'); END;",
+    );
+    assert.throws(
+      () =>
+        p.preset(
+          "work",
+          "new",
+          "other",
+          { description: "replacement" },
+          { source: "분석", copy: false },
+        ),
+      /reject note/,
+    );
+    assert.deepEqual(p.presets("work"), before);
+    assert.equal(p.revision("work"), revision);
+  } finally {
+    db.close();
+  }
+});

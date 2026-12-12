@@ -45,7 +45,7 @@ export function preferences(dir, persistent = false) {
         restore: (id, data, apply = false, usage = false) => use((db) => transaction(db, () => restore(db, slotId(id), data, apply, usage))),
         budget: (id, value) => use((db) => transaction(db, () => ops.setBudget(db, slotId(id), value))),
         presets: (id) => use((db) => ops.presets(db, slotId(id))),
-        preset: (id, name, model, value) => use((db) => transaction(db, () => ops.preset(db, slotId(id), name, model, value))),
+        preset: (id, name, model, value, edit) => use((db) => transaction(db, () => ops.preset(db, slotId(id), name, model, value, edit))),
         observeCatalog: (id, models) => use((db) => transaction(db, () => ops.observeCatalog(db, slotId(id), models))),
         changes: (id) => use((db) => ops.changes(db, slotId(id))),
         revision: (id) => use((db) => Number(db

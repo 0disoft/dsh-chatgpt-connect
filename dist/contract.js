@@ -1,4 +1,8 @@
-export const presetLimits = { nameLength: 48, count: 32 };
+export const presetLimits = {
+    nameLength: 48,
+    descriptionLength: 160,
+    count: 32,
+};
 // Browser-safe wire contract. The server still verifies peer ownership before parsing.
 const actions = {
     status: "none",
@@ -17,7 +21,10 @@ const actions = {
     switch: "account",
     rename: "account",
     test: "model",
+    "test-tool": "model",
+    "edit-preset": "model",
     configure: "model",
+    repair: "model",
     preset: "model",
     "delete-preset": "model",
     budget: "period",
@@ -79,7 +86,8 @@ export function parseRequest(headers, account) {
         invalid();
     const model = decode(read("model")), target = read("target"), label = decode(read("label")), settings = read("options"), list = read("list");
     if (!["", "0", "1"].includes(list) ||
-        (label && !["rename", "preset", "delete-preset", "budget"].includes(op)) ||
+        (label &&
+            !["rename", "preset", "edit-preset", "delete-preset", "budget"].includes(op)) ||
         (settings && op !== "configure"))
         invalid();
     if (actions[op] === "model") {
@@ -137,4 +145,20 @@ export function filterModels(list, stats, image, min, mode) {
     if (mode === "speed")
         visible.sort((a, b) => samples.get(b.id).tps - samples.get(a.id).tps);
     return visible;
+}
+export function compatibleOptions(model, saved) {
+    const missing = !model;
+    const contextConflict = saved.context !== undefined &&
+        (!model?.limit || saved.context > model.limit);
+    const effortConflict = saved.effort !== undefined && !model?.efforts.includes(saved.effort);
+    return {
+        missing,
+        contextConflict,
+        effortConflict,
+        valid: !missing && !contextConflict && !effortConflict,
+        options: {
+            context: contextConflict ? undefined : saved.context,
+            effort: effortConflict ? undefined : saved.effort,
+        },
+    };
 }

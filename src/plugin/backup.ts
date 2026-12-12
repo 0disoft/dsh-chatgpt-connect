@@ -85,7 +85,9 @@ export function readBackupFile(file: string): unknown {
       offset += n;
     }
     const final = fstatSync(fd, { bigint: true });
-    requireValid(final.size === opened.size && final.mtimeNs === opened.mtimeNs);
+    requireValid(
+      final.size === opened.size && final.mtimeNs === opened.mtimeNs,
+    );
     return JSON.parse(data.toString("utf8"));
   } finally {
     closeSync(fd);
@@ -138,9 +140,11 @@ function validate(data: unknown, usage: boolean) {
         row,
         kind === "models"
           ? "model,context,effort"
-          : "name,model,context,effort",
+          : "name,model,context,effort,description",
       );
       text(row.model);
+      if (row.description !== undefined)
+        text(row.description, presetLimits.descriptionLength);
       const key = kind === "models" ? row.model : row.name;
       text(key, kind === "models" ? 512 : presetLimits.nameLength);
       requireValid(!seen.has(key) && key.trim() === key);

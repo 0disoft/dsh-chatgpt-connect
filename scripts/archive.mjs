@@ -32,6 +32,7 @@ export function checkArchive(archive) {
     "package/dist/images.js",
     "package/dist/index.js",
     "package/dist/meter.js",
+    "package/dist/model-checks.js",
     "package/dist/operations.js",
     "package/dist/panel.js",
     "package/dist/payload.js",

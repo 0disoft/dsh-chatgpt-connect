@@ -10,7 +10,7 @@ import {
   parseRequest,
   requestHeaders,
 } from "../src/plugin/contract.ts";
-import { updateModel, usageAction } from "../src/plugin/settings.ts";
+import { updateModel, usageAction, modelView } from "../src/plugin/settings.ts";
 import { csv } from "../src/plugin/export.ts";
 function fixture(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), "ops-"));
@@ -222,4 +222,171 @@ test("CSV separates UTC days and model aggregates and quotes formula-like IDs", 
   assert.match(rows[2], /^"model"/);
   assert.ok(rows[2].includes('"\' =A1,""x"""'));
   assert.equal(data.models[0].model, ' =A1,"x"');
+});
+
+test("editing and copying presets preserves notes, prevents collisions and rolls back a rejected rename", async (t) => {
+  const p = fixture(t);
+  const c = new Catalog(
+    async () => ({ scope: "one", access: "fixture" }),
+    async () => Response.json({ models: [raw("a"), raw("b", 500)] }),
+  );
+  t.after(() => c.dispose());
+  await c.snapshot();
+  const edit = (model: string, data: object) =>
+    updateModel(
+      "edit-preset",
+      model,
+      JSON.stringify(data),
+      { id: "work" },
+      p,
+      c,
+    );
+  p.preset("work", "First", "a", { description: "Review", context: 700 });
+  const copy = {
+    source: "First",
+    name: "Copy",
+    copy: true,
+    description: "For B",
+    effort: "low",
+  };
+  await edit("b", copy);
+  const before = p.presets("work");
+  assert.equal(before.length, 2);
+  assert.equal(before[0].description, "For B");
+  assert.equal(before[1].description, "Review");
+  assert.equal(p.options("work").size, 0);
+  await assert.rejects(edit("a", { ...copy, copy: false }), /PRESET_EXISTS/);
+  await assert.rejects(
+    edit("b", { ...copy, name: "C", context: 700 }),
+    /INVALID_MODEL_OPTIONS/,
+  );
+  await assert.rejects(
+    edit("a", { ...copy, source: "Unknown" }),
+    /SESSION_CHANGED/,
+  );
+  await assert.rejects(
+    edit("a", { ...copy, name: "C", description: "x".repeat(161) }),
+    /INVALID_REQUEST/,
+  );
+  await assert.rejects(
+    edit("a", { ...copy, name: "C", description: "a\nb" }),
+    /INVALID_REQUEST/,
+  );
+  assert.deepEqual(p.presets("work"), before);
+  await edit("b", { ...copy, copy: false, name: "Moved" });
+  assert.deepEqual(
+    p.presets("work").map((x) => x.name),
+    ["Copy", "Moved"],
+  );
+  for (let i = 0; i < 30; i++) p.preset("work", "p" + i, "a", {});
+  await edit("a", { source: "Moved", copy: false, name: "Last" });
+  assert.equal(p.presets("work").length, 32);
+  await assert.rejects(
+    edit("a", { source: "Last", copy: true, name: "Extra" }),
+    /INVALID_REQUEST/,
+  );
+  assert.equal(p.presets("work").length, 32);
+  assert.deepEqual(p.presets("other"), []);
+});
+
+test("preset descriptions round trip and clear on overwrite, restore and forget", (t) => {
+  const p = fixture(t);
+  p.preset("work", "A", "a", { description: "한글 · review" });
+  const data = JSON.parse(JSON.stringify(p.backup("work")));
+  p.restore("other", data, true);
+  assert.equal(p.presets("other")[0].description, "한글 · review");
+  data.presets[0].description = 12;
+  assert.throws(() => p.restore("other", data, true), /INVALID_BACKUP/);
+  assert.equal(p.presets("other")[0].description, "한글 · review");
+  delete data.presets[0].description;
+  p.restore("other", data, true);
+  assert.equal(p.presets("other")[0].description, undefined);
+  p.preset("work", "A", "a", {});
+  assert.equal(p.presets("work")[0].description, undefined);
+  p.preset("work", "A", "a", { description: "private" });
+  p.forget("work");
+  p.preset("work", "A", "a", {});
+  assert.equal(p.presets("work")[0].description, undefined);
+});
+
+test("catalog changes report incompatible defaults and repair preserves supported fields only", async (t) => {
+  const prefs = fixture(t);
+  const panel = { id: "work" };
+  let models = [raw("a"), raw("b")];
+  const c = new Catalog(
+    async () => ({ scope: "work", access: "fixture" }),
+    async () => Response.json({ models }),
+  );
+  t.after(() => c.dispose());
+  c.options = () => prefs.options("work");
+  prefs.configure("work", "a", { context: 900, effort: "high" });
+  prefs.configure("work", "b", { effort: "low" });
+  await c.snapshot();
+  models = [raw("a", 500)];
+  const snap = await c.snapshot(true);
+  const impact = modelView(c, prefs, panel, snap.models);
+  assert.deepEqual(impact.incompatible.map((m) => m.model).sort(), ["a", "b"]);
+  assert.equal(prefs.options("work").get("a")?.context, 900);
+  const repair = (id: string) =>
+    updateModel("repair", id, undefined, panel, prefs, c);
+  await repair("a");
+  assert.equal(prefs.options("work").get("a")?.context, undefined);
+  assert.equal(prefs.options("work").get("a")?.effort, "high");
+  await repair("b");
+  assert.ok(!prefs.options("work").has("b"));
+  await assert.rejects(repair("a"), /SESSION_CHANGED/);
+});
+
+test("checks expire on effective or advertised changes, removal and account replacement", async (t) => {
+  let scope = "one",
+    models = [raw("a"), raw("b")];
+  const c = new Catalog(
+    async () => ({ scope, access: "fixture" }),
+    async () => Response.json({ models }),
+  );
+  t.after(() => c.dispose());
+  const start = async () =>
+    c.checks.begin(c.advertised("a")!, (await c.resolve("a")).model, "text");
+  await c.snapshot();
+  (await start())(true);
+  await c.snapshot(true);
+  assert.equal(c.checks.get("a")?.text?.passed, true);
+  c.options = () => new Map([["a", { context: 500 }]]);
+  c.reconfigure();
+  assert.equal(c.checks.get("a"), undefined);
+  (await start())(false);
+  assert.equal(c.checks.get("a")?.text?.passed, false);
+  const late = await start();
+  models = [raw("a", 900)];
+  await c.snapshot(true);
+  assert.equal(c.checks.get("a"), undefined);
+  assert.throws(() => late(true), /SESSION_CHANGED/);
+  (await start())(true);
+  scope = "two";
+  await c.snapshot(true);
+  assert.equal(c.checks.get("a"), undefined);
+  (await start())(true);
+  models = [raw("b")];
+  await c.snapshot(true);
+  assert.equal(c.checks.get("a"), undefined);
+});
+
+test("the web tool probe is a distinct model action and rejects conflicting or stale requests", () => {
+  const h = requestHeaders("test-tool", "work", "model/one");
+  const cmd = parseRequest(h, "work");
+  assert.equal(cmd.op, "test-tool");
+  assert.equal(cmd.model, "model/one");
+  assert.throws(() => parseRequest(h, "home"), /SESSION_CHANGED/);
+  assert.throws(
+    () => parseRequest({ ...h, "x-connect-options": "{}" }, "work"),
+    /INVALID_REQUEST/,
+  );
+  assert.throws(
+    () => parseRequest(requestHeaders("test-tool", "work"), "work"),
+    /INVALID_REQUEST/,
+  );
+  assert.throws(
+    () => parseRequest({ ...h, "x-connect-target": "other" }, "work"),
+    /INVALID_REQUEST/,
+  );
 });

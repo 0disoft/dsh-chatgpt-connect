@@ -73,8 +73,31 @@ export function apply(ctx) {
       assert.equal(url.pathname, "/v1/responses");
       const body = JSON.parse(init.body);
       assert.equal(body.model, "gpt-6.3-sol");
-      assert.equal(body.input.length, 1);
-      const text = body.input[0].content.match(/OK-[0-9a-f]{8}$/)[0];
+      const last = body.input.at(-1);
+      let item;
+      if (body.input[0].type === "additional_tools") {
+        assert.equal(body.input[0].tools[0].name, "run_code");
+        if (last.type === "function_call_output") {
+          assert.equal(last.call_id, "call_probe");
+          assert.match(last.output, /^OK-[0-9a-f]{8}$/);
+          item = {
+            type: "message",
+            content: [{ type: "output_text", text: last.output }],
+          };
+        } else {
+          assert.match(last.content, /Call run_code once/);
+          item = {
+            type: "function_call",
+            call_id: "call_probe",
+            name: "run_code",
+            arguments: JSON.stringify({ code: "1+1", description: "probe" }),
+          };
+        }
+      } else {
+        assert.equal(body.input.length, 1);
+        const text = body.input[0].content.match(/OK-[0-9a-f]{8}$/)[0];
+        item = { type: "message", content: [{ type: "output_text", text }] };
+      }
       return new Response(
         "data: " +
           JSON.stringify({
@@ -87,9 +110,7 @@ export function apply(ctx) {
                 output_tokens: 150,
                 output_tokens_details: { reasoning_tokens: 50 },
               },
-              output: [
-                { type: "message", content: [{ type: "output_text", text }] },
-              ],
+              output: [item],
             },
           }) +
           "\n\n",

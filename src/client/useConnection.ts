@@ -120,7 +120,7 @@ export function useConnection(compact: boolean) {
         op,
         signal,
         state?.accountId,
-        op === "test" ? selected?.id : target,
+        op === "test" || op === "test-tool" ? selected?.id : target,
         label,
         managing || op === "accounts",
       );
@@ -142,6 +142,7 @@ export function useConnection(compact: boolean) {
       delete data.url;
       dispatch({ type: "result", op, data, quiet });
       if (op === "configure" && !data.error) choose(target);
+      return true;
     } catch (e) {
       popup?.close();
       if (!signal.aborted) {

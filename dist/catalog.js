@@ -1,3 +1,4 @@
+import { ModelChecks } from "./model-checks.js";
 import { LlmError } from "@deepseek-ai/dsh-llm";
 export { request } from "./http.js";
 import { registration } from "./registry.js";
@@ -10,6 +11,7 @@ import { fetchModels } from "./catalog-source.js";
 export { parseCatalog } from "./catalog-source.js";
 export const session = registration("default").session;
 export class Catalog {
+    checks = new ModelChecks();
     cache = new CatalogCache();
     identity;
     send;
@@ -59,7 +61,9 @@ export class Catalog {
     }
     reconfigure(revision) {
         if (this.original) {
-            this.cache.models = this.project(this.original, true, revision);
+            const models = this.project(this.original, true, revision);
+            this.checks.reconcile(this.byId, models);
+            this.cache.models = models;
             this.notify();
         }
     }
@@ -113,6 +117,7 @@ export class Catalog {
         this.identity.reset(scope);
         const had = this.cache.models !== undefined;
         this.cache.clear();
+        this.checks.clear();
         this.original = undefined;
         this.byId.clear();
         this.applied = undefined;
@@ -167,9 +172,10 @@ export class Catalog {
                 this.onDiscovery?.(original);
             }
             catch { }
+            const models = this.project(original);
             this.original = original;
             this.byId = new Map(original.map((m) => [m.id, m]));
-            const models = this.project(original);
+            this.checks.reconcile(this.byId, models);
             if (this.cache.store(models))
                 this.notify();
             return { auth: current, models };

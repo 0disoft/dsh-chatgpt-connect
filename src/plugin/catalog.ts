@@ -1,3 +1,4 @@
+import { ModelChecks } from "./model-checks.ts";
 import { LlmError, type LlmResolvedModelInfo } from "@deepseek-ai/dsh-llm";
 import type { Attachments } from "./images.ts";
 import type { ModelOptions } from "./preferences.ts";
@@ -21,6 +22,7 @@ export type { Session, Source } from "./catalog-session.ts";
 export const session: Source = registration("default").session;
 
 export class Catalog {
+  readonly checks = new ModelChecks();
   private readonly cache = new CatalogCache();
   private readonly identity: CatalogSession;
   readonly send: typeof fetch;
@@ -74,7 +76,9 @@ export class Catalog {
   }
   reconfigure(revision?: number) {
     if (this.original) {
-      this.cache.models = this.project(this.original, true, revision);
+      const models = this.project(this.original, true, revision);
+      this.checks.reconcile(this.byId, models);
+      this.cache.models = models;
       this.notify();
     }
   }
@@ -132,6 +136,7 @@ export class Catalog {
     this.identity.reset(scope);
     const had = this.cache.models !== undefined;
     this.cache.clear();
+    this.checks.clear();
     this.original = undefined;
     this.byId.clear();
     this.applied = undefined;
@@ -200,10 +205,10 @@ export class Catalog {
       try {
         this.onDiscovery?.(original);
       } catch {}
+      const models = this.project(original);
       this.original = original;
       this.byId = new Map(original.map((m) => [m.id, m]));
-      const models = this.project(original);
-
+      this.checks.reconcile(this.byId, models);
       if (this.cache.store(models)) this.notify();
       return { auth: current, models };
     } catch (error) {
