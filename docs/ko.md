@@ -4,12 +4,14 @@ DeepSeek Harness에서 ChatGPT 계정을 브라우저로 연결해 모델을 선
 
 ## 처음 연결하기
 
+연결 가이드는 현재 단계에 따라 로그인, 동기화 또는 응답 검사 버튼으로 이동합니다. 진단 실행은 추론 요청 없이 하네스, 공급자 등록 및 키링 상태를 확인합니다. 모델이 준비되면 가이드가 접힙니다. 기본 `openai-codex` 경로에는 별도의 설정이 필요합니다. 계정 목록을 열어 둔 상태는 해당 탭에만 기억하며 설정을 다시 열면 현재 프로필을 조회합니다.
+
 1. `dsh --version`으로 설치 버전을 확인합니다. 0.2.2-rc.5는 검증된 버전이고 0.3.0-alpha.1은 실험 지원 버전입니다.
 2. 같은 릴리스의 설치 파일과 SHA256SUMS를 한 폴더에 보관합니다. Linux에서는 해당 폴더에서 다음 명령을 실행합니다. 예시는 web 프로필을 사용합니다.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.19.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.20.0.tgz"
 dsh web --host 127.0.0.1 --port 3081
 ```
 
@@ -31,8 +33,8 @@ dsh web --host 127.0.0.1 --port 3081
 PowerShell에서 설치 파일의 SHA256을 확인한 뒤 설치합니다. 설치한 프로필의 CLI에서 `login --browser`를 실행하면 기본 브라우저를 엽니다. Windows 실기기 검증은 아직 진행 전입니다.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.19.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.19.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.20.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.20.0.tgz"
 ```
 
 긴 인증 정보는 암호화한 뒤 자격 증명 관리자에 나눠 저장합니다. 이전 버전은 이 형식을 읽지 못하므로 다운그레이드하기 전에 현재 버전에서 로그아웃하세요. 삭제된 계정을 가리키던 CLI는 자동으로 다른 계정을 사용하지 않습니다. `account use <id>`로 계정을 선택하거나 `account reset`으로 프로필 기본값을 사용하세요.

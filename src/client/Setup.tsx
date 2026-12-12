@@ -1,0 +1,98 @@
+import type { ConnectionState } from "./useConnection.ts";
+
+export function Setup({
+  t,
+  state,
+  report,
+  pending,
+  disabled,
+  notice,
+  errorCode,
+}: ConnectionState) {
+  const checks = report?.checks;
+  const ready =
+    !!state?.connected && !!state.models.length && state.error !== "STALE";
+  const environment = checks && [
+    checks.installation,
+    checks.compatibility,
+    checks.provider,
+    checks.keyring,
+  ];
+  const failed = environment?.includes("failed");
+  const issue =
+    failed || !state || errorCode === "KEYRING" || errorCode === "UNAVAILABLE";
+  const [target, action] = issue
+    ? ["doctor", t("진단으로 이동", "Review diagnostics")]
+    : !state.connected
+      ? ["login", t("로그인으로 이동", "Go to sign-in")]
+      : !ready
+        ? ["sync", t("모델 동기화로 이동", "Go to model sync")]
+        : ["test", t("응답 테스트로 이동", "Go to response test")];
+  const complete = ready && !issue && !pending && !report?.error;
+  return (
+    <details className="cg-steps" key={String(complete)} open={!complete}>
+      <summary>
+        {complete
+          ? t(
+              "채팅에서 chatgpt-connect 모델을 선택하세요",
+              "Choose a chatgpt-connect model in chat",
+            )
+          : t("ChatGPT 연결 가이드", "ChatGPT setup")}
+      </summary>
+      <p>
+        {t(
+          "기본 openai-codex와 로그인 설정이 달라요. 채팅에서는 chatgpt-connect 경로를 사용하세요.",
+          "Use chatgpt-connect in chat. The built-in openai-codex route has separate credentials.",
+        )}
+      </p>
+      <ol>
+        <li>
+          {t("하네스 · 공급자 · 키링", "Harness · provider · keyring")} —{" "}
+          {failed
+            ? t("진단 결과 확인 필요", "Review failed checks")
+            : environment?.every((x) => x === "ok")
+              ? t("진단 통과", "Checks passed")
+              : t("진단에서 확인 가능", "Run diagnostics to verify")}
+        </li>
+        <li>
+          {t("계정 승인", "Account consent")} —{" "}
+          {pending
+            ? t("브라우저 확인 중", "Waiting for browser")
+            : state?.connected
+              ? t("완료", "Approved")
+              : t("로그인 필요", "Sign in required")}
+        </li>
+        <li>
+          {t("모델 탐색", "Model discovery")} — {state?.models.length ?? 0}
+          {state?.error === "STALE" && t(" (이전 목록)", " (cached)")}
+        </li>
+        <li>
+          {t("응답 확인", "Response check")} —{" "}
+          {notice === "verified"
+            ? t("통과", "Passed")
+            : t(
+                "선택 사항 · 플랜 요청 1회 사용",
+                "Optional · uses one plan request",
+              )}
+        </li>
+      </ol>
+      {!pending && (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={(event) => {
+            const button = event.currentTarget
+              .closest(".cgpc")
+              ?.querySelector<HTMLButtonElement>(
+                `button[data-step="${target}"]`,
+              );
+            button?.focus();
+            button?.scrollIntoView({ block: "center" });
+          }}
+        >
+          {action}
+        </button>
+      )}
+    </details>
+  );
+}

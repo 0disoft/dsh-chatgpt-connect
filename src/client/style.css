@@ -317,3 +317,16 @@
 .cgpc .cg-tune select {
   max-width: 100%;
 }
+.cgpc .cg-steps summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.cgpc .cg-steps ol {
+  padding-inline-start: 22px;
+  margin: 8px 0;
+  line-height: 1.8;
+}
+.cgpc button[data-step]:focus {
+  outline: 2px solid #6599ee;
+  outline-offset: 3px;
+}

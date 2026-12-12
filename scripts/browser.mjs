@@ -20,6 +20,7 @@ const profile = join(env.DSH_HOME, "profiles/web");
 const manifest = JSON.parse(readFileSync("package.json"));
 const file = join(root, "bundle.tgz");
 let server, browser, store, primary, added;
+const trace = [];
 try {
   copyFileSync(
     manifest.name.replace(/^@/, "").replace("/", "-") +
@@ -87,7 +88,28 @@ try {
   );
   const page = await context.newPage();
   page.setDefaultTimeout(35000);
+  const operations = new Set([
+    "add",
+    "reconnect",
+    "switch",
+    "status",
+    "accounts",
+    "cancel",
+    "login",
+    "local",
+    "remove",
+    "rename",
+  ]);
+  const record = (req, phase) => {
+    const action = req.headers()["x-connect-action"];
+    if (!operations.has(action)) return;
+    trace.push([Date.now(), action, phase]);
+    if (trace.length > 24) trace.shift();
+  };
+  page.on("request", (req) => record(req, "start"));
+  page.on("requestfailed", (req) => record(req, "aborted or failed"));
   page.on("response", async (r) => {
+    record(r.request(), r.status());
     if (r.url().endsWith("/chatgpt-connect/settings") && r.status() >= 400)
       console.log(
         "settings",
@@ -107,6 +129,14 @@ try {
   await page.getByText("ChatGPT", { exact: true }).first().click();
   await visible("연결 안 됨");
   await visible("work");
+  const guide = page.locator(".cg-steps");
+  await guide.getByText("ChatGPT 연결 가이드").waitFor();
+  assert.ok(await guide.evaluate((el) => el.open));
+  if (process.env.SETUP_PREVIEW)
+    await guide.screenshot({ path: resolve(process.env.SETUP_PREVIEW) });
+  await click("로그인으로 이동");
+  assert.equal(await page.locator("button[data-step=login]:focus").count(), 1);
+  await guide.getByText(/openai-codex/).waitFor();
   console.log("Korean section loaded for work");
   await click("진단 실행");
   await visible("LOGIN_REQUIRED");
@@ -134,6 +164,11 @@ try {
   });
   await click("Refresh status");
   await visible("Connected");
+  assert.equal(await guide.evaluate((el) => el.open), false);
+  await guide.locator("summary").click();
+  await click("Go to response test");
+  assert.equal(await page.locator("button[data-step=test]:focus").count(), 1);
+  await guide.locator("summary").click();
   const stale = await page.evaluate(async () => {
     const r = await fetch("./chatgpt-connect/settings", {
       method: "POST",
@@ -161,6 +196,20 @@ try {
   }
   await openAccounts();
   await visible("Sign in again");
+  // Recreate the panel as Harness does when it reconciles the profile.
+  await page.getByText("Models", { exact: true }).first().click();
+  await visible("Manage account");
+  const fresh = page.waitForResponse(
+    (r) =>
+      r.request().headers()["x-connect-action"] === "status" &&
+      r.request().headers()["x-connect-list"] === "1" &&
+      r.ok(),
+  );
+  await page.getByText("ChatGPT", { exact: true }).first().click();
+  assert.equal((await (await fresh).json()).accountId, "work");
+  await visible("Hide accounts");
+  await visible("Sign in again");
+  console.log("Account list restored from a fresh profile status");
   async function addAccount() {
     await openAccounts();
     const input = page.getByRole("textbox", { name: "New account ID" });
@@ -190,9 +239,12 @@ try {
     client_id: "added-client",
   }).toString();
   assert.equal((await fetch(callback, { redirect: "error" })).status, 200);
+  // The callback is acknowledged before the credential write and panel refresh.
   await approval.close();
   await page.bringToFront();
-  await openAccounts();
+  await page
+    .getByRole("button", { name: "Hide accounts", exact: true })
+    .waitFor();
   await visible("demo");
   assert.ok((await added.read()).grant);
   await page
@@ -263,7 +315,7 @@ try {
     ),
     click("Refresh status"),
   ]);
-  const switchTo = async (id) => {
+  const switchTo = async (id, expected) => {
     await openAccounts();
     const card = page
       .locator(".cg-entry[data-current=false]")
@@ -281,18 +333,19 @@ try {
     ]);
     console.log("Switch request", response.status(), Date.now() - start, "ms");
     assert.equal(response.status(), 200);
+    assert.equal((await response.json()).switched, expected);
     await page
       .locator(".cg-entry[data-current=true]")
       .filter({ hasText: id })
       .waitFor({ timeout: 35000 });
   };
-  await switchTo("default");
+  await switchTo("default", "default");
   assert.equal(await page.locator(".cg-star[aria-pressed=true]").count(), 0);
   assert.match(
     readFileSync(join(profile, "cordis.patch.yml"), "utf8"),
     /cgpc-web-fixture/,
   );
-  await switchTo("업무용");
+  await switchTo("업무용", "work");
   assert.match(
     readFileSync(join(profile, "cordis.patch.yml"), "utf8"),
     /accountId: work/,
@@ -432,6 +485,12 @@ try {
   console.log(
     "Browser verification passed: login cancellation, localization, account, catalog, search, response, Models footer, logout and reset",
   );
+} catch (error) {
+  console.error(
+    "Recent account requests (time, action, status)",
+    JSON.stringify(trace),
+  );
+  throw error;
 } finally {
   await browser?.close();
   if (server?.exitCode === null) {

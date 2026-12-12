@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         dsh: ['0.2.2-rc.5', '0.3.0-alpha.1']
     steps:
       - if: runner.os == 'Windows'
@@ -59,14 +59,23 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y gnome-keyring dbus-x11
       - if: runner.os == 'Linux'
         run: dbus-run-session -- bash scripts/ci-linux.sh
-      - if: runner.os == 'Windows'
+      - if: runner.os != 'Linux'
         env:
           TEST_KEYRING: '1'
         shell: bash
         run: |
           npm run verify
           npm run upgrades
-          node scripts/browser.mjs
+          npm run verify:browser
+      - name: Verify local npm tarball (no publication)
+        shell: bash
+        run: |
+          set -euo pipefail
+          package="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          npm install --ignore-scripts --prefix "$RUNNER_TEMP/connect-install" ./*.tgz
+          node "$RUNNER_TEMP/connect-install/node_modules/$package/dist/cli.js" --version | grep -Fx "$version"
+          cmp icon.svg "$RUNNER_TEMP/connect-install/node_modules/$package/icon.svg"
       - run: git diff --exit-code -- dist
       - shell: bash
         run: node scripts/release.mjs "v$(node -p "require('./package.json').version")"

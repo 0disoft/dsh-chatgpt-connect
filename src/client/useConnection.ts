@@ -1,3 +1,4 @@
+import { panelRequests, confirmProfile } from "./requests.ts";
 import {
   rankModels,
   requestHeaders,
@@ -50,6 +51,8 @@ function initial() {
   return navigator.language.startsWith("ko");
 }
 export function useConnection(compact: boolean) {
+  const listKey =
+    "dsh-chatgpt-connect.accounts." + (compact ? "footer" : "panel");
   const [ko, language] = useState(initial),
     [expanded, expand] = useState(!compact);
   const [
@@ -65,14 +68,24 @@ export function useConnection(compact: boolean) {
       managing,
     },
     dispatch,
-  ] = useReducer(transition, initialState);
+  ] = useReducer(transition, initialState, (base) => {
+    try {
+      return { ...base, managing: sessionStorage.getItem(listKey) === "open" };
+    } catch {
+      return base;
+    }
+  });
+  useEffect(() => {
+    try {
+      if (managing) sessionStorage.setItem(listKey, "open");
+      else sessionStorage.removeItem(listKey);
+    } catch {}
+  }, [managing, listKey]);
   const manage = (value: boolean) => dispatch({ type: "manage", value });
   const filter = (value: string) => dispatch({ type: "query", value });
   const choose = (value: string) => dispatch({ type: "chosen", value });
   const tell = (value: string) => dispatch({ type: "notice", value });
-  const seq = useRef(0);
-  const inFlight = useRef(false);
-  const request = useRef<AbortController | null>(null);
+  const [requests] = useState(panelRequests);
   const failures = useRef(0);
   const authTab = useRef<Window | null>(null);
   const t = (k: string, e: string) => (ko ? k : e);
@@ -91,12 +104,8 @@ export function useConnection(compact: boolean) {
   const errorCode = error || state?.error;
   async function run(...args: PanelArgs) {
     const [op, quiet = false, target = "", label = ""] = args;
-    if (quiet && inFlight.current) return;
-    request.current?.abort();
-    const controller = new AbortController();
-    request.current = controller;
-    inFlight.current = true;
-    const ticket = ++seq.current;
+    const signal = requests.start(quiet);
+    if (!signal) return;
     if (!quiet) {
       dispatch({ type: "begin", op });
     }
@@ -114,36 +123,18 @@ export function useConnection(compact: boolean) {
       }
       let data = await send(
         op,
-        controller.signal,
+        signal,
         state?.accountId,
         op === "test" ? selected?.id : target,
         label,
         managing || op === "accounts",
       );
       if (data.switched) {
-        const id = data.switched;
-        // The settings owner is replaced when DSH reconciles the profile.
-        for (let i = 0; i < 12; i++) {
-          if (controller.signal.aborted) return;
-          try {
-            const next = await send(
-              "status",
-              controller.signal,
-              "",
-              "",
-              "",
-              true,
-            );
-            if (next.accountId === id) {
-              data = next;
-              break;
-            }
-          } catch {}
-          await new Promise((r) => setTimeout(r, 250));
-        }
-        if (data.switched) throw Error("SESSION_CHANGED");
+        data = await confirmProfile(data.switched, signal, (readSignal) =>
+          send("status", readSignal, "", "", "", true),
+        );
       }
-      if (ticket !== seq.current) {
+      if (signal.aborted) {
         popup?.close();
         return;
       }
@@ -158,7 +149,7 @@ export function useConnection(compact: boolean) {
       if (op === "configure" && !data.error) choose(target);
     } catch (e) {
       popup?.close();
-      if (ticket === seq.current) {
+      if (!signal.aborted) {
         failures.current++;
         const wait =
           e instanceof Error && "retrySeconds" in e
@@ -174,19 +165,13 @@ export function useConnection(compact: boolean) {
         });
       }
     } finally {
-      if (ticket === seq.current) {
-        request.current = null;
-        dispatch({ type: "end" });
-        inFlight.current = false;
-      }
+      if (requests.finish(signal) && !quiet) dispatch({ type: "end" });
     }
   }
   useEffect(() => {
     if (expanded) void run("status");
     return () => {
-      seq.current++;
-      request.current?.abort();
-      inFlight.current = false;
+      requests.dispose();
     };
   }, [expanded]);
   useEffect(() => {
@@ -218,7 +203,7 @@ export function useConnection(compact: boolean) {
     }
     function visibility() {
       clearTimeout(timer);
-      if (!document.hidden && !inFlight.current) void poll();
+      if (!document.hidden && !requests.busy) void poll();
     }
     schedule();
     document.addEventListener("visibilitychange", visibility);
@@ -254,11 +239,15 @@ export function useConnection(compact: boolean) {
     const controller = new AbortController();
     let checking = false;
     async function poll() {
-      if (document.hidden || checking || inFlight.current) return;
+      if (document.hidden || checking || requests.busy) return;
       checking = true;
       try {
         const current = await send("revision", controller.signal, id);
-        if (!controller.signal.aborted && current !== revision)
+        if (
+          !controller.signal.aborted &&
+          !requests.busy &&
+          current !== revision
+        )
           await run("local", true);
       } catch {
       } finally {

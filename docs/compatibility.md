@@ -13,7 +13,7 @@ The matrix refers to Ubuntu x64 local testing with simulated identity and infere
 | --- | --- | --- |
 | Ubuntu | Secret Service, Chrome, native and PTC | Isolated D-Bus session, keyring and Harness |
 | Windows | Pending | Native credential store, process restart, Chrome, Native/PTC, upgrades and rollback |
-| macOS | Pending | Native Keychain round trip and rotation |
+| macOS | Pending | Native Keychain round trip, rotation, Chrome, Native/PTC and upgrades |
 
 A runner pass covers that runner only. Check the desktop session and keyring prompts before recommending an OS to users. Live Business authorization and model availability require separate consent.
 
@@ -26,7 +26,7 @@ A runner pass covers that runner only. Check the desktop session and keyring pro
 - **LOGIN_REQUIRED** — Sign in through the correct profile. A failed model request requires an explicit retry.
 - **Upgrade failure** — Stop the profile, retain its configuration and private data, and install the previous verified archive into the same profile. Restart and check the selected account and model. Do not use Forget for rollback. Named profiles need 0.10 or later. Earlier versions can ignore newer preferences.
 
-The transition suite covers 0.10.0 through 0.18.0. The first version predates aliases. The suite checks compatible alias edits, keyring registration identity, profile patches and survival of newer model settings and usage after rollback and reinstall.
+The transition suite covers 0.10.0 through 0.19.0. The first version predates aliases. The suite checks compatible alias edits, keyring registration identity, profile patches and survival of newer model settings and usage after rollback and reinstall.
 
 
 ## Windows acceptance

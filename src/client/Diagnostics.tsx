@@ -76,6 +76,7 @@ export function Diagnostics({
       <div className="cg-row">
         <strong>{t("연결 진단", "Diagnostics")}</strong>
         <button
+          data-step="doctor"
           disabled={disabled || pending}
           onClick={() => {
             setCopy("");

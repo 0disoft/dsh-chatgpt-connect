@@ -32,7 +32,11 @@ export function Models({
               {t("사용 가능한 모델", "Available models")} ·{" "}
               {state.models.length}
             </strong>
-            <button disabled={disabled} onClick={() => run("sync")}>
+            <button
+              disabled={disabled}
+              data-step="sync"
+              onClick={() => run("sync")}
+            >
               {t("동기화", "Sync models")}
             </button>
           </div>
@@ -317,6 +321,7 @@ export function Models({
                 </select>
                 <button
                   disabled={disabled}
+                  data-step="test"
                   className="cg-main"
                   onClick={() => {
                     if (

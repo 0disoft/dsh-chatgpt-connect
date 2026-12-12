@@ -6,4 +6,4 @@ printf '%s' "$(openssl rand -hex 16)" | gnome-keyring-daemon --unlock --componen
 export TEST_KEYRING=1
 npm run verify
 npm run upgrades
-node scripts/browser.mjs
+npm run verify:browser

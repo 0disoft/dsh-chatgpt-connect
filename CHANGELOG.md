@@ -1,5 +1,11 @@
 # Changes
 
+## 0.20.0
+
+- Guide first-time setup in Korean and English with shortcuts to the next step. Model tests remain opt-in.
+- Keep account lists open across panel remounts, serialize foreground actions and confirm switches through bounded status reads.
+- Exercise upgrades from 0.19.0, repeat browser qualification and check the installed npm archive in the host matrix.
+
 ## 0.19.0
 
 - Show a shared ChatGPT Connect icon in the installed plugin list and plugin market.

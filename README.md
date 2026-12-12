@@ -4,7 +4,7 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.19.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.20.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -22,10 +22,12 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.19.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.20.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
+
+The setup guide links to sign-in, model sync or the optional response test. Run diagnostics to check Harness, provider registration and the OS keyring without inference. The guide collapses once the account and catalog are ready. Only the account list's open/closed preference is kept in tab storage. Returning to settings reads the current profile again.
 
 The package name is **@0disoft/dsh-chatgpt-connect**. The unscoped npm package belongs to a different project. If your profile has our older local development bundle, remove that bundle before installing the scoped version. The keyring and registration location stay the same. To uninstall, forget the account first if you want to remove its credentials, then run `dsh plugin --profile web remove @0disoft/dsh-chatgpt-connect`.
 
@@ -83,7 +85,7 @@ Local usage shows average time from dispatch to the first event and first text, 
 
 A rejected access token triggers at most one renewal for that exact registration. Only catalog reads can retry automatically in the adapter. Inference failures return to the caller without a second POST. Check whether a tool produced side effects before retrying an interrupted turn.
 
-Run `TEST_KEYRING=1 npm run verify:release` on a Linux desktop with Secret Service and Chrome. Set PREVIOUS_BUNDLE to the prior compatible tarball path to additionally test upgrading and rolling back, then removing and reinstalling. These tests create disposable profiles. A GitHub Actions workflow covers portable checks on Windows, macOS and Linux when the repository is published. The CI jobs exercise native keyrings on all three OS families and Chrome on Linux and Windows. Check job results before claiming platform support.
+Run `TEST_KEYRING=1 npm run verify:release` on a Linux desktop with Secret Service and Chrome. Set PREVIOUS_BUNDLE to the prior compatible tarball path to additionally test upgrading and rolling back, then removing and reinstalling. Both browser passes must succeed. These tests use disposable profiles and simulated OpenAI responses. They do not certify a live account or a particular model. A GitHub Actions workflow covers portable checks on Windows, macOS and Linux when the repository is published. The CI jobs exercise native keyrings on all three OS families and Chrome on Linux, Windows and macOS. Check job results before claiming platform support.
 
 ### Web settings
 
@@ -189,8 +191,8 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 Windows support awaits native CI and desktop validation. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.19.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.19.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.20.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.20.0.tgz"
 ```
 
 Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
@@ -236,7 +238,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.19.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.20.0.tgz"
 dsh --profile demo --dump-config
 ```
 
@@ -269,7 +271,7 @@ The first two checks after installation require no account. The last command imp
 
 ## Upgrade verification
 
-To test a scoped 0.18.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
+To test a scoped 0.19.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
 
 ## Performance checks
 

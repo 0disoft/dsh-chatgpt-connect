@@ -103,6 +103,7 @@ export function Account({
           </button>
         ) : (
           <button
+            data-step="login"
             disabled={disabled || !state}
             className="cg-main"
             onClick={() => run("login")}

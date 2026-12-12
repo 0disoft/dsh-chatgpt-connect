@@ -1,3 +1,4 @@
+import { Setup } from "./Setup.tsx";
 import { Usage } from "./Usage.tsx";
 import { Accounts } from "./Accounts.tsx";
 import type { ComponentType } from "react";
@@ -87,19 +88,7 @@ function Panel({ compact = false }: { compact?: boolean }) {
       </div>
       {expanded && (
         <>
-          {!connection.active && connection.state && !connection.pending && (
-            <div className="cg-steps">
-              <strong>
-                {t("ChatGPT 연결 시작", "Connect your ChatGPT account")}
-              </strong>
-              <p>
-                {t(
-                  "1. 로그인하고 워크스페이스 선택 → 2. 모델 동기화 → 3. 채팅에서 ChatGPT Connect 모델 선택",
-                  "1. Sign in and select a workspace → 2. Sync models → 3. Choose a ChatGPT Connect model in chat",
-                )}
-              </p>
-            </div>
-          )}
+          {!compact && <Setup {...connection} />}
           <Account {...connection} />
           <Accounts key={connection.state?.accountId} {...connection} />
           <Feedback {...connection} />
