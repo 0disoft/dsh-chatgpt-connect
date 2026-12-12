@@ -1,3 +1,4 @@
+import { watchCatalog } from "./refresh.ts";
 import {
   LlmAdapter,
   LlmError,
@@ -99,8 +100,7 @@ export class ConnectAdapter extends LlmAdapter {
   ) {
     if (this.mock || provider !== route)
       return super.prepareCall(provider, id, signal);
-    const { auth, model } = await this.catalog.resolve(id, signal);
-    const scope = auth.scope;
+    const { scope, model } = await this.catalog.prepare(id, signal);
     return {
       model: structuredClone(model),
       stream: (options: GenerateOptions) =>
@@ -206,22 +206,11 @@ export function apply(ctx: Host, config: { mode?: string } = {}) {
       },
     });
   });
-  ctx.effect?.(() => {
-    let busy = false;
-    const timer = setInterval(async () => {
-      if (busy) return;
-      busy = true;
-      try {
-        await catalog.snapshot();
-      } catch {
-        ctx.logger.warn(
-          "ChatGPT Connect refresh unavailable. Check account status.",
-        );
-      } finally {
-        busy = false;
-      }
-    }, 60000);
-    timer.unref();
-    return () => clearInterval(timer);
-  });
+  ctx.effect?.(() =>
+    watchCatalog(catalog, () =>
+      ctx.logger.warn(
+        "ChatGPT Connect refresh unavailable. Check account status.",
+      ),
+    ),
+  );
 }

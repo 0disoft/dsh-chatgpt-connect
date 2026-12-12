@@ -12,9 +12,11 @@ export async function checkModel(
   catalog: Catalog,
   model: string,
   tool = false,
+  caller?: AbortSignal,
 ) {
   const marker = "OK-" + crypto.randomUUID().slice(0, 8);
-  const signal = AbortSignal.timeout(tool ? 120000 : 60000);
+  const deadline = AbortSignal.timeout(tool ? 120000 : 60000);
+  const signal = caller ? AbortSignal.any([caller, deadline]) : deadline;
   const { auth, model: info } = await catalog.resolve(model, signal);
   const options: GenerateOptions = {
     provider,

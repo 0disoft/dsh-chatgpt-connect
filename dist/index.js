@@ -1,3 +1,4 @@
+import { watchCatalog } from "./refresh.js";
 import { LlmAdapter, LlmError, } from "@deepseek-ai/dsh-llm";
 import { credential, mount } from "./web.js";
 import { publicCode } from "./errors.js";
@@ -72,8 +73,7 @@ export class ConnectAdapter extends LlmAdapter {
     async prepareCall(provider, id, signal) {
         if (this.mock || provider !== route)
             return super.prepareCall(provider, id, signal);
-        const { auth, model } = await this.catalog.resolve(id, signal);
-        const scope = auth.scope;
+        const { scope, model } = await this.catalog.prepare(id, signal);
         return {
             model: structuredClone(model),
             stream: (options) => generate(this.catalog, options, { scope, model }),
@@ -153,23 +153,5 @@ export function apply(ctx, config = {}) {
             },
         });
     });
-    ctx.effect?.(() => {
-        let busy = false;
-        const timer = setInterval(async () => {
-            if (busy)
-                return;
-            busy = true;
-            try {
-                await catalog.snapshot();
-            }
-            catch {
-                ctx.logger.warn("ChatGPT Connect refresh unavailable. Check account status.");
-            }
-            finally {
-                busy = false;
-            }
-        }, 60000);
-        timer.unref();
-        return () => clearInterval(timer);
-    });
+    ctx.effect?.(() => watchCatalog(catalog, () => ctx.logger.warn("ChatGPT Connect refresh unavailable. Check account status.")));
 }

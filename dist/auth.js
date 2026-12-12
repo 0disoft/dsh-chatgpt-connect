@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-export const issuer = "https://auth.openai.com";
-export const api = "https://api.openai.com/v1";
+import { api, issuer } from "./transport.js";
+export { api, issuer, form } from "./transport.js";
 const dynamic = "dynamic_agent_client";
 const required = ["resource.invoke", "chatgpt.tokens.use.direct"];
 const random = () => randomBytes(32).toString("base64url");
@@ -166,14 +166,4 @@ export async function verifyIdentity(id, client, nonce, key = createRemoteJWKSet
         (payload.azp !== undefined && payload.azp !== client))
         throw Error("IDENTITY");
     return payload;
-}
-export async function form(path, fields) {
-    return fetch(issuer + "/api/accounts/oauth/" + path, {
-        method: "POST",
-        redirect: "error",
-        body: new URLSearchParams(fields),
-        signal: AbortSignal.timeout(20000),
-    }).catch((e) => {
-        throw Error(e?.name === "TimeoutError" ? "TIMEOUT" : "TRANSPORT");
-    });
 }

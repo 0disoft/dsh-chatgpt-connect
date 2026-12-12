@@ -194,7 +194,9 @@ export function account(store, { post = form, verify = verifyIdentity, delay = (
         logout,
         session: async (rejected) => {
             const grant = await current(true, rejected);
-            return grant ? { access: grant.access, scope: grant.scope } : null;
+            return grant
+                ? { access: grant.access, scope: grant.scope, expires: grant.expires }
+                : null;
         },
         access: async () => (await current()).access,
     };

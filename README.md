@@ -2,7 +2,7 @@
 
 An independent MIT-licensed plugin for DeepSeek Harness. Connect one ChatGPT account, discover its available models and use streamed text and tools in native or PTC mode.
 
-**v0.8.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.9.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -18,7 +18,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.8.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.9.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
@@ -50,7 +50,7 @@ Run `npm run test:web` on Ubuntu with an unlocked Secret Service and Google Chro
 
 ### Model behavior
 
-- Sign-in through the Harness triggers discovery immediately. External CLI session changes are picked up on the next lookup or within the one-minute background cycle. The in-memory catalog is revalidated every six hours. Concurrent lookups share one request. On transient service failure, the last valid catalog for that session can be reused with a one-minute retry interval. Logout and account changes invalidate it.
+- Sign-in through the Harness triggers discovery immediately. External CLI changes are checked before inference and during background refresh. A prepared request for a previous registration fails if the account has changed. The in-memory catalog is revalidated every six hours. Concurrent lookups share one request. On transient service failure, the last valid catalog for that session can be reused with a one-minute retry interval. Logout and account changes invalidate it.
 - Model names, context window and reasoning choices come from the visible catalog. Unknown models and unsupported reasoning choices fail explicitly. No fallback to a different provider or API key is permitted.
 - The adapter posts stateless, streamed text requests to the public Responses endpoint. It rebuilds conversation history, maps system instructions to developer messages, and excludes unsupported temperature and output limits. No server-side continuation ID is sent. The adapter reports cached input separately and never echoes raw HTTP errors.
 - Each turn sends the current Harness tool definitions as developer `additional_tools`. The adapter maps function calls and text results by call ID. Mock mode stays offline. The disconnected override disables both sign-in and inference.
@@ -106,7 +106,7 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 
 - The OS keyring holds the registration and current access and refresh tokens. The ID token is verified and discarded. On Linux an unlocked Secret Service is required. There is no plaintext or kernel-memory fallback. Verified on Ubuntu. Other platforms and their keyring size limits remain unverified.
 - The CLI and installed profiles under the same home directory share the same registration. Changing DSH_HOME alone does not isolate credentials. A random host identifier and an empty SQLite lock file live under `~/.config/dsh-chatgpt-connect`. Preserve the host ID while using a registration.
-- While the plugin is active outside mock mode, it checks every minute and refreshes within two minutes of expiry. Status and access also check on demand. A process lock serializes rotation. Temporary service failures preserve the session. Terminal errors clear the unusable tokens and require sign-in.
+- In account mode the background check starts after one minute. Healthy sessions schedule the next check by token renewal (two minutes before expiry) and catalog expiry, with a maximum interval of three minutes. Failures back off from 15 seconds to five minutes. The settings panel pauses polling while hidden. Status and access also check on demand. A process lock serializes rotation. Temporary service failures preserve the session. Terminal errors clear the unusable tokens and require sign-in.
 - Logout attempts revocation, then removes local tokens while retaining the issued client ID and a subject digest for reauthorization. Run `npm run auth -- forget` to also remove the local registration before switching workspaces or uninstalling. If revocation is unconfirmed, disconnect the app in ChatGPT settings. Removing a package alone does not revoke authorization.
 - Sign-in times out after ten minutes. Retry with a fresh login command. No Codex credentials or environment API keys are consulted.
 
@@ -124,7 +124,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.8.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.9.0.tgz"
 dsh --profile demo --dump-config
 ```
 
@@ -157,4 +157,10 @@ The first two checks after installation require no account. The last command imp
 
 ## Upgrade verification
 
-To test a scoped 0.7.0-alpha.1 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
+To test a scoped 0.8.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
+
+## Performance checks
+
+Run `npm run benchmark` for the offline workload. On a desktop with an unlocked keyring, `npm run benchmark -- --keyring` uses an isolated, temporary registration. No live account, user files or inference service are needed. The workload counts credential reads, catalog requests and inference sends. It also measures local cancellation against an 80 ms simulated lookup, serialization of 128 tool results and sampled JS heap growth while processing 65,536 text deltas. Heap samples after garbage collection measure retained data, not peak process memory or network performance.
+
+Preparation may reuse model metadata. Dispatch verifies the live session and model again, and concurrent calls share an in-flight credential read. One cancelled observer can leave a catalog request while other observers continue. Only the final cancellation aborts the shared network request. An already started OAuth rotation finishes independently to protect the saved grant.

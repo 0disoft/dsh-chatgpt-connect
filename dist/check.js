@@ -2,9 +2,10 @@ import { createAssistantMessage, createToolResultMessage, } from "@deepseek-ai/d
 import { provider } from "./catalog.js";
 import { generate } from "./responses.js";
 // Never run model-supplied code. The only tool result is a fresh random marker.
-export async function checkModel(catalog, model, tool = false) {
+export async function checkModel(catalog, model, tool = false, caller) {
     const marker = "OK-" + crypto.randomUUID().slice(0, 8);
-    const signal = AbortSignal.timeout(tool ? 120000 : 60000);
+    const deadline = AbortSignal.timeout(tool ? 120000 : 60000);
+    const signal = caller ? AbortSignal.any([caller, deadline]) : deadline;
     const { auth, model: info } = await catalog.resolve(model, signal);
     const options = {
         provider,

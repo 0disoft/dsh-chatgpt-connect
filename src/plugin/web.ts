@@ -135,7 +135,7 @@ export function controls(
         });
     });
   }
-  async function view(force = false): Promise<View> {
+  async function view(force = false, signal?: AbortSignal): Promise<View> {
     const session = await manager();
     const status = await session.status();
     const base: View = {
@@ -150,7 +150,7 @@ export function controls(
     base.expires = status.expires;
     base.account = status.account;
     try {
-      const result = await catalog.snapshot(force);
+      const result = await catalog.snapshot(force, signal);
       if (!result.auth) return { connected: false, pending, models: [] };
       base.models = result.models.map((m) => ({
         id: m.id,
@@ -165,8 +165,12 @@ export function controls(
     }
     return base;
   }
-  async function action(op: string, model?: string): Promise<View> {
-    if (op === "status") return view();
+  async function action(
+    op: string,
+    model?: string,
+    signal?: AbortSignal,
+  ): Promise<View> {
+    if (op === "status") return view(false, signal);
     if (op === "cancel") {
       if (pending) auth.cancel(credential);
       return view();
@@ -190,7 +194,7 @@ export function controls(
           revoked: result.revoked,
         };
       }
-      if (op === "sync") return await view(true);
+      if (op === "sync") return await view(true, signal);
       if (op === "doctor") {
         const report = await diagnose(
           {
@@ -200,6 +204,7 @@ export function controls(
           },
           manager,
           catalog,
+          signal,
         );
         return {
           connected: report.checks.login === "ok",
@@ -209,8 +214,8 @@ export function controls(
         };
       }
       if (op === "test" && model) {
-        const verified = await checkModel(catalog, model);
-        return { ...(await view()), verified };
+        const verified = await checkModel(catalog, model, false, signal);
+        return { ...(await view(false, signal)), verified };
       }
       throw new LlmError("Unexpected action", "INVALID_REQUEST");
     } finally {
@@ -243,14 +248,24 @@ export function mount(
           res.writeHead(rejection).end("{}");
           return;
         }
+        const client = new AbortController();
+        const close = () => client.abort();
+        res.once("close", close);
+        const signal = peer?.signal
+          ? AbortSignal.any([client.signal, peer.signal])
+          : client.signal;
         try {
           const op = String(req.headers["x-connect-action"] ?? "");
           const model = decodeURIComponent(
             String(req.headers["x-connect-model"] ?? ""),
           );
-          res.end(JSON.stringify(await ui.action(op, model)));
+          const data = await ui.action(op, model, signal);
+          if (!res.destroyed) res.end(JSON.stringify(data));
         } catch (e) {
-          res.writeHead(400).end(JSON.stringify({ error: publicCode(e) }));
+          if (!res.destroyed)
+            res.writeHead(400).end(JSON.stringify({ error: publicCode(e) }));
+        } finally {
+          res.off("close", close);
         }
       },
     });

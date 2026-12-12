@@ -1,19 +1,19 @@
+import { catalogTtl as ttl } from "./refresh.ts";
 import {
-  attributionHeaders,
   LlmError,
   ReasoningEffortId,
   type LlmResolvedModelInfo,
 } from "@deepseek-ai/dsh-llm";
-import { api } from "./auth.ts";
+import { request } from "./http.ts";
+export { request } from "./http.ts";
 import { account } from "./account.ts";
 import { keyring } from "./vault.ts";
 
 export const provider = "chatgpt-connect";
-export type Session = { scope: string; access: string };
+export type Session = { scope: string; access: string; expires?: number };
 export type Source = (rejected?: Session) => Promise<Session | null>;
 export const session: Source = async (rejected) =>
   account(await keyring()).session(rejected);
-const ttl = 6 * 60 * 60 * 1000;
 function object(x: unknown): x is Record<string, unknown> {
   return typeof x === "object" && x !== null;
 }
@@ -66,54 +66,25 @@ export function parseCatalog(data: unknown): LlmResolvedModelInfo[] {
   return [...entries.values()];
 }
 
-export async function request(
-  path: "models" | "responses",
-  access: string,
-  send: typeof fetch,
-  signal?: AbortSignal,
-  body?: unknown,
-) {
-  const timeout = AbortSignal.timeout(path === "models" ? 20000 : 300000);
-  const headers = {
-    ...attributionHeaders(),
-    authorization: "Bearer " + access,
-    "content-type": "application/json",
-    accept: body ? "text/event-stream" : "application/json",
-  };
-  let res: Response;
-  try {
-    res = await send(api + "/" + path, {
-      method: body ? "POST" : "GET",
-      headers,
-      redirect: "error",
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      body: body ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    signal?.throwIfAborted();
-    throw new LlmError(
-      "ChatGPT request failed",
-      timeout.aborted ? "TIMEOUT" : "TRANSPORT",
-    );
-  }
-  if (!res.ok) {
-    await res.body?.cancel().catch(() => {});
-    const s = res.status;
-    throw new LlmError(
-      "ChatGPT " + path + " HTTP " + s,
-      s === 401 || s === 403
-        ? "AUTH"
-        : s === 429
-          ? "RATE_LIMIT"
-          : s >= 500
-            ? "SERVER"
-            : `HTTP_${s}`,
-      { status: s },
-    );
-  }
-  return res;
-}
+type Snapshot = { auth: Session; models: LlmResolvedModelInfo[] };
+type Lookup = {
+  controller: AbortController;
+  result: Promise<Snapshot>;
+  readers: number;
+};
 
+// One observer can leave without interrupting a rotation or other subscribers.
+function observe<T>(task: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return task;
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    task
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", abort));
+    if (signal.aborted) abort();
+  });
+}
 export class Catalog {
   updated?: number;
   stale = false;
@@ -123,7 +94,9 @@ export class Catalog {
   private scope?: string;
   private cached?: LlmResolvedModelInfo[];
   private until = 0;
-  private pending?: Promise<LlmResolvedModelInfo[]>;
+  private pending?: Lookup;
+  private reading?: Promise<Session | null>;
+  private rotation?: { rejected: Session; result: Promise<Session | null> };
   private changed: () => void;
   constructor(
     source: Source = session,
@@ -140,11 +113,16 @@ export class Catalog {
       this.changed();
     } catch {}
   }
-  private change(scope?: string) {
-    if (scope === this.scope) return;
+  private change(scope?: string, invalidate = false) {
+    if (!invalidate && scope === this.scope) return;
     this.generation++;
     this.scope = scope;
     this.until = 0;
+    this.reading = undefined;
+    this.rotation = undefined;
+    this.pending?.controller.abort(
+      new LlmError("ChatGPT account changed", "AUTH"),
+    );
     this.pending = undefined;
     const had = this.cached !== undefined;
     this.cached = undefined;
@@ -152,65 +130,115 @@ export class Catalog {
     this.updated = undefined;
     if (had) this.notify();
   }
-  private async credentials() {
-    try {
-      return await this.source();
-    } catch {
-      this.change();
-      throw new LlmError("ChatGPT session unavailable", "AUTH");
-    }
+  private credentials() {
+    if (this.reading) return this.reading;
+    const task = this.source()
+      .catch(() => {
+        if (this.reading === task) this.clear();
+        throw new LlmError("ChatGPT session unavailable", "AUTH");
+      })
+      .finally(() => {
+        if (this.reading === task) this.reading = undefined;
+      });
+    this.reading = task;
+    return task;
   }
-  // A concurrent request may already have rotated the rejected credential.
-  // Never force a refresh for a different registration.
   async recover(rejected: Session) {
     if (this.scope !== rejected.scope) return null;
-    const next = await this.source(rejected).catch(() => null);
-    if (
-      next?.scope !== rejected.scope ||
-      this.scope !== rejected.scope ||
-      next.access === rejected.access
-    )
-      return null;
-    return next;
+    let rotation = this.rotation;
+    if (!rotation || rotation.rejected.access !== rejected.access) {
+      rotation = { rejected, result: this.source(rejected).catch(() => null) };
+      this.rotation = rotation;
+    }
+    try {
+      const next = await rotation.result;
+      return next?.scope === rejected.scope &&
+        this.scope === rejected.scope &&
+        next.access !== rejected.access
+        ? next
+        : null;
+    } finally {
+      if (this.rotation === rotation) this.rotation = undefined;
+    }
   }
-  async snapshot(force = false) {
-    const auth = await this.credentials();
+  async snapshot(force = false, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const before = this.generation;
+    const auth = await observe(this.credentials(), signal);
+    signal?.throwIfAborted();
+    if (before !== this.generation && auth?.scope !== this.scope)
+      throw new LlmError("ChatGPT account changed", "AUTH");
     this.change(auth?.scope);
     if (!auth) return { auth, models: [] };
     const version = this.generation;
     if (!force && this.cached && Date.now() < this.until)
       return { auth, models: this.cached };
-    const task = (this.pending ??= this.load(auth, version));
+    let task = this.pending;
+    if (!task) {
+      const controller = new AbortController();
+      task = {
+        controller,
+        readers: 0,
+        result: this.load(auth, version, controller.signal).finally(() => {
+          if (this.pending === task) this.pending = undefined;
+        }),
+      };
+      this.pending = task;
+    }
+    task.readers++;
     try {
-      const models = await task;
+      const result = await observe(task.result, signal);
+      signal?.throwIfAborted();
       if (version !== this.generation)
         throw new LlmError("ChatGPT account changed", "AUTH");
-      const current = await this.credentials();
-      if (
-        !current ||
-        current.scope !== auth.scope ||
-        version !== this.generation
-      )
-        throw new LlmError("ChatGPT account changed", "AUTH");
-      return { auth: current, models };
+      return result;
     } finally {
-      if (this.pending === task) this.pending = undefined;
+      if (--task.readers === 0 && this.pending === task) {
+        this.pending = undefined;
+        task.controller.abort();
+      }
     }
   }
-  private async load(auth: Session, version: number) {
+  // Only metadata is reusable. generate() always reads the live account before POST.
+  async prepare(id: string, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const cached = this.cached?.find((m) => m.id === id);
+    if (cached && this.scope && Date.now() < this.until && !this.stale)
+      return { model: cached, scope: this.scope };
+    const { auth, model } = await this.resolve(id, signal);
+    return { model, scope: auth.scope };
+  }
+  private async load(
+    auth: Session,
+    version: number,
+    signal: AbortSignal,
+  ): Promise<Snapshot> {
     try {
       let res: Response;
       try {
-        res = await request("models", auth.access, this.send);
+        res = await request("models", auth.access, this.send, signal);
       } catch (e) {
+        signal.throwIfAborted();
         if (!(e instanceof LlmError) || e.failure.status !== 401) throw e;
         const next = await this.recover(auth);
         if (!next || version !== this.generation) throw e;
-        res = await request("models", next.access, this.send);
+        res = await request("models", next.access, this.send, signal);
       }
-      const models = parseCatalog(await res.json().catch(() => null));
+      const data = await res.json().catch((e) => {
+        signal.throwIfAborted();
+        if (e?.name === "TimeoutError")
+          throw new LlmError("Catalog timed out", "TIMEOUT");
+        if (e instanceof SyntaxError)
+          throw new LlmError("Invalid catalog", "INVALID_CATALOG");
+        throw new LlmError("Catalog read failed", "TRANSPORT");
+      });
+      signal.throwIfAborted();
+      const models = parseCatalog(data);
+      const current = await this.credentials();
+      signal.throwIfAborted();
       if (
-        auth.scope !== (await this.credentials())?.scope ||
+        !current ||
+        auth.scope !== current.scope ||
         version !== this.generation
       )
         throw new LlmError("ChatGPT account changed", "AUTH");
@@ -220,22 +248,24 @@ export class Catalog {
       this.stale = false;
       this.until = Date.now() + ttl;
       if (different) this.notify();
-      return models;
+      return { auth: current, models };
     } catch (error) {
+      signal.throwIfAborted();
       if (version === this.generation && error instanceof LlmError) {
-        if (error.code === "AUTH") this.change();
+        if (error.code === "AUTH") this.clear();
         if (
           this.cached &&
           ["SERVER", "TIMEOUT", "TRANSPORT"].includes(error.code)
         ) {
           const current = await this.credentials();
+          signal.throwIfAborted();
           if (version !== this.generation || current?.scope !== auth.scope) {
             if (version === this.generation) this.change();
             throw new LlmError("Account changed during refresh", "AUTH");
           }
           this.stale = true;
           this.until = Date.now() + 60000;
-          return this.cached;
+          return { auth: current, models: this.cached };
         }
       }
       throw error;
@@ -243,7 +273,7 @@ export class Catalog {
   }
   async resolve(id: string, signal?: AbortSignal) {
     signal?.throwIfAborted();
-    const { auth, models } = await this.snapshot();
+    const { auth, models } = await this.snapshot(false, signal);
     signal?.throwIfAborted();
     if (!auth) throw new LlmError("Sign in to ChatGPT Connect", "AUTH");
     const model = models.find((m) => m.id === id);
@@ -252,6 +282,7 @@ export class Catalog {
     return { auth, model };
   }
   clear(scope?: string) {
-    if (scope === undefined || this.scope === scope) this.change();
+    if (scope === undefined || this.scope === scope)
+      this.change(undefined, true);
   }
 }

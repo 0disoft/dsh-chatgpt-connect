@@ -72,7 +72,7 @@ export function controls(auth, catalog, manager = async () => account(await keyr
             });
         });
     }
-    async function view(force = false) {
+    async function view(force = false, signal) {
         const session = await manager();
         const status = await session.status();
         const base = {
@@ -87,7 +87,7 @@ export function controls(auth, catalog, manager = async () => account(await keyr
         base.expires = status.expires;
         base.account = status.account;
         try {
-            const result = await catalog.snapshot(force);
+            const result = await catalog.snapshot(force, signal);
             if (!result.auth)
                 return { connected: false, pending, models: [] };
             base.models = result.models.map((m) => ({
@@ -105,9 +105,9 @@ export function controls(auth, catalog, manager = async () => account(await keyr
         }
         return base;
     }
-    async function action(op, model) {
+    async function action(op, model, signal) {
         if (op === "status")
-            return view();
+            return view(false, signal);
         if (op === "cancel") {
             if (pending)
                 auth.cancel(credential);
@@ -134,13 +134,13 @@ export function controls(auth, catalog, manager = async () => account(await keyr
                 };
             }
             if (op === "sync")
-                return await view(true);
+                return await view(true, signal);
             if (op === "doctor") {
                 const report = await diagnose({
                     installation: "ok",
                     compatibility: "ok",
                     provider: registered() ? "ok" : "failed",
-                }, manager, catalog);
+                }, manager, catalog, signal);
                 return {
                     connected: report.checks.login === "ok",
                     pending,
@@ -149,8 +149,8 @@ export function controls(auth, catalog, manager = async () => account(await keyr
                 };
             }
             if (op === "test" && model) {
-                const verified = await checkModel(catalog, model);
-                return { ...(await view()), verified };
+                const verified = await checkModel(catalog, model, false, signal);
+                return { ...(await view(false, signal)), verified };
             }
             throw new LlmError("Unexpected action", "INVALID_REQUEST");
         }
@@ -181,13 +181,25 @@ export function mount(ctx, catalog, registered) {
                     res.writeHead(rejection).end("{}");
                     return;
                 }
+                const client = new AbortController();
+                const close = () => client.abort();
+                res.once("close", close);
+                const signal = peer?.signal
+                    ? AbortSignal.any([client.signal, peer.signal])
+                    : client.signal;
                 try {
                     const op = String(req.headers["x-connect-action"] ?? "");
                     const model = decodeURIComponent(String(req.headers["x-connect-model"] ?? ""));
-                    res.end(JSON.stringify(await ui.action(op, model)));
+                    const data = await ui.action(op, model, signal);
+                    if (!res.destroyed)
+                        res.end(JSON.stringify(data));
                 }
                 catch (e) {
-                    res.writeHead(400).end(JSON.stringify({ error: publicCode(e) }));
+                    if (!res.destroyed)
+                        res.writeHead(400).end(JSON.stringify({ error: publicCode(e) }));
+                }
+                finally {
+                    res.off("close", close);
                 }
             },
         });

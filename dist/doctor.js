@@ -1,5 +1,5 @@
 import { publicCode } from "./errors.js";
-export async function diagnose(host, manager, catalog) {
+export async function diagnose(host, manager, catalog, signal) {
     const checks = {
         ...host,
         keyring: "skipped",
@@ -19,7 +19,7 @@ export async function diagnose(host, manager, catalog) {
             throw Error("LOGIN_REQUIRED");
         checks.login = "ok";
         checks.models = "failed";
-        const snap = await catalog.snapshot(true);
+        const snap = await catalog.snapshot(true, signal);
         if (!snap.auth)
             throw Error("SESSION_CHANGED");
         if (catalog.stale)
@@ -30,6 +30,7 @@ export async function diagnose(host, manager, catalog) {
         checks.models = "ok";
     }
     catch (e) {
+        signal?.throwIfAborted();
         result.error ??= publicCode(e, checks.keyring === "failed" ? "KEYRING" : "UNKNOWN");
     }
     return result;

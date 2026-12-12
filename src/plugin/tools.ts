@@ -134,9 +134,10 @@ export class ToolStream {
       (c.sealed && (!final || value !== c.block.arguments))
     )
       invalid();
+    if (c.sealed) return; // Identical terminal events were already validated.
     if (final && !value.startsWith(c.block.arguments)) invalid();
     const delta = final ? value.slice(c.block.arguments.length) : value;
-    c.block.arguments += delta;
+    c.block.arguments = final ? value : c.block.arguments + delta;
     if (final) {
       validArguments(c.block.arguments);
       c.sealed = true;

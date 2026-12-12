@@ -1,9 +1,14 @@
 import { useState, useRef, useEffect } from "react";
 import type { View } from "../plugin/web.ts";
 import { publicCode } from "../plugin/errors.ts";
-async function send(op: string, model = ""): Promise<View> {
+async function send(
+  op: string,
+  model = "",
+  signal?: AbortSignal,
+): Promise<View> {
   const r = await fetch("./chatgpt-connect/settings", {
     method: "POST",
+    signal,
     headers: {
       "x-chatgpt-connect": "1",
       "x-connect-action": op,
@@ -41,6 +46,8 @@ export function useConnection(compact: boolean) {
     [expanded, expand] = useState(!compact);
   const seq = useRef(0);
   const inFlight = useRef(false);
+  const request = useRef<AbortController | null>(null);
+  const failures = useRef(0);
   const authTab = useRef<Window | null>(null);
   const t = (k: string, e: string) => (ko ? k : e);
   const selected =
@@ -54,6 +61,9 @@ export function useConnection(compact: boolean) {
   const errorCode = error || state?.error;
   async function run(op: string, quiet = false) {
     if (quiet && inFlight.current) return;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     inFlight.current = true;
     const ticket = ++seq.current;
     if (!quiet) {
@@ -73,11 +83,16 @@ export function useConnection(compact: boolean) {
         popup.opener = null;
         authTab.current = popup;
       }
-      const data = await send(op, op === "test" ? selected?.id : "");
+      const data = await send(
+        op,
+        op === "test" ? selected?.id : "",
+        controller.signal,
+      );
       if (ticket !== seq.current) {
         popup?.close();
         return;
       }
+      failures.current = 0;
       if (popup) {
         if (data.url && new URL(data.url).origin === "https://auth.openai.com")
           popup.location.replace(data.url);
@@ -117,9 +132,13 @@ export function useConnection(compact: boolean) {
       }
     } catch (e) {
       popup?.close();
-      if (ticket === seq.current) fail(publicCode(e));
+      if (ticket === seq.current) {
+        failures.current++;
+        fail(publicCode(e));
+      }
     } finally {
       if (ticket === seq.current) {
+        request.current = null;
         work("");
         inFlight.current = false;
       }
@@ -129,18 +148,49 @@ export function useConnection(compact: boolean) {
     if (expanded) void run("status");
     return () => {
       seq.current++;
+      request.current?.abort();
+      inFlight.current = false;
     };
   }, [expanded]);
   useEffect(() => {
     if (busy || !expanded) return;
-    const tick = setInterval(
-      () => {
-        if (!document.hidden) void run("status", true);
-      },
-      pending ? 1500 : 30000,
-    );
-    return () => clearInterval(tick);
-  }, [pending, busy, expanded, active]);
+    let stopped = false,
+      timer: ReturnType<typeof setTimeout>;
+    function schedule() {
+      if (stopped || document.hidden) return;
+      const delay = failures.current
+        ? Math.min(120000, 5000 * 2 ** Math.min(5, failures.current - 1))
+        : pending
+          ? 1500
+          : active
+            ? Math.max(
+                5000,
+                Math.min(
+                  60000,
+                  (state?.expires ?? Infinity) - Date.now() - 120000,
+                ),
+              )
+            : 30000;
+      timer = setTimeout(poll, delay);
+    }
+    async function poll() {
+      if (stopped || document.hidden) return;
+      clearTimeout(timer);
+      await run("status", true);
+      schedule();
+    }
+    function visibility() {
+      clearTimeout(timer);
+      if (!document.hidden && !inFlight.current) void poll();
+    }
+    schedule();
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, [pending, busy, expanded, active, state?.expires, error]);
   const disabled = Boolean(busy);
 
   return {

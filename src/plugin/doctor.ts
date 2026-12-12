@@ -15,6 +15,7 @@ export async function diagnose(
   host: Pick<Checks, "installation" | "compatibility" | "provider">,
   manager: () => Promise<ReturnType<typeof account>>,
   catalog: Catalog,
+  signal?: AbortSignal,
 ): Promise<Report> {
   const checks: Checks = {
     ...host,
@@ -34,13 +35,14 @@ export async function diagnose(
       throw Error("LOGIN_REQUIRED");
     checks.login = "ok";
     checks.models = "failed";
-    const snap = await catalog.snapshot(true);
+    const snap = await catalog.snapshot(true, signal);
     if (!snap.auth) throw Error("SESSION_CHANGED");
     if (catalog.stale) throw Error("STALE");
     result.count = snap.models.length;
     if (!result.count) throw Error("NO_MODELS");
     checks.models = "ok";
   } catch (e) {
+    signal?.throwIfAborted();
     result.error ??= publicCode(
       e,
       checks.keyring === "failed" ? "KEYRING" : "UNKNOWN",

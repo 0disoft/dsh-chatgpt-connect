@@ -1,6 +1,6 @@
 {
   "name": "@0disoft/dsh-chatgpt-connect",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "type": "module",
   "engines": {
     "node": ">=22.18",
@@ -20,7 +20,8 @@
     "lifecycle": "node scripts/lifecycle.mjs",
     "verify:release": "npm run verify && npm run lifecycle && node scripts/browser.mjs",
     "doctor": "node src/plugin/cli.ts doctor",
-    "test:model": "node src/plugin/cli.ts test"
+    "test:model": "node src/plugin/cli.ts test",
+    "benchmark": "npm run build && node --expose-gc scripts/benchmark.mjs"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-authorization": "0.2.2-rc.5",
