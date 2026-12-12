@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: Select the release tag as the workflow ref and repeat it here
+        description: Publish to GitHub and npm. Select the release tag and repeat it here
         required: true
         type: string
 permissions:
@@ -72,3 +72,44 @@ jobs:
           set -euo pipefail
           spec="$(node scripts/market.mjs --fetched --head)"
           node scripts/install-check.mjs "$RUNNER_TEMP/assets" "$spec"
+
+  publish:
+    needs: release
+    if: github.repository == '0disoft/dsh-chatgpt-connect' && github.ref_type == 'tag' && inputs.confirm == github.ref_name
+    timeout-minutes: 15
+    environment: npm-production
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26
+      - name: Require a protected release tag
+        run: test '${{ github.ref_protected }}' = true
+      - name: Verify GitHub release against tagged sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/main
+          npm pack --ignore-scripts --silent
+          node scripts/release.mjs "$GITHUB_REF_NAME"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq '{tagName:.tag_name,isDraft:.draft,isPrerelease:.prerelease,assets:.assets}'  > "$RUNNER_TEMP/release.json"
+          gh release download "$GITHUB_REF_NAME" --dir "$RUNNER_TEMP/assets"
+          node scripts/verify-assets.mjs "$RUNNER_TEMP/assets" "$RUNNER_TEMP/release.json" "$GITHUB_REF_NAME"
+          gh auth setup-git
+          git fetch origin main
+          git show FETCH_HEAD:market/index.json > "$RUNNER_TEMP/index.json"
+          node scripts/verify-pin.mjs "$RUNNER_TEMP/index.json"
+      - name: Publish via OIDC and verify the public registry
+        run: |
+          set -euo pipefail
+          node scripts/npm-release.mjs "$GITHUB_REF_NAME" "$RUNNER_TEMP/assets"
+          npm install --prefix "$RUNNER_TEMP/probe" --ignore-scripts --prefer-online "@0disoft/dsh-chatgpt-connect@${GITHUB_REF_NAME#v}"
+          "$RUNNER_TEMP/probe/node_modules/.bin/dsh-chatgpt-connect" --version | grep -Fx "${GITHUB_REF_NAME#v}"

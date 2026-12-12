@@ -25,15 +25,21 @@ git diff -- market/index.json
 
 ## GitHub
 
-Protect release tags and the github-release environment with required reviewers. Only authorized maintainers should create a tag or push changes. When authorized, push the source to main and its matching tag. Dispatch Release on that tag and repeat its exact name. The checks run before the write job. The job requires main to match the tagged tree except for the expected index update. It validates archive content, creates SHA256SUMS, checks downloaded assets, pushes only the pinned index, then installs the downloaded archive in a disposable profile.
+Restrict release tags to repository administrators. The single-maintainer release process uses explicit tag confirmation. Add independent environment reviewers when another maintainer is available. Only authorized maintainers should create a tag or push changes. When authorized, push the source to main and its matching tag. Dispatch Release on that tag and repeat its exact name. The checks run before the write job. The job requires main to match the tagged tree except for the expected index update. It validates archive content, creates SHA256SUMS, checks downloaded assets, pushes only the pinned index, then installs the downloaded archive in a disposable profile.
 
 If a protected branch rejects the push, submit the generated index as a reviewed change. Rerun against the same tag after merging. Existing assets must match byte for byte. Investigate any mismatch and use a new version for corrections. A market-only commit may follow the source commit. Never retarget a released tag.
 
-## npm remains disabled by default
+## Automatic npm publication
 
-The GitHub release workflow has no npm publish step. Leave APPROVED_NPM_TAG unset. Before enabling publication, confirm package ownership, first-publish eligibility and repository identity. Configure the npm trusted publisher for this repository, workflow npm.yml and environment npm-production. Require reviewers, prevent self-review and limit the environment to protected tags. Use a GitHub-hosted runner with npm 11.5.1 or newer. Do not configure a fallback publication token.
+Dispatch **Release** on a protected stable version tag and confirm the exact tag. This approves both GitHub and public npm publication. A push alone does not publish. For example, after pushing the matching source and tag, run:
 
-Only after approval, set the repository variable APPROVED_NPM_TAG to the exact version tag, dispatch Approved npm publication on that tag and confirm the tag. The job validates the published GitHub assets against the tag before using OIDC. Clear the variable after the run. A failed post-publication check requires inspecting the registry before taking further action.
+```sh
+gh workflow run release.yml --ref "$tag" -f confirm="$tag"
+```
+
+Once compatibility, GitHub assets, the market pin and both installation paths pass, the publish job runs on a GitHub-hosted runner in the tag-only `npm-production` environment. Keep the npm trusted publisher for `@0disoft/dsh-chatgpt-connect` bound to repository `0disoft/dsh-chatgpt-connect`, workflow `release.yml`, environment `npm-production`, with direct publish enabled. Only the publish job requests an OIDC token. No npm secret or per-release repository variable is needed.
+
+The job compares the archive with the source tag, then publishes with provenance and polls npm for up to 30 checks at 10-second intervals. It verifies the SHA-512 integrity, latest tag and installed CLI. If publication is interrupted, inspect npm before rerunning the failed job. A matching version is verified without republishing. A conflicting digest or newer latest stops the job. Tags created before this workflow was added retain their original release behavior.
 
 See [npm trusted publishers](https://docs.npmjs.com/trusted-publishers/) and [GitHub environment protection](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
 
@@ -41,6 +47,6 @@ See [npm trusted publishers](https://docs.npmjs.com/trusted-publishers/) and [Gi
 
 Run `npm run benchmark` on an idle machine. The history P95 uses 20 serializations after two warmups. Cancellation P95 measures interruption of an in-flight catalog lookup. The SQLite checks cover 16 parallel adapter calls and 120 writes from three child processes including startup. Each of five fresh image workers measures eight synthetic 1.5 MiB variants with a 5 ms read delay. Peak growth is process peak RSS minus RSS before preparing the images. Compare medians on the same OS and Node version. This workload excludes network, model inference and actual image resizing.
 
-Both delivery workflows compare the exact tag commit, two release asset names, GitHub SHA-256 digests, checksum file and a freshly packed archive. The release job reads the index from the fetched main commit, returns to the tag and installs both the archive and the pinned Git target in separate profiles. It compares installed runtime files against the tagged tree. A failure after publication requires investigating the existing tag and assets before resuming. The npm workflow also checks the pin on main before publication.
+Both delivery jobs compare the exact tag commit, two release asset names, GitHub SHA-256 digests, checksum file and a freshly packed archive. The release job reads the index from the fetched main commit, returns to the tag and installs both the archive and the pinned Git target in separate profiles. It compares installed runtime files against the tagged tree. A failure after publication requires investigating the existing tag and assets before resuming. The npm job also checks the pin on main before publication.
 
-For a local rehearsal, run `node scripts/delivery-test.mjs` after generating SHA256SUMS. At the source commit with its index staged, run `node scripts/install-check.mjs . "$(node scripts/market.mjs --head)" --local`. This uses the local Git repository as the transport. It leaves the actual GitHub transport for the release job. The approved npm job checks registry integrity against the published archive.
+For a local rehearsal, run `node scripts/delivery-test.mjs` after generating SHA256SUMS. At the source commit with its index staged, run `node scripts/install-check.mjs . "$(node scripts/market.mjs --head)" --local`. This uses the local Git repository as the transport. It leaves the actual GitHub transport for the release job. The npm job checks registry integrity against the published archive.
