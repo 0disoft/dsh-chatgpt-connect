@@ -31,13 +31,20 @@ jobs:
         run: |
           set -euo pipefail
           git merge-base --is-ancestor HEAD origin/main
-          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
-          gh release download "$GITHUB_REF_NAME" --pattern '*.tgz' --pattern SHA256SUMS
-          node scripts/release.mjs "$GITHUB_REF_NAME" --verify
-          test "$(find . -maxdepth 1 -name '*.tgz' | wc -l)" = 1
+          npm pack --ignore-scripts --silent
+          node scripts/release.mjs "$GITHUB_REF_NAME"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq '{tagName:.tag_name,isDraft:.draft,isPrerelease:.prerelease,assets:.assets}'  > "$RUNNER_TEMP/release.json"
+          gh release download "$GITHUB_REF_NAME" --dir "$RUNNER_TEMP/assets"
+          node scripts/verify-assets.mjs "$RUNNER_TEMP/assets" "$RUNNER_TEMP/release.json" "$GITHUB_REF_NAME"
+          gh auth setup-git
+          git fetch origin main
+          git show FETCH_HEAD:market/index.json > "$RUNNER_TEMP/index.json"
+          node scripts/verify-pin.mjs "$RUNNER_TEMP/index.json"
       - name: Publish the verified tarball via OIDC
         run: |
           set -euo pipefail
           npm publish ./*.tgz --ignore-scripts --access public --provenance
+          expected="sha512-$(openssl dgst -sha512 -binary ./*.tgz | openssl base64 -A)"
+          test "$(npm view --prefer-online "@0disoft/dsh-chatgpt-connect@${GITHUB_REF_NAME#v}" dist.integrity)" = "$expected"
           npm install --prefix "$RUNNER_TEMP/probe" --ignore-scripts "@0disoft/dsh-chatgpt-connect@${GITHUB_REF_NAME#v}"
           "$RUNNER_TEMP/probe/node_modules/.bin/dsh-chatgpt-connect" --version | grep -Fx "${GITHUB_REF_NAME#v}"

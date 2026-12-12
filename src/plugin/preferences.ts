@@ -1,3 +1,4 @@
+import { snapshot, restore } from "./backup.ts";
 import * as ops from "./operations.ts";
 import { record, report, type Attempt } from "./meter.ts";
 import type { DatabaseSync } from "node:sqlite";
@@ -59,6 +60,14 @@ export function preferences(dir?: string, persistent = false) {
   };
   return {
     close,
+    backup: (id: string, usage = false) =>
+      use((db) =>
+        transaction(db, () => snapshot(db, slotId(id), read(db, id), usage)),
+      ),
+    restore: (id: string, data: unknown, apply = false, usage = false) =>
+      use((db) =>
+        transaction(db, () => restore(db, slotId(id), data, apply, usage)),
+      ),
     budget: (id: string, value: ops.Budget) =>
       use((db) => transaction(db, () => ops.setBudget(db, slotId(id), value))),
     presets: (id: string) => use((db) => ops.presets(db, slotId(id))),

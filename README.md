@@ -4,7 +4,7 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.18.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.19.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -22,7 +22,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.18.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.19.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
@@ -147,7 +147,7 @@ The Ubuntu integration suite runs the actual DSH agent loop twice, using native 
 
 ### Connection diagnostics
 
-Open **Settings → ChatGPT → Run diagnostics**. It checks plugin activation, host integration, live provider registration, OS keyring access, sign-in and model discovery. Copy diagnostics exports only plugin version, check states, public error code and model count. Review the bilingual recovery hint before retrying. The settings page and CLI use the same public codes. Direct API errors and authorization URLs stay out of the report.
+Open **Settings → ChatGPT → Run diagnostics**. It checks plugin activation, host integration, live provider registration, OS keyring access, sign-in and model discovery. Copy diagnostics includes the OS family, architecture, Node version, plugin version, DSH runtime version and support status, check states, public error code and model count. Review the bilingual recovery hint before retrying. The settings page and CLI use the same public codes. Direct API errors and authorization URLs stay out of the report.
 
 In a checkout, install dependencies first. In an installed profile, run its `node_modules/.bin/dsh-chatgpt-connect` executable with the arguments below. Use the matching trusted DSH installation on PATH or set DSH_ROOT to its package directory.
 
@@ -189,8 +189,8 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 Windows support awaits native CI and desktop validation. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.18.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.18.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.19.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.19.0.tgz"
 ```
 
 Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
@@ -198,6 +198,21 @@ Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed
 Windows registrations over 1,000 UTF-8 bytes use authenticated encrypted parts in Credential Manager. The primary entry holds the decryption key and switches only after all new parts are stored. A crash may leave unused ciphertext. The encoded payload limit is 64,000 base64 characters. Older builds cannot read split entries. Sign out using this version before downgrading on Windows. See [platform checks](docs/compatibility.md).
 
 Deleting an account invalidates saved CLI selections for that registration. Use `account use <id>` or `account reset` to resume. An explicit `--account <id>` still works.
+
+### Settings transfer and update checks
+
+```sh
+dsh-chatgpt-connect backup settings.json --account work
+dsh-chatgpt-connect restore settings.json --account work
+dsh-chatgpt-connect restore settings.json --account work --apply
+dsh-chatgpt-connect check-update
+```
+
+The first restore previews counts. Applying replaces the destination alias, favorites, model settings, presets and local budgets in one transaction. Choose the destination explicitly and back it up first. Sign in separately. Existing recent selections, CLI overrides, catalog history and credentials stay on each device. Model overrides remain subject to the destination catalog. Version 1 files are plain JSON up to 8 MiB. Keep names and preferences private. Backup refuses to overwrite existing files.
+
+Add `--include-usage` to both backup and restore to replace usage with the saved aggregates still within the last 30 UTC days. Without that flag on restore, existing usage is preserved even when the file includes it.
+
+Only an explicit `check-update` contacts the project's public GitHub release API and market index. It compares stable versions, checks the expected release assets and pinned source and shows a release notes link plus host compatibility. A missing or inconsistent release produces an error. It sends no account identifiers and installs nothing. Verify the downloaded checksum separately.
 
 ### Storage and recovery
 
@@ -221,7 +236,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.18.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.19.0.tgz"
 dsh --profile demo --dump-config
 ```
 
@@ -254,7 +269,7 @@ The first two checks after installation require no account. The last command imp
 
 ## Upgrade verification
 
-To test a scoped 0.17.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
+To test a scoped 0.18.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
 
 ## Performance checks
 

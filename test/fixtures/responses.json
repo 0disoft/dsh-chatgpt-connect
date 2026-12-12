@@ -1,0 +1,88 @@
+{
+  "catalog": {
+    "models": [
+      {
+        "slug": "sample",
+        "visibility": "list",
+        "display_name": "Synthetic",
+        "context_window": 32768,
+        "supported_reasoning_efforts": [
+          { "effort": "high" },
+          "low",
+          "low",
+          null
+        ],
+        "default_reasoning_effort": "low",
+        "input_modalities": ["text", "image"],
+        "extension": true
+      },
+      { "slug": "hidden", "visibility": "hidden" },
+      { "slug": "sample", "visibility": "list", "context_window": 1 }
+    ]
+  },
+  "events": [
+    { "type": "response.created", "response": { "id": "synthetic" } },
+    { "type": "response.output_text.delta", "output_index": 0, "delta": "안" },
+    { "type": "future.progress", "percent": 90 },
+    {
+      "type": "response.output_text.done",
+      "output_index": 0,
+      "text": "안녕 🌱"
+    },
+    {
+      "type": "response.completed",
+      "response": {
+        "status": "completed",
+        "output": [
+          {
+            "type": "message",
+            "content": [{ "type": "output_text", "text": "안녕 🌱" }]
+          }
+        ],
+        "usage": {
+          "input_tokens": 120,
+          "output_tokens": 17,
+          "input_tokens_details": { "cached_tokens": 100 },
+          "output_tokens_details": { "reasoning_tokens": 9 },
+          "extra": 1
+        }
+      }
+    }
+  ],
+  "failures": [
+    [
+      {
+        "type": "response.failed",
+        "response": {
+          "error": {
+            "code": "rate_limit_exceeded",
+            "message": "synthetic-private"
+          }
+        }
+      },
+      "RATE_LIMIT"
+    ],
+    [
+      {
+        "type": "error",
+        "error": { "code": "server_error", "message": "synthetic-private" }
+      },
+      "SERVER"
+    ],
+    [
+      {
+        "type": "error",
+        "code": "invalid_request_error",
+        "message": "synthetic-private"
+      },
+      "INVALID_REQUEST"
+    ],
+    [
+      {
+        "type": "response.failed",
+        "response": { "error": { "code": "synthetic-private" } }
+      },
+      "INVALID_RESPONSE"
+    ]
+  ]
+}

@@ -55,7 +55,8 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes ./*.tgz SHA256SUMS
           fi
           gh release download "$GITHUB_REF_NAME" --dir "$RUNNER_TEMP/assets"
-          (cd "$RUNNER_TEMP/assets" && node "$GITHUB_WORKSPACE/scripts/verify-assets.mjs" "$GITHUB_WORKSPACE")
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq '{tagName:.tag_name,isDraft:.draft,isPrerelease:.prerelease,assets:.assets}'  > "$RUNNER_TEMP/release.json"
+          node scripts/verify-assets.mjs "$RUNNER_TEMP/assets" "$RUNNER_TEMP/release.json" "$GITHUB_REF_NAME"
           if ! git diff --quiet origin/main -- market/index.json; then
             git add market/index.json
             git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Index $GITHUB_REF_NAME"
@@ -63,7 +64,9 @@ jobs:
           fi
           git fetch origin main
           git diff --exit-code FETCH_HEAD -- market/index.json
-          node scripts/market.mjs
-          mkdir "$RUNNER_TEMP/install"
-          DSH_HOME="$RUNNER_TEMP/install" dsh plugin --profile check add "$RUNNER_TEMP/assets/"*.tgz
-          "$RUNNER_TEMP/install/profiles/check/node_modules/.bin/dsh-chatgpt-connect" --version | grep -Fx "${GITHUB_REF_NAME#v}"
+          git checkout --detach "$GITHUB_REF^{commit}"
+      - name: Verify both installation paths without publication credentials
+        run: |
+          set -euo pipefail
+          spec="$(node scripts/market.mjs --fetched --head)"
+          node scripts/install-check.mjs "$RUNNER_TEMP/assets" "$spec"

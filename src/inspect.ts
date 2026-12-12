@@ -3,7 +3,8 @@ import { hostRoot } from "./plugin/platform.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { support } from "./plugin/harness.ts";
+import { createRequire } from "node:module";
+import { inspectHarness, support } from "./plugin/harness.ts";
 import assert from "node:assert/strict";
 
 const root = hostRoot()!;
@@ -20,6 +21,18 @@ const harness = JSON.parse(
   readFileSync(resolve(root, "package.json"), "utf8"),
 ).version;
 assert.notEqual(support(harness), "unverified", "Unverified DSH version");
+const runtimePath = createRequire(resolve(root, "package.json")).resolve(
+  "@deepseek-ai/dsh-llm",
+);
+const api = await import(pathToFileURL(runtimePath).href);
+const runtime = JSON.parse(
+  readFileSync(resolve(dep("@deepseek-ai/dsh-llm"), "package.json"), "utf8"),
+);
+assert.equal(
+  inspectHarness(harness, api, runtime.version).status,
+  support(harness),
+  "DSH runtime or LLM interfaces changed",
+);
 const pi = dep("@earendil-works/pi-ai");
 const dsh = resolve(dep("@deepseek-ai/dsh-llm"), "..") + "/";
 

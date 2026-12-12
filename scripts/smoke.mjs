@@ -55,6 +55,11 @@ try {
     assert.equal(doctor.status, 1);
     const report = JSON.parse(doctor.stdout);
     assert.equal(report.version, manifest.version);
+    assert.deepEqual(report.environment, {
+      os: process.platform,
+      arch: process.arch,
+      node: process.versions.node,
+    });
     assert.equal(report.checks.provider, "configured");
     assert.equal(report.error, "LOGIN_REQUIRED");
   }

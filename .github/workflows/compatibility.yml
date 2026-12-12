@@ -71,4 +71,6 @@ jobs:
       - shell: bash
         run: node scripts/release.mjs "v$(node -p "require('./package.json').version")"
       - run: node scripts/market.mjs --candidate
+      - if: runner.os == 'Linux'
+        run: node scripts/delivery-test.mjs
       - run: node --expose-gc scripts/benchmark.mjs

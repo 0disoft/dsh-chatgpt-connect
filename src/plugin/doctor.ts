@@ -10,7 +10,15 @@ export type Checks = Record<
   | "models",
   "ok" | "failed" | "skipped" | "configured" | "unknown"
 >;
+export function environment() {
+  return {
+    os: process.platform,
+    arch: process.arch,
+    node: process.versions.node,
+  };
+}
 export type Report = {
+  environment?: ReturnType<typeof environment>;
   harness?: import("./harness.ts").HarnessReport;
   checks: Checks;
   error?: PublicCode;
@@ -28,7 +36,7 @@ export async function diagnose(
     login: "skipped",
     models: "skipped",
   };
-  const result: Report = { checks };
+  const result: Report = { checks, environment: environment() };
   if (Object.values(host).includes("failed")) result.error = "UNAVAILABLE";
   try {
     checks.keyring = "failed";

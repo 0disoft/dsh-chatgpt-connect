@@ -1,3 +1,4 @@
+import { snapshot, restore } from "./backup.js";
 import * as ops from "./operations.js";
 import { record, report } from "./meter.js";
 import { transaction, database } from "./database.js";
@@ -38,6 +39,8 @@ export function preferences(dir, persistent = false) {
     };
     return {
         close,
+        backup: (id, usage = false) => use((db) => transaction(db, () => snapshot(db, slotId(id), read(db, id), usage))),
+        restore: (id, data, apply = false, usage = false) => use((db) => transaction(db, () => restore(db, slotId(id), data, apply, usage))),
         budget: (id, value) => use((db) => transaction(db, () => ops.setBudget(db, slotId(id), value))),
         presets: (id) => use((db) => ops.presets(db, slotId(id))),
         preset: (id, name, model, value) => use((db) => transaction(db, () => ops.preset(db, slotId(id), name, model, value))),

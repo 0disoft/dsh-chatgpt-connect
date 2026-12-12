@@ -1,5 +1,21 @@
 // Only these public codes and static recovery hints may cross a diagnostic boundary.
 export const hints = {
+  INVALID_BACKUP: [
+    "백업 버전과 파일 내용을 확인하세요.",
+    "Check the backup format and schema version.",
+  ],
+  BACKUP_IO: [
+    "백업 경로와 권한을 확인하세요. 기존 파일은 덮어쓰지 않아요.",
+    "Check the backup path and permissions. Existing files are never overwritten.",
+  ],
+  UPDATE_INVALID: [
+    "릴리스와 마켓 정보를 확인할 수 없어요.",
+    "Release and market metadata could not be verified.",
+  ],
+  UPDATE_UNAVAILABLE: [
+    "업데이트 정보를 가져오지 못했어요.",
+    "Release information unavailable. Retry later.",
+  ],
   DATABASE_VERSION: [
     "새 버전에서 만든 설정이에요. 플러그인을 업데이트하세요.",
     "Update the plugin to read this newer settings database.",

@@ -9,7 +9,7 @@ DeepSeek Harness에서 ChatGPT 계정을 브라우저로 연결해 모델을 선
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.18.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.19.0.tgz"
 dsh web --host 127.0.0.1 --port 3081
 ```
 
@@ -31,8 +31,8 @@ dsh web --host 127.0.0.1 --port 3081
 PowerShell에서 설치 파일의 SHA256을 확인한 뒤 설치합니다. 설치한 프로필의 CLI에서 `login --browser`를 실행하면 기본 브라우저를 엽니다. Windows 실기기 검증은 아직 진행 전입니다.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.18.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.18.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.19.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.19.0.tgz"
 ```
 
 긴 인증 정보는 암호화한 뒤 자격 증명 관리자에 나눠 저장합니다. 이전 버전은 이 형식을 읽지 못하므로 다운그레이드하기 전에 현재 버전에서 로그아웃하세요. 삭제된 계정을 가리키던 CLI는 자동으로 다른 계정을 사용하지 않습니다. `account use <id>`로 계정을 선택하거나 `account reset`으로 프로필 기본값을 사용하세요.
@@ -65,3 +65,18 @@ CSV·JSON은 화면에서 내보내거나 CLI에서 저장할 수 있습니다. 
 dsh-chatgpt-connect usage --days 7 --format csv > usage.csv
 dsh-chatgpt-connect usage --days 30 --format json > usage.json
 ```
+
+## 설정 이전과 업데이트 확인
+
+```sh
+dsh-chatgpt-connect backup settings.json --account work
+dsh-chatgpt-connect restore settings.json --account work
+dsh-chatgpt-connect restore settings.json --account work --apply
+dsh-chatgpt-connect check-update
+```
+
+복원은 기본적으로 대상과 항목 수를 보여줍니다. 먼저 대상 계정도 다른 파일에 백업하세요. `--apply`를 붙이면 별칭, 즐겨찾기, 모델 설정, 프리셋, 로컬 예산을 한 번에 교체합니다. 사용량을 옮기려면 양쪽 명령에 `--include-usage`를 붙이세요. 이때 대상 기록은 백업 중 최근 30일에 해당하는 집계로 교체됩니다. 나머지 경우에는 대상 사용량이 유지됩니다.
+
+백업은 최대 8MiB의 평문 JSON이며 기존 파일을 덮어쓰지 않습니다. 이름과 모델 정보가 들어 있으니 비공개로 보관하세요. 인증 정보, 키링, 최근 모델, CLI 계정 선택은 이전하지 않습니다. 새 기기에서 별도로 로그인하세요.
+
+업데이트 확인은 직접 실행할 때만 GitHub의 최신 정식 릴리스와 마켓 정보를 조회합니다. 변경 내역 링크와 하네스 호환 여부를 표시하고 설치는 사용자가 결정합니다. 연결 진단에서 복사하는 보고서에는 OS 종류, 아키텍처, Node·플러그인·DSH 버전, 키링 등 검사 상태, 모델 개수와 공개 오류 코드가 들어갑니다.

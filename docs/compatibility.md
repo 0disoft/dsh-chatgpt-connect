@@ -26,7 +26,7 @@ A runner pass covers that runner only. Check the desktop session and keyring pro
 - **LOGIN_REQUIRED** — Sign in through the correct profile. A failed model request requires an explicit retry.
 - **Upgrade failure** — Stop the profile, retain its configuration and private data, and install the previous verified archive into the same profile. Restart and check the selected account and model. Do not use Forget for rollback. Named profiles need 0.10 or later. Earlier versions can ignore newer preferences.
 
-The transition suite covers 0.10.0 through 0.17.0. The first version predates aliases. The suite checks compatible alias edits, keyring registration identity, profile patches and survival of newer model settings and usage after rollback and reinstall.
+The transition suite covers 0.10.0 through 0.18.0. The first version predates aliases. The suite checks compatible alias edits, keyring registration identity, profile patches and survival of newer model settings and usage after rollback and reinstall.
 
 
 ## Windows acceptance
@@ -46,3 +46,9 @@ The adapter and web routes share one lazy connection per profile. Successful att
 Version 0.17 adds stream_daily to schema 1. A deletion trigger removes matching timing aggregates whenever any compatible version clears or expires usage_daily rows. Existing positional inserts remain valid. Timing starts before request serialization and excludes model discovery and image preparation.
 
 Version 0.18 adds account-scoped limits, presets, the last two distinct model capability lists and daily throughput samples to schema 1. Older clients retain these settings during rollback. Clearing usage also clears the matching throughput samples through a database trigger. Use v0.18 or later to forget a registration completely, since earlier versions cannot remove the new settings tables. Model history begins with the first successful discovery after upgrade.
+
+## Candidate monitoring
+
+The DSH release watch runs Tuesday and Friday at 03:37 UTC. It checks npm distribution tags and versions newer than the latest qualified publication. The six most recent unlisted candidates run in separate Linux jobs. Dispatch an exact unlisted version to check an additional release. The workflow patches the package range and support map only in a disposable archive, runs synthetic contract, sign-in, agent, tool, browser and market probes, and writes a review recommendation. Review the first failed step on failure. The workflow cannot promote a version. Qualify Windows separately and update the matrix, package ranges and compatibility workflow together.
+
+Run `node scripts/discover.mjs` to list candidates without installing them. The synthetic fixtures in `test/fixtures/responses.json` exercise wire parsing offline. They cannot detect changes that have not yet been represented by a fixture or the installed host.

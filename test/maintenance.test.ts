@@ -1,0 +1,213 @@
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
+import { preferences } from "../src/plugin/preferences.ts";
+import { checkUpdate } from "../src/plugin/update.ts";
+function setup(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), "connect-settings-"));
+  const dir = join(root, ".config", "dsh-chatgpt-connect");
+  const p = preferences(dir, true);
+  t.after(() => {
+    p.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  p.rename("work", "개발");
+  p.favorite("work", "sample", true);
+  p.configure("work", "sample", { context: 2026, effort: "low" });
+  p.preset("work", "분석", "sample", { effort: "high" });
+  p.budget("work", { dayRequests: 2 });
+  p.selectCli("private-path", "work");
+  p.record("work", "private-model", {
+    stage: "idle",
+    outcome: "completed",
+    textMs: 10,
+    firstMs: 5,
+    elapsedMs: 110,
+    tokens: { inputTokens: 8, outputTokens: 2 },
+  });
+  return { root, dir, p };
+}
+test("settings transfers omit identity, recent activity, history and CLI selection by default", (t) => {
+  const { p } = setup(t);
+  const file = JSON.stringify(p.backup("work"));
+  assert.doesNotMatch(
+    file,
+    /private-|work|recent|usage|account|grant|access|refresh/i,
+  );
+  const data = JSON.parse(file);
+  p.rename("dest", "old");
+  p.recent("dest", "preserve");
+  assert.equal(p.restore("dest", data).applied, false);
+  assert.equal(p.read("dest").alias, "old");
+  const rev = p.revision("dest");
+  p.restore("dest", data, true);
+  assert.ok(p.revision("dest") > rev);
+  assert.deepEqual(p.read("dest"), {
+    alias: "개발",
+    favorites: ["sample"],
+    recent: ["preserve"],
+  });
+  assert.deepEqual(p.options("dest"), p.options("work"));
+  assert.deepEqual(p.presets("dest"), p.presets("work"));
+  assert.equal(p.usage("dest").limits.dayRequests, 2);
+  assert.equal(p.cli("private-path"), "work");
+});
+test("history needs explicit selection on both sides and replaces without doubling", (t) => {
+  const { p } = setup(t);
+  const data = JSON.parse(JSON.stringify(p.backup("work", true)));
+  p.restore("dest", data, true);
+  assert.equal(p.usage("dest").totals.requests, 0);
+  for (let i = 0; i < 2; i++) p.restore("dest", data, true, true);
+  assert.deepEqual(p.usage("dest"), p.usage("work"));
+  assert.throws(
+    () => p.restore("dest", p.backup("work"), true, true),
+    /INVALID_BACKUP/,
+  );
+  assert.equal(p.usage("dest").totals.requests, 1);
+});
+test("restore rejects secrets, invalid fields, duplicate presets and forged usage without changes", (t) => {
+  const { p } = setup(t);
+  const data = p.backup("work", true);
+  for (const change of [
+    { version: 2 },
+    { format: "x" },
+    { access_token: "x" },
+    { budget: { invalid: 2 } },
+    { alias: "\n" },
+    { favorites: ["x", "x"] },
+    { models: [{ model: "x", context: -5 }] },
+    { presets: [...data.presets, ...data.presets] },
+    { usage: { ...data.usage, usage_daily: [] } },
+    { usage: { ...data.usage, stream_daily: [{ token: "x" }] } },
+  ])
+    assert.throws(
+      () => p.restore("dest", { ...data, ...change }, true, true),
+      /INVALID_BACKUP/,
+    );
+  assert.equal(p.revision("dest"), 0);
+});
+test("a late SQLite failure rolls back settings and usage together", (t) => {
+  const { p, dir } = setup(t);
+  const second = new DatabaseSync(join(dir, "preferences.sqlite"));
+  try {
+    second.exec(
+      "CREATE TRIGGER broken BEFORE INSERT ON speed_daily BEGIN SELECT RAISE(ABORT,'fixture'); END;",
+    );
+  } finally {
+    second.close();
+  }
+  p.rename("dest", "old");
+  const rev = p.revision("dest");
+  assert.throws(
+    () => p.restore("dest", p.backup("work", true), true, true),
+    /fixture/,
+  );
+  assert.equal(p.revision("dest"), rev);
+  assert.equal(p.read("dest").alias, "old");
+  assert.equal(p.usage("dest").totals.requests, 0);
+});
+test("CLI creates exclusive backups, previews restore and never needs a host", (t) => {
+  const { root, p } = setup(t);
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, ["src/plugin/cli.ts", ...args], {
+      env: {
+        ...process.env,
+        HOME: root,
+        USERPROFILE: root,
+        DSH_ROOT: join(root, "absent"),
+      },
+      encoding: "utf8",
+    });
+  const file = join(root, "backup.json");
+  const a = run("backup", file, "--account", "work");
+  assert.equal(a.status, 0, a.stderr);
+  if (process.platform !== "win32")
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.equal(run("backup", file, "--account", "dest").status, 1);
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).alias, "개발");
+  const args = ["restore", file, "--account", "dest"];
+  assert.equal(JSON.parse(run(...args).stdout).applied, false);
+  assert.equal(p.read("dest").alias, "");
+  assert.equal(run(...args, "--apply").status, 0);
+  assert.equal(p.read("dest").alias, "개발");
+});
+const repo = "https://github.com/0disoft/dsh-chatgpt-connect";
+const row = {
+  version: "0.19.0",
+  source: { type: "git", url: repo, commit: "a".repeat(40) },
+  engines: { dsh: "0.2.2-rc.5 || 0.3.0-alpha.1" },
+};
+const release = {
+  tag_name: "v0.19.0",
+  html_url: repo + "/releases/tag/v0.19.0",
+  draft: false,
+  prerelease: false,
+  assets: [
+    { name: "0disoft-dsh-chatgpt-connect-0.19.0.tgz" },
+    { name: "SHA256SUMS" },
+  ],
+};
+const mock =
+  (info = release, pin = row): typeof fetch =>
+  async (url, init) => {
+    assert.equal(init?.redirect, "error");
+    assert.equal(init?.credentials, "omit");
+    assert.ok(!new Headers(init?.headers).has("authorization"));
+    if (
+      String(url) ===
+      "https://api.github.com/repos/0disoft/dsh-chatgpt-connect/releases/latest"
+    )
+      return Response.json(info);
+    assert.equal(
+      String(url),
+      "https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.json",
+    );
+    return Response.json({
+      format: 1,
+      plugins: [{ name: "@0disoft/dsh-chatgpt-connect", versions: [pin] }],
+    });
+  };
+test("update check compares numeric stable versions and reports exact host support", async () => {
+  const info = await checkUpdate("0.9.0", "0.3.0-alpha.1", mock());
+  assert.equal(info.updateAvailable, true);
+  assert.equal(info.hostCompatible, true);
+  assert.equal(
+    (await checkUpdate("1.0.0", "unknown", mock())).updateAvailable,
+    false,
+  );
+  assert.equal(
+    (await checkUpdate("0.19.0", undefined, mock())).hostCompatible,
+    null,
+  );
+});
+test("update check rejects drafts, foreign links, missing assets and unpinned sources", async () => {
+  for (const bad of [
+    { draft: true },
+    { prerelease: true },
+    { assets: [] },
+    { html_url: "https://example.invalid" },
+    { tag_name: "v0.19.0-rc" },
+  ])
+    await assert.rejects(
+      checkUpdate("0.18.0", undefined, mock({ ...release, ...bad })),
+      /UPDATE_INVALID/,
+    );
+  await assert.rejects(
+    checkUpdate(
+      "0.18.0",
+      undefined,
+      mock(release, { ...row, source: { ...row.source, commit: "main" } }),
+    ),
+    /UPDATE_INVALID/,
+  );
+  await assert.rejects(
+    checkUpdate("0.18.0", undefined, async () => {
+      throw Error("private");
+    }),
+    /^Error: UPDATE_UNAVAILABLE$/,
+  );
+});

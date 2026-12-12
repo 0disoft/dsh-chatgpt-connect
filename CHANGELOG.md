@@ -1,5 +1,12 @@
 # Changes
 
+## 0.19.0
+
+- Added scheduled DSH discovery, isolated candidate qualification and synthetic catalog, event and usage fixtures.
+- Added versioned settings backup, preview and atomic restore with optional usage transfer.
+- Added an opt-in release check and environment details in redacted diagnostics.
+- Verify the tagged package, GitHub asset digests and market pin before npm publication. Test both release installation paths.
+
 ## 0.18.0
 
 - Added advisory local token and request budgets for today and the last seven UTC days.

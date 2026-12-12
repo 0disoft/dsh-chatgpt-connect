@@ -1,0 +1,238 @@
+import type { DatabaseSync } from "node:sqlite";
+import { budget, presets, preset, setBudget } from "./operations.ts";
+import type { Preferences } from "./preferences.ts";
+
+const tables = {
+  usage_daily:
+    "day,model,requests,completed,failed,cancelled,limited,reported,input,cached,output,reasoning,elapsed",
+  stream_daily:
+    "day,model,stage,outcome,n,first_n,first_ms,text_n,text_ms,generation_ms",
+  speed_daily: "day,model,n,output,ms",
+};
+const names = Object.keys(tables) as (keyof typeof tables)[];
+const format = "dsh-chatgpt-connect/settings";
+function day(offset = 0) {
+  return new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
+}
+function requireValid(ok: unknown): asserts ok {
+  if (!ok) throw Error("INVALID_BACKUP");
+}
+function object(
+  value: unknown,
+  keys: string,
+): asserts value is Record<string, unknown> {
+  requireValid(
+    value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      Object.keys(value).every((k) => keys.split(",").includes(k)),
+  );
+}
+function text(
+  value: unknown,
+  max = 512,
+  empty = false,
+): asserts value is string {
+  requireValid(
+    typeof value === "string" &&
+      (empty || value.trim()) &&
+      value.length <= max &&
+      !/[\p{Cc}\p{Cf}]/u.test(value),
+  );
+}
+function rows(value: unknown, limit = 10000): asserts value is unknown[] {
+  requireValid(Array.isArray(value) && value.length <= limit);
+}
+function validate(data: unknown, usage: boolean) {
+  object(data, "format,version,alias,favorites,models,presets,budget,usage");
+  requireValid(data.format === format && data.version === 1);
+  text(data.alias, 48, true);
+  rows(data.favorites);
+  for (const model of data.favorites) text(model);
+  requireValid(new Set(data.favorites).size === data.favorites.length);
+  object(data.budget, "dayTokens,dayRequests,weekTokens,weekRequests");
+  for (const n of Object.values(data.budget))
+    requireValid(typeof n === "number" && Number.isSafeInteger(n) && n > 0);
+  rows(data.models);
+  rows(data.presets, 32);
+  for (const [kind, list] of [
+    ["models", data.models],
+    ["presets", data.presets],
+  ] as const) {
+    const seen = new Set<string>();
+    for (const row of list) {
+      object(
+        row,
+        kind === "models"
+          ? "model,context,effort"
+          : "name,model,context,effort",
+      );
+      text(row.model);
+      const key = kind === "models" ? row.model : row.name;
+      text(key, kind === "models" ? 512 : 48);
+      requireValid(!seen.has(key) && key.trim() === key);
+      seen.add(key);
+      if (row.context !== undefined)
+        requireValid(
+          typeof row.context === "number" &&
+            Number.isSafeInteger(row.context) &&
+            row.context > 0,
+        );
+      if (row.effort !== undefined)
+        requireValid(
+          typeof row.effort === "string" &&
+            /^[a-z0-9_-]{1,40}$/.test(row.effort),
+        );
+    }
+  }
+  if (usage) requireValid(data.usage);
+  if (data.usage !== undefined) {
+    object(data.usage, names.join(","));
+    const parents = new Set<string>();
+    for (const table of names) {
+      const list = data.usage[table];
+      rows(list, 50000);
+      const seen = new Set<string>();
+      const keys = tables[table].split(",");
+      for (const row of list) {
+        object(row, tables[table]);
+        text(row.day, 10);
+        text(row.model);
+        requireValid(
+          /^\d{4}-\d\d-\d\d$/.test(row.day) &&
+            Number.isFinite(Date.parse(row.day)) &&
+            new Date(row.day).toISOString().slice(0, 10) === row.day &&
+            row.day <= day(),
+        );
+        const base = JSON.stringify([row.day, row.model]);
+        if (table === "usage_daily") parents.add(base);
+        else requireValid(parents.has(base));
+        const key = JSON.stringify([base, row.stage, row.outcome]);
+        requireValid(!seen.has(key));
+        seen.add(key);
+        if (table === "stream_daily")
+          requireValid(
+            ["headers", "first", "idle", "total"].some(
+              (v) => v === row.stage,
+            ) &&
+              ["completed", "failed", "limited", "cancelled"].some(
+                (v) => v === row.outcome,
+              ),
+          );
+        for (const k of keys.slice(table === "stream_daily" ? 4 : 2)) {
+          const n = row[k];
+          requireValid(
+            typeof n === "number" && Number.isSafeInteger(n) && n >= 0,
+          );
+        }
+        if (table === "usage_daily")
+          requireValid(
+            Number(row.requests) > 0 &&
+              Number(row.completed) +
+                Number(row.failed) +
+                Number(row.limited) +
+                Number(row.cancelled) ===
+                row.requests &&
+              Number(row.reported) <= Number(row.requests) &&
+              Number(row.reasoning) <= Number(row.output),
+          );
+        else
+          requireValid(
+            Number(row.n) > 0 &&
+              (table !== "speed_daily" || Number(row.ms) > 0),
+          );
+      }
+    }
+  }
+}
+export function snapshot(
+  db: DatabaseSync,
+  id: string,
+  p: Preferences,
+  withUsage: boolean,
+) {
+  const data = {
+    format,
+    version: 1,
+    alias: p.alias,
+    favorites: p.favorites,
+    models: db
+      .prepare(
+        "SELECT model,cap,effort FROM model_options WHERE id=? ORDER BY model",
+      )
+      .all(id)
+      .map((r) => ({
+        model: r.model,
+        context: r.cap ?? undefined,
+        effort: r.effort ?? undefined,
+      })),
+    presets: presets(db, id),
+    budget: budget(db, id),
+    usage: withUsage
+      ? Object.fromEntries(
+          names.map((t) => [
+            t,
+            db
+              .prepare(
+                "SELECT " +
+                  tables[t] +
+                  " FROM " +
+                  t +
+                  " WHERE id=? AND day BETWEEN ? AND ? ORDER BY day,model",
+              )
+              .all(id, day(29), day()),
+          ]),
+        )
+      : undefined,
+  };
+  validate(data, withUsage);
+  return data;
+}
+export function restore(
+  db: DatabaseSync,
+  id: string,
+  input: unknown,
+  apply: boolean,
+  withUsage: boolean,
+) {
+  validate(input, withUsage);
+  const data = input as ReturnType<typeof snapshot>;
+  const summary = {
+    applied: apply,
+    favorites: data.favorites.length,
+    models: data.models.length,
+    presets: data.presets.length,
+    replaceUsage: withUsage,
+  };
+  if (!apply) return summary;
+  db.prepare(
+    "INSERT INTO prefs(id,alias,favorites) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET alias=excluded.alias,favorites=excluded.favorites",
+  ).run(id, data.alias, JSON.stringify(data.favorites));
+  db.prepare("DELETE FROM model_options WHERE id=?").run(id);
+  const insert = db.prepare(
+    "INSERT INTO model_options(id,model,cap,effort) VALUES(?,?,?,?)",
+  );
+  for (const m of data.models)
+    insert.run(id, m.model, m.context ?? null, m.effort ?? null);
+  db.prepare("DELETE FROM model_presets WHERE id=?").run(id);
+  for (const p of data.presets) preset(db, id, p.name, p.model, p);
+  setBudget(db, id, data.budget);
+  if (withUsage) {
+    db.prepare("DELETE FROM usage_daily WHERE id=?").run(id);
+    for (const t of names) {
+      const keys = tables[t].split(",");
+      const stmt = db.prepare(
+        "INSERT INTO " +
+          t +
+          "(id," +
+          tables[t] +
+          ") VALUES(?" +
+          ",?".repeat(keys.length) +
+          ")",
+      );
+      for (const r of data.usage![t])
+        if (String(r.day) >= day(29)) stmt.run(id, ...keys.map((k) => r[k]));
+    }
+  }
+  return summary;
+}

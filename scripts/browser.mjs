@@ -325,6 +325,11 @@ try {
     /example.com|test-access|test-refresh|https?:|gpt-6/,
   );
   assert.equal(JSON.parse(report).count, 3);
+  assert.deepEqual(JSON.parse(report).environment, {
+    os: process.platform,
+    arch: process.arch,
+    node: process.versions.node,
+  });
   assert.ok(
     ["verified", "experimental"].includes(JSON.parse(report).harness.status),
   );

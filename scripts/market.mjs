@@ -15,24 +15,36 @@ const json = (path) => JSON.parse(readFileSync(path, "utf8"));
 const manifest = json("package.json");
 const url =
   "https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.json";
-const data = process.argv.includes("--live")
-  ? await (await fetch(url, { redirect: "error" })).json()
-  : json("market/index.json");
+const data = process.argv.includes("--fetched")
+  ? JSON.parse(
+      execFileSync("git", ["show", "FETCH_HEAD:market/index.json"], {
+        encoding: "utf8",
+      }),
+    )
+  : process.argv.includes("--live")
+    ? await (await fetch(url, { redirect: "error" })).json()
+    : json("market/index.json");
 const head = () =>
   execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 if (process.argv.includes("--candidate")) {
   assert.ok(!process.argv.includes("--live"));
   const rows = data.plugins.find((p) => p.name === manifest.name).versions;
+  const probe = process.argv.includes("--probe");
+  if (probe) {
+    assert.equal(process.cwd(), process.env.PROBE_DIR);
+    const i = rows.findIndex((v) => v.version === manifest.version);
+    if (i >= 0) rows.splice(i, 1);
+  }
   if (!rows.some((v) => v.version === manifest.version))
     rows.unshift({
       version: manifest.version,
-      publishTimestamp: Number(
-        execFileSync("git", ["log", "-1", "--format=%ct"]),
-      ),
+      publishTimestamp: probe
+        ? Math.floor(Date.now() / 1000)
+        : Number(execFileSync("git", ["log", "-1", "--format=%ct"])),
       source: {
         type: "git",
         url: manifest.homepage.split("#")[0],
-        commit: head(),
+        commit: probe ? process.env.GITHUB_SHA : head(),
       },
       engines: { dsh: manifest.engines.dsh },
     });

@@ -93,6 +93,14 @@ export function Diagnostics({
       </p>
       {report && (
         <div aria-live="polite">
+          {report.environment && (
+            <div>
+              <small>
+                ChatGPT Connect {manifest.version} · {report.environment.os}{" "}
+                {report.environment.arch} · Node {report.environment.node}
+              </small>
+            </div>
+          )}
           {report.harness && (
             <small>
               DSH LLM {report.harness.version} ·{" "}

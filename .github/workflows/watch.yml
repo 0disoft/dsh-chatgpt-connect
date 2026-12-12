@@ -1,0 +1,58 @@
+name: DSH release watch
+on:
+  schedule:
+    - cron: '37 3 * * 2,5'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Optional exact unlisted DSH version
+        type: string
+        required: false
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      targets: ${{ steps.scan.outputs.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26
+      - id: scan
+        env:
+          CANDIDATE: ${{ inputs.version }}
+        run: node scripts/discover.mjs
+  probe:
+    needs: discover
+    if: needs.discover.outputs.targets != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.discover.outputs.targets) }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CANDIDATE: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26
+      - run: sudo apt-get update && sudo apt-get install -y gnome-keyring dbus-x11
+      - run: dbus-run-session -- bash scripts/probe.sh
+      - if: always()
+        run: |
+          if [[ "${{ job.status }}" == success ]]; then
+            echo "DSH $CANDIDATE passed Linux probes. Review for experimental support and test Windows before changing the matrix."
+          else
+            echo "DSH $CANDIDATE failed qualification. Inspect the first failed command before considering support."
+          fi >> "$GITHUB_STEP_SUMMARY"

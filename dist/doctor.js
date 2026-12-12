@@ -1,4 +1,11 @@
 import { publicCode } from "./errors.js";
+export function environment() {
+    return {
+        os: process.platform,
+        arch: process.arch,
+        node: process.versions.node,
+    };
+}
 export async function diagnose(host, manager, catalog, signal) {
     const checks = {
         ...host,
@@ -6,7 +13,7 @@ export async function diagnose(host, manager, catalog, signal) {
         login: "skipped",
         models: "skipped",
     };
-    const result = { checks };
+    const result = { checks, environment: environment() };
     if (Object.values(host).includes("failed"))
         result.error = "UNAVAILABLE";
     try {

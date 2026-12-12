@@ -7,6 +7,8 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
     }
     return path;
 };
+import { checkUpdate } from "./update.js";
+import { writeFileSync, lstatSync } from "node:fs";
 import { csv } from "./export.js";
 import { matrix, support, inspectHarness, supported } from "./harness.js";
 import { preferences } from "./preferences.js";
@@ -19,7 +21,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { hints, publicCode, retrySeconds } from "./errors.js";
-import { diagnose } from "./doctor.js";
+import { environment, diagnose } from "./doctor.js";
 const json = (path) => JSON.parse(readFileSync(path, "utf8"));
 const language = (process.env.LC_ALL ||
     process.env.LC_MESSAGES ||
@@ -96,6 +98,9 @@ async function diagnostics(command, args, explicit) {
             throw Error("UNAVAILABLE");
         host.installation = "ok";
         host.compatibility = "failed";
+        if (typeof dsh.version !== "string" ||
+            !/^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/i.test(dsh.version))
+            throw Error("UNAVAILABLE");
         harness = { version: dsh.version, status: support(dsh.version) };
         if (harness.status === "unverified")
             throw Error("UNAVAILABLE");
@@ -149,11 +154,16 @@ async function diagnostics(command, args, explicit) {
         });
     }
     function print(report) {
-        const data = { version: pkg.version, harness, ...report };
+        const data = {
+            version: pkg.version,
+            harness,
+            ...report,
+            environment: environment(),
+        };
         if (args.includes("--json"))
             console.log(JSON.stringify(data));
         else {
-            console.log("ChatGPT Connect", pkg.version);
+            console.log("ChatGPT Connect", pkg.version, data.environment);
             if (harness)
                 console.log("DSH", harness.version, harness.status);
             for (const [key, value] of Object.entries(report.checks))
@@ -174,6 +184,54 @@ async function main() {
         args.splice(at, 2);
         if (args.includes("--account"))
             throw Error("INVALID_ACCOUNT");
+    }
+    if (command === "check-update" && !args.length && !explicit) {
+        const dir = hostRoot();
+        let host;
+        try {
+            if (dir)
+                host = json(join(dir, "package.json")).version;
+        }
+        catch { }
+        return console.log(JSON.stringify(await checkUpdate(pkg.version, host), null, 2));
+    }
+    if (command === "backup" || command === "restore") {
+        const [file, ...flags] = args;
+        if (!file ||
+            file.startsWith("-") ||
+            flags.some((f) => f !== "--include-usage" &&
+                !(command === "restore" && f === "--apply")) ||
+            new Set(flags).size !== flags.length)
+            throw Error("INVALID_REQUEST");
+        const usage = flags.includes("--include-usage"), apply = flags.includes("--apply");
+        const { accountId } = await selected(explicit);
+        const limit = 8 * 1024 * 1024;
+        if (command === "backup") {
+            const text = JSON.stringify(prefs.backup(accountId, usage), null, 2) + "\n";
+            if (Buffer.byteLength(text) > limit)
+                throw Error("INVALID_BACKUP");
+            try {
+                writeFileSync(file, text, { flag: "wx", mode: 0o600 });
+            }
+            catch {
+                throw Error("BACKUP_IO");
+            }
+            return console.log(JSON.stringify({ accountId, exported: true, usage }));
+        }
+        let input;
+        try {
+            const info = lstatSync(file);
+            if (!info.isFile() || info.size > limit)
+                throw Error();
+            input = JSON.parse(readFileSync(file, "utf8"));
+        }
+        catch {
+            throw Error("INVALID_BACKUP");
+        }
+        return console.log(JSON.stringify({
+            accountId,
+            ...prefs.restore(accountId, input, apply, usage),
+        }));
     }
     if (command === "accounts" && !args.length && !explicit)
         return console.log(JSON.stringify(await registeredIds()));
@@ -264,7 +322,7 @@ async function main() {
             !(args.length === 1 &&
                 command === "login" &&
                 ["--firefox", "--browser"].includes(flag)))) {
-        console.log("dsh-chatgpt-connect account add <id> [--browser|--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect accounts | login [--browser|--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days 1|7|30] [--format json|csv] | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).");
+        console.log("dsh-chatgpt-connect account add <id> [--browser|--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect backup <file> [--include-usage] | restore <file> [--apply] [--include-usage] | check-update | accounts | login [--browser|--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days 1|7|30] [--format json|csv] | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).");
         if (command && command !== "--help")
             process.exitCode = 2;
         return;
