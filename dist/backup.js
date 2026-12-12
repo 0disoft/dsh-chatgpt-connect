@@ -68,7 +68,8 @@ function validate(data, usage) {
         requireValid(data.usage);
     if (data.usage !== undefined) {
         object(data.usage, names.join(","));
-        const parents = new Set();
+        const parents = new Map();
+        const stageCounts = new Map();
         for (const table of names) {
             const list = data.usage[table];
             rows(list, 50000);
@@ -83,10 +84,6 @@ function validate(data, usage) {
                     new Date(row.day).toISOString().slice(0, 10) === row.day &&
                     row.day <= day());
                 const base = JSON.stringify([row.day, row.model]);
-                if (table === "usage_daily")
-                    parents.add(base);
-                else
-                    requireValid(parents.has(base));
                 const key = JSON.stringify([base, row.stage, row.outcome]);
                 requireValid(!seen.has(key));
                 seen.add(key);
@@ -97,7 +94,7 @@ function validate(data, usage) {
                     const n = row[k];
                     requireValid(typeof n === "number" && Number.isSafeInteger(n) && n >= 0);
                 }
-                if (table === "usage_daily")
+                if (table === "usage_daily") {
                     requireValid(Number(row.requests) > 0 &&
                         Number(row.completed) +
                             Number(row.failed) +
@@ -106,9 +103,28 @@ function validate(data, usage) {
                             row.requests &&
                         Number(row.reported) <= Number(row.requests) &&
                         Number(row.reasoning) <= Number(row.output));
-                else
-                    requireValid(Number(row.n) > 0 &&
-                        (table !== "speed_daily" || Number(row.ms) > 0));
+                    parents.set(base, row);
+                    continue;
+                }
+                const parent = parents.get(base);
+                const samples = Number(row.n);
+                requireValid(parent && samples > 0);
+                if (table === "speed_daily") {
+                    requireValid(samples <= Number(parent.completed) &&
+                        samples <= Number(parent.reported) &&
+                        Number(row.ms) > 0);
+                }
+                else {
+                    // Stages partition attempts of the same outcome. Older versions
+                    // can contribute requests without timing samples.
+                    const outcome = String(row.outcome);
+                    const group = JSON.stringify([base, outcome]);
+                    const total = (stageCounts.get(group) ?? 0) + samples;
+                    requireValid(total <= Number(parent[outcome]) &&
+                        Number(row.first_n) <= samples &&
+                        Number(row.text_n) <= samples);
+                    stageCounts.set(group, total);
+                }
             }
         }
     }

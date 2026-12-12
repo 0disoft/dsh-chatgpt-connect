@@ -211,3 +211,32 @@ test("update check rejects drafts, foreign links, missing assets and unpinned so
     /^Error: UPDATE_UNAVAILABLE$/,
   );
 });
+
+test("restore bounds timing and speed samples by the matching daily attempts", (t) => {
+  const { p } = setup(t);
+  const data = p.backup("work", true);
+  const usage = data.usage!;
+  const [stream] = usage.stream_daily;
+  const [speed] = usage.speed_daily;
+  for (const change of [
+    { speed_daily: [{ ...speed, n: 50 }] },
+    { stream_daily: [{ ...stream, text_n: 25 }] },
+    { stream_daily: [{ ...stream, first_n: 2 }] },
+    { stream_daily: [{ ...stream, outcome: "failed" }] },
+    { stream_daily: [stream, { ...stream, stage: "total" }] },
+  ]) {
+    const invalid = { ...data, usage: { ...usage, ...change } };
+    for (const apply of [false, true])
+      assert.throws(
+        () => p.restore("dest", invalid, apply, true),
+        /INVALID_BACKUP/,
+      );
+  }
+  assert.equal(p.revision("dest"), 0);
+  p.record("work", "private-model", { outcome: "completed", elapsedMs: 1 });
+  p.restore("dest", p.backup("work", true), true, true);
+  const [model] = p.usage("dest").models;
+  assert.equal(model.requests, 2);
+  assert.equal(model.textSamples, 1);
+  assert.equal(model.speedSamples, 1);
+});
