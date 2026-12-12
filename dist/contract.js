@@ -1,3 +1,4 @@
+import { usagePeriodLabels } from "./usage-period.js";
 export const presetLimits = {
     nameLength: 48,
     descriptionLength: 160,
@@ -103,7 +104,7 @@ export function parseRequest(headers, account) {
                 invalid();
             break;
         case "period":
-            if (!["1", "7", "30"].includes(target))
+            if (!usagePeriodLabels.includes(target))
                 invalid();
             break;
         case "account":

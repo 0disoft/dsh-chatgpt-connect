@@ -1,3 +1,4 @@
+import { usagePeriods } from "./usage-period.ts";
 import { Catalog } from "./catalog.ts";
 import type { Store } from "./preferences.ts";
 import { registration } from "./registry.ts";
@@ -201,7 +202,7 @@ export function usageAction(
   days: number,
   label?: string,
 ) {
-  if (![1, 7, 30].includes(days)) throw Error("INVALID_REQUEST");
+  if (!usagePeriods.includes(days)) throw Error("INVALID_REQUEST");
   if (op === "budget") {
     let value;
     try {

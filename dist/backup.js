@@ -1,3 +1,4 @@
+import { historyStart, utcDay } from "./usage-period.js";
 import { planRestore } from "./restore.js";
 import { validBucket } from "./latency.js";
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, readSync, unlinkSync, writeFileSync, } from "node:fs";
@@ -11,9 +12,6 @@ const tables = {
 };
 const names = Object.keys(tables);
 const format = "dsh-chatgpt-connect/settings";
-function day(offset = 0) {
-    return new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
-}
 function requireValid(ok) {
     if (!ok)
         throw Error("INVALID_BACKUP");
@@ -127,7 +125,7 @@ function validate(data, usage) {
         object(data.usage, names.join(","));
         const parents = new Map();
         const distributions = new Map();
-        const cutoff = day(29);
+        const cutoff = historyStart();
         const totals = new Map();
         function add(key, amount) {
             const total = (totals.get(key) ?? 0) + amount;
@@ -149,7 +147,7 @@ function validate(data, usage) {
                 requireValid(/^\d{4}-\d\d-\d\d$/.test(row.day) &&
                     Number.isFinite(Date.parse(row.day)) &&
                     new Date(row.day).toISOString().slice(0, 10) === row.day &&
-                    row.day <= day());
+                    row.day <= utcDay());
                 const base = JSON.stringify([row.day, row.model]);
                 const key = table === "latency_daily"
                     ? JSON.stringify([base, row.kind, row.bucket])
@@ -250,7 +248,7 @@ function readSnapshot(db, id, p, withUsage) {
                     " FROM " +
                     t +
                     " WHERE id=? AND day BETWEEN ? AND ? ORDER BY day,model")
-                    .all(id, day(29), day()),
+                    .all(id, historyStart(), utcDay()),
             ]))
             : undefined,
     };
@@ -266,7 +264,7 @@ export function restore(db, id, input, apply, withUsage, current, options = {}) 
     const data = input;
     const before = readSnapshot(db, id, current, false);
     const plan = planRestore(before, data, withUsage, options);
-    const cutoff = day(29);
+    const cutoff = historyStart();
     const history = withUsage ? data.usage.usage_daily : undefined;
     const usage = history
         ? {

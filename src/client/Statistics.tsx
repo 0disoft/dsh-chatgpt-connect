@@ -1,3 +1,4 @@
+import { dayMs, retentionDays } from "../plugin/usage-period.ts";
 import { useState } from "react";
 import { csv } from "../plugin/export.ts";
 import type { UsageReport } from "../plugin/meter.ts";
@@ -59,10 +60,7 @@ export function Limits({
       {data.progress.length > 0 && (
         <small>
           {t("다음 UTC 날짜 시작", "Next UTC day")} ·{" "}
-          {localTime(
-            new Date(Date.parse(data.through) + 86400000).toISOString(),
-          )}
-          .{" "}
+          {localTime(new Date(Date.parse(data.through) + dayMs).toISOString())}.{" "}
           {t(
             "직전 7일 중 3일 이상 사용한 경우 7일 평균 속도로 예산 도달 시점을 추정해요.",
             "Estimates use the preceding 7 full days at a steady rate with at least 3 active days.",
@@ -270,8 +268,8 @@ export function Comparison({ data, t }: { data: UsageReport; t: T }) {
       ) : (
         <small>
           {t(
-            "30일 보관으로 이전 30일 비교 불가",
-            "Previous 30 days outside retention",
+            retentionDays + "일 보관으로 이전 " + data.days + "일 비교 불가",
+            "Previous " + data.days + " days outside retention",
           )}
         </small>
       )}

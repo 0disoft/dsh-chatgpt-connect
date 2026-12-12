@@ -1,18 +1,18 @@
+import { dayMs, weekDays } from "./usage-period.ts";
 import { fields, type Budget } from "./operations.ts";
 
 type Field = (typeof fields)[number];
 type Counts = { requests: number; total: number };
-const dayMs = 86400000;
 // The seven preceding full UTC days provide a fixed rate. At each UTC midnight
 // drop the oldest day before projecting further into the rolling window.
 function forecast(limit: number, days: number[], now: number, weekly: boolean) {
-  const history = days.slice(0, 7);
+  const history = days.slice(0, weekDays);
   if (history.filter((v) => v > 0).length < 3) return null;
-  const pace = history.reduce((a, b) => a + b, 0) / 7;
-  const window = days.slice(weekly ? 1 : 7);
+  const pace = history.reduce((a, b) => a + b, 0) / weekDays;
+  const window = days.slice(weekly ? 1 : weekDays);
   let start = now,
     end = (Math.floor(now / dayMs) + 1) * dayMs;
-  for (let i = 0; i < (weekly ? 7 : 1); i++) {
+  for (let i = 0; i < (weekly ? weekDays : 1); i++) {
     const remaining = limit - window.reduce((a, b) => a + b, 0);
     if (remaining <= 0) return new Date(start).toISOString();
     const eta = start + Math.ceil((remaining / pace) * dayMs);

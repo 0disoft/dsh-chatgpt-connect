@@ -1,3 +1,4 @@
+import { usagePeriodLabels } from "./usage-period.ts";
 import type { Preferences } from "./preferences.ts";
 import type { Report } from "./doctor.ts";
 export const presetLimits = {
@@ -176,7 +177,7 @@ export function parseRequest(
       if (target) invalid();
       break;
     case "period":
-      if (!["1", "7", "30"].includes(target)) invalid();
+      if (!usagePeriodLabels.includes(target)) invalid();
       break;
     case "account":
       if (!/^[a-z][a-z0-9-]{0,47}$/.test(target))

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { usagePeriodLabels, defaultUsageDays } from "./usage-period.ts";
 import { restoreFlags } from "./restore.ts";
 import { checkUpdate } from "./update.ts";
 import { backupLimit, readBackupFile, writeBackupFile } from "./backup.ts";
@@ -265,7 +266,7 @@ async function main() {
   }
   const [flag] = args;
   if (command === "usage") {
-    let days = 7,
+    let days: number = defaultUsageDays,
       format = "json";
     const seen = new Set<string>();
     for (let i = 0; i < args.length; i += 2) {
@@ -273,7 +274,7 @@ async function main() {
         v = args[i + 1];
       if (seen.has(key)) throw Error("INVALID_REQUEST");
       seen.add(key);
-      if (key === "--days" && ["1", "7", "30"].includes(v)) days = Number(v);
+      if (key === "--days" && usagePeriodLabels.includes(v)) days = Number(v);
       else if (key === "--format" && ["json", "csv"].includes(v)) format = v;
       else throw Error("INVALID_REQUEST");
     }
@@ -314,7 +315,9 @@ async function main() {
   )
     return runSession(command, explicit);
   console.log(
-    "dsh-chatgpt-connect account add <id> [--browser|--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect backup <file> [--include-usage] | restore <file> [--only alias,favorites,models,presets,budget,usage] [--merge] [--apply] [--include-usage]\nRestore previews by default. Merge keeps destination conflicts. Usage requires --include-usage and cannot be merged.\n | check-update | accounts | login [--browser|--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days 1|7|30] [--format json|csv] | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).",
+    "dsh-chatgpt-connect account add <id> [--browser|--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect backup <file> [--include-usage] | restore <file> [--only alias,favorites,models,presets,budget,usage] [--merge] [--apply] [--include-usage]\nRestore previews by default. Merge keeps destination conflicts. Usage requires --include-usage and cannot be merged.\n | check-update | accounts | login [--browser|--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days " +
+      usagePeriodLabels.join("|") +
+      "] [--format json|csv] | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).",
   );
   if (command && command !== "--help") process.exitCode = 2;
 }

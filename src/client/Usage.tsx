@@ -1,3 +1,8 @@
+import {
+  defaultUsageDays,
+  usagePeriods,
+  retentionDays,
+} from "../plugin/usage-period.ts";
 import { useState, useEffect, useRef } from "react";
 import { Comparison, Limits, labels } from "./Statistics.tsx";
 import type { Budget } from "../plugin/operations.ts";
@@ -12,7 +17,7 @@ export function Usage({
   disabled,
   state,
 }: ConnectionState & { account: string }) {
-  const [days, period] = useState(7),
+  const [days, period] = useState<number>(defaultUsageDays),
     [busy, loading] = useState(false),
     [failed, fail] = useState(false);
   const expanded = useRef(false);
@@ -94,7 +99,7 @@ export function Usage({
         <summary>{t("로컬 사용량", "Local usage")}</summary>
         <div className="cg-row">
           <div className="cg-lang">
-            {[1, 7, 30].map((n) => (
+            {usagePeriods.map((n) => (
               <button
                 key={n}
                 disabled={busy}
@@ -247,7 +252,12 @@ export function Usage({
               </>
             )}
             <div className="cg-row">
-              <small>{t("최대 30일 보관", "30-day history")}</small>
+              <small>
+                {t(
+                  "최대 " + retentionDays + "일 보관",
+                  retentionDays + "-day history",
+                )}
+              </small>
               <button
                 className="cg-link"
                 disabled={busy || disabled}

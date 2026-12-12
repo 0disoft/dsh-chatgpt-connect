@@ -1,3 +1,10 @@
+import {
+  utcDay,
+  historyStart,
+  retentionDays,
+  weekDays,
+  usagePeriods,
+} from "./usage-period.ts";
 import { latencySchema, sample, latency, distribution } from "./latency.ts";
 import { progress } from "./budgets.ts";
 import { accountingStatement, budget, fields } from "./operations.ts";
@@ -35,12 +42,9 @@ CREATE TABLE IF NOT EXISTS stream_daily(
 CREATE TRIGGER IF NOT EXISTS clear_stream AFTER DELETE ON usage_daily BEGIN
  DELETE FROM stream_daily WHERE id=OLD.id AND day=OLD.day AND model=OLD.model;
 END;`;
-function date(now: number, offset = 0) {
-  return new Date(now - offset * 86400000).toISOString().slice(0, 10);
-}
 function prune(db: DatabaseSync, now: number) {
   accountingStatement(db, "DELETE FROM usage_daily WHERE day < ?").run(
-    date(now, 29),
+    historyStart(now),
   );
 }
 // One additive statement per attempt, shared by concurrent Harness profiles.
@@ -66,7 +70,7 @@ export function record(
   ON CONFLICT(id,day,model) DO UPDATE SET n=n+1,output=output+excluded.output,ms=ms+excluded.ms`,
     ).run(
       id,
-      date(now),
+      utcDay(now),
       model,
       tokens.outputTokens,
       elapsedMs - attempt.textMs,
@@ -82,7 +86,7 @@ input=input+excluded.input,cached=cached+excluded.cached,output=output+excluded.
 reasoning=reasoning+excluded.reasoning,elapsed=elapsed+excluded.elapsed`,
   ).run(
     id,
-    date(now),
+    utcDay(now),
     model,
     Number(outcome === "completed"),
     Number(outcome === "failed"),
@@ -96,7 +100,7 @@ reasoning=reasoning+excluded.reasoning,elapsed=elapsed+excluded.elapsed`,
     elapsedMs,
   );
   if (outcome === "completed") {
-    const day = date(now);
+    const day = utcDay(now);
     sample(db, id, day, model, "completion", elapsedMs);
     if (attempt.textMs !== undefined)
       sample(db, id, day, model, "text", attempt.textMs);
@@ -112,7 +116,7 @@ reasoning=reasoning+excluded.reasoning,elapsed=elapsed+excluded.elapsed`,
    generation_ms=generation_ms+excluded.generation_ms`,
     ).run(
       id,
-      date(now),
+      utcDay(now),
       model,
       stage,
       outcome,
@@ -177,27 +181,27 @@ export function report(
   now: number,
   detail = true,
 ) {
-  if (![1, 7, 30].includes(days)) throw Error("INVALID_REQUEST");
+  if (!usagePeriods.includes(days)) throw Error("INVALID_REQUEST");
   prune(db, now);
-  const through = date(now),
-    from = date(now, days - 1);
+  const through = utcDay(now),
+    from = utcDay(now, days - 1);
   const { totals, models } = aggregate(db, id, from, through);
   const previous =
-    detail && days * 2 <= 30
-      ? aggregate(db, id, date(now, days * 2 - 1), date(now, days))
+    detail && days * 2 <= retentionDays
+      ? aggregate(db, id, utcDay(now, days * 2 - 1), utcDay(now, days))
       : undefined;
   const limits = budget(db, id);
-  const window = Math.max(days, 8);
+  const window = Math.max(days, weekDays + 1);
   const daily = new Map<string, Counts>();
-  for (let i = window - 1; i >= 0; i--) daily.set(date(now, i), empty());
+  for (let i = window - 1; i >= 0; i--) daily.set(utcDay(now, i), empty());
   for (const { day, ...value } of db
     .prepare(
       `SELECT day,${sums} FROM usage_daily WHERE id=? AND day BETWEEN ? AND ? GROUP BY day`,
     )
-    .all(id, date(now, window - 1), through) as (Counts & { day: string })[])
+    .all(id, utcDay(now, window - 1), through) as (Counts & { day: string })[])
     daily.set(day, value);
-  const history = [...daily.values()].slice(-8);
-  const today = history[7];
+  const history = [...daily.values()].slice(-(weekDays + 1));
+  const today = history[weekDays];
   const used = {
     dayTokens: today.total,
     dayRequests: today.requests,
@@ -238,7 +242,9 @@ export function report(
     textMs: textN ? Math.round(text / textN) : null,
     generationMs: textN ? Math.round(generation / textN) : null,
   };
-  const hist = detail ? latency(db, id, from, through, days === 30) : undefined;
+  const hist = detail
+    ? latency(db, id, from, through, days === retentionDays)
+    : undefined;
   const interruptions = !detail
     ? []
     : (db
@@ -265,7 +271,7 @@ export function report(
         SUM(input+cached+output) AS weekTokens,SUM(requests) AS weekRequests
       FROM usage_daily WHERE id=? AND day BETWEEN ? AND ? GROUP BY model`,
           )
-          .all(through, through, id, date(now, 6), through) as ({
+          .all(through, through, id, utcDay(now, weekDays - 1), through) as ({
           model: string;
         } & typeof used)[])
       : [];
@@ -277,8 +283,8 @@ export function report(
     latency: hist?.overall,
     previous: previous
       ? {
-          from: date(now, days * 2 - 1),
-          through: date(now, days),
+          from: utcDay(now, days * 2 - 1),
+          through: utcDay(now, days),
           totals: previous.totals,
         }
       : null,

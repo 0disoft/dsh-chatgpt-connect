@@ -52,6 +52,7 @@ export function checkArchive(archive) {
     "package/dist/tools.js",
     "package/dist/transport.js",
     "package/dist/update.js",
+    "package/dist/usage-period.js",
     "package/dist/usage.js",
     "package/dist/vault.js",
     "package/dist/web.js",

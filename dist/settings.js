@@ -1,3 +1,4 @@
+import { usagePeriods } from "./usage-period.js";
 import { Catalog } from "./catalog.js";
 import { registration } from "./registry.js";
 import { slotId } from "./vault.js";
@@ -139,7 +140,7 @@ export async function updateModel(op, model, settings, panel, prefs, catalog, si
     throw Error("INVALID_REQUEST");
 }
 export function usageAction(prefs, id, op, days, label) {
-    if (![1, 7, 30].includes(days))
+    if (!usagePeriods.includes(days))
         throw Error("INVALID_REQUEST");
     if (op === "budget") {
         let value;

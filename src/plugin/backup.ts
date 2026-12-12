@@ -1,3 +1,4 @@
+import { historyStart, utcDay } from "./usage-period.ts";
 import { planRestore, type RestoreOptions } from "./restore.ts";
 import { validBucket } from "./latency.ts";
 import {
@@ -33,9 +34,6 @@ const tables = {
 };
 const names = Object.keys(tables) as (keyof typeof tables)[];
 const format = "dsh-chatgpt-connect/settings";
-function day(offset = 0) {
-  return new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
-}
 function requireValid(ok: unknown): asserts ok {
   if (!ok) throw Error("INVALID_BACKUP");
 }
@@ -174,7 +172,7 @@ function validate(data: unknown, usage: boolean) {
       string,
       { text: number; completion: number }
     >();
-    const cutoff = day(29);
+    const cutoff = historyStart();
     const totals = new Map<string, number>();
     function add(key: string, amount: number) {
       const total = (totals.get(key) ?? 0) + amount;
@@ -196,7 +194,7 @@ function validate(data: unknown, usage: boolean) {
           /^\d{4}-\d\d-\d\d$/.test(row.day) &&
             Number.isFinite(Date.parse(row.day)) &&
             new Date(row.day).toISOString().slice(0, 10) === row.day &&
-            row.day <= day(),
+            row.day <= utcDay(),
         );
         const base = JSON.stringify([row.day, row.model]);
         const key =
@@ -326,7 +324,7 @@ function readSnapshot(
                   t +
                   " WHERE id=? AND day BETWEEN ? AND ? ORDER BY day,model",
               )
-              .all(id, day(29), day()),
+              .all(id, historyStart(), utcDay()),
           ]),
         )
       : undefined,
@@ -356,7 +354,7 @@ export function restore(
   const data = input as ReturnType<typeof snapshot>;
   const before = readSnapshot(db, id, current, false);
   const plan = planRestore(before, data, withUsage, options);
-  const cutoff = day(29);
+  const cutoff = historyStart();
   const history = withUsage ? data.usage!.usage_daily : undefined;
   const usage = history
     ? {

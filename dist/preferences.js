@@ -1,3 +1,4 @@
+import { defaultUsageDays } from "./usage-period.js";
 import { snapshot, restore } from "./backup.js";
 import * as ops from "./operations.js";
 import { record, report } from "./meter.js";
@@ -74,7 +75,7 @@ export function preferences(dir, persistent = false) {
                     change(db, id, remember(model));
             });
         }),
-        usage: (id, days = 7, now = Date.now(), detail = true) => use((db) => transaction(db, () => report(db, slotId(id), days, now, detail))),
+        usage: (id, days = defaultUsageDays, now = Date.now(), detail = true) => use((db) => transaction(db, () => report(db, slotId(id), days, now, detail))),
         clearUsage: (id) => use((db) => {
             db.prepare("DELETE FROM usage_daily WHERE id=?").run(slotId(id));
         }),

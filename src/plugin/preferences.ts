@@ -1,3 +1,4 @@
+import { defaultUsageDays } from "./usage-period.ts";
 import type { RestoreOptions } from "./restore.ts";
 import { snapshot, restore } from "./backup.ts";
 import * as ops from "./operations.ts";
@@ -149,7 +150,12 @@ export function preferences(dir?: string, persistent = false) {
           if (attempt.outcome === "completed") change(db, id, remember(model));
         });
       }),
-    usage: (id: string, days = 7, now = Date.now(), detail = true) =>
+    usage: (
+      id: string,
+      days: number = defaultUsageDays,
+      now = Date.now(),
+      detail = true,
+    ) =>
       use((db) =>
         transaction(db, () => report(db, slotId(id), days, now, detail)),
       ),
