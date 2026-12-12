@@ -1,5 +1,5 @@
 import { LlmError, } from "@deepseek-ai/dsh-llm";
-import { ParseError, EventSourceParserStream } from "eventsource-parser/stream";
+import { createParser } from "eventsource-parser";
 import { ToolStream } from "./tools.js";
 import { usage } from "./usage.js";
 function invalid() {
@@ -10,9 +10,17 @@ export async function* decode(res, signal, offered, onEvent) {
     if (!res.body)
         invalid();
     signal?.throwIfAborted();
-    const stream = res.body
-        .pipeThrough(new TextDecoderStream(), { signal })
-        .pipeThrough(new EventSourceParserStream({ maxBufferSize: 16 * 1024 * 1024 }));
+    // Feed one network chunk at a time. Drain its events before reading again.
+    const decoder = new TextDecoder();
+    const frames = [];
+    const parser = createParser({
+        maxBufferSize: 16 * 1024 * 1024,
+        onEvent: ({ data }) => frames.push(data),
+        onError(error) {
+            if (error.type === "max-buffer-size-exceeded")
+                invalid();
+        },
+    });
     let index = 0;
     const tools = new ToolStream(() => index++, offered);
     const text = new Map();
@@ -81,11 +89,30 @@ export async function* decode(res, signal, offered, onEvent) {
         else if (item.type !== "reasoning")
             throw new LlmError("Unsupported response item", "UNSUPPORTED_CONTENT");
     }
-    let reading = true;
+    const reader = res.body.getReader();
+    const cancel = () => {
+        void reader.cancel(signal?.reason).catch(() => { });
+    };
+    signal?.addEventListener("abort", cancel, { once: true });
+    let reading = false, eof = false, cursor = 0;
     try {
-        for await (const { data } of stream) {
-            reading = false;
+        while (true) {
             signal?.throwIfAborted();
+            if (cursor === frames.length) {
+                if (eof)
+                    break;
+                frames.length = cursor = 0;
+                reading = true;
+                const { done, value } = await reader.read();
+                reading = false;
+                signal?.throwIfAborted();
+                eof = done;
+                const chunk = decoder.decode(value, { stream: !done });
+                if (chunk)
+                    parser.feed(chunk);
+                continue;
+            }
+            const data = frames[cursor++];
             if (data === "[DONE]")
                 break;
             let event;
@@ -163,7 +190,6 @@ export async function* decode(res, signal, offered, onEvent) {
                     return;
                 }
             }
-            reading = true;
         }
         throw new LlmError("ChatGPT stream ended before completion", "STREAM_CLOSED");
     }
@@ -173,8 +199,14 @@ export async function* decode(res, signal, offered, onEvent) {
             throw e;
         if (e instanceof Error && e.name === "TimeoutError")
             throw new LlmError("ChatGPT response timed out", "TIMEOUT");
-        if (reading && !(e instanceof ParseError))
+        if (reading)
             throw new LlmError("ChatGPT stream interrupted. Check partial output before retrying.", "STREAM_CLOSED");
         invalid();
+    }
+    finally {
+        signal?.removeEventListener("abort", cancel);
+        if (!eof && !signal?.aborted)
+            cancel();
+        reader.releaseLock();
     }
 }
