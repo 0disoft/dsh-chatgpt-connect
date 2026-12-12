@@ -43,10 +43,50 @@ export function Models({
                 placeholder={t("모델 검색", "Search models")}
                 onChange={(e) => filter(e.target.value)}
               />
+              <p className="cg-muted">
+                {t(
+                  "즐겨찾기와 최근 모델을 먼저 표시해요. 모델 이름을 누르면 응답 테스트 대상으로 선택돼요.",
+                  "Favorites and recent models appear first. Select a name to use it for testing.",
+                )}
+              </p>
               <div className="cg-list">
                 {list.map((m) => (
                   <div key={m.id}>
-                    <b>{m.name}</b>
+                    <div className="cg-row">
+                      <button
+                        disabled={disabled}
+                        className="cg-model"
+                        onClick={() => {
+                          choose(m.id);
+                          tell("");
+                          void run("recent", false, m.id);
+                        }}
+                      >
+                        <b>{m.name}</b>
+                      </button>
+                      {state.prefs?.recent.includes(m.id) && (
+                        <small className="cg-recent">
+                          {t("최근", "Recent")}
+                        </small>
+                      )}
+                      <button
+                        className="cg-star"
+                        disabled={disabled}
+                        aria-pressed={!!state.prefs?.favorites.includes(m.id)}
+                        aria-label={t("즐겨찾기", "Favorite") + " " + m.name}
+                        onClick={() =>
+                          run(
+                            state.prefs?.favorites.includes(m.id)
+                              ? "unfavorite"
+                              : "favorite",
+                            false,
+                            m.id,
+                          )
+                        }
+                      >
+                        {state.prefs?.favorites.includes(m.id) ? "★" : "☆"}
+                      </button>
+                    </div>
                     <div className="cg-muted">
                       {[
                         m.id,

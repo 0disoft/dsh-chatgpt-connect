@@ -91,6 +91,28 @@ export class Catalog {
   private generation = 0;
   private lifecycle = new AbortController();
   private disposed = false;
+  private requests = 0;
+  private changing = false;
+  order?: () => string[];
+  onModel?: (id: string) => void;
+  enter() {
+    if (this.changing || this.disposed)
+      throw new LlmError("Profile changing", "AUTH");
+    this.requests++;
+    return () => {
+      this.requests--;
+    };
+  }
+  async exclusiveChange<T>(change: () => Promise<T>) {
+    if (this.changing || this.requests || this.disposed)
+      throw Error("TASK_ACTIVE");
+    this.changing = true;
+    try {
+      return await change();
+    } finally {
+      this.changing = false;
+    }
+  }
   dispose() {
     this.disposed = true;
     this.clear();

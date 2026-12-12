@@ -6,6 +6,9 @@ async function send(
   model = "",
   signal?: AbortSignal,
   accountId = "",
+  target = "",
+  label = "",
+  showAccounts = false,
 ): Promise<View> {
   const r = await fetch("./chatgpt-connect/settings", {
     method: "POST",
@@ -15,6 +18,9 @@ async function send(
       "x-connect-action": op,
       "x-connect-account": accountId,
       "x-connect-model": encodeURIComponent(model),
+      "x-connect-target": target,
+      "x-connect-label": encodeURIComponent(label),
+      "x-connect-list": showAccounts ? "1" : "0",
     },
     cache: "no-store",
     redirect: "error",
@@ -46,6 +52,7 @@ export function useConnection(compact: boolean) {
     [chosen, choose] = useState(""),
     [query, filter] = useState(""),
     [expanded, expand] = useState(!compact);
+  const [managing, manage] = useState(false);
   const seq = useRef(0);
   const inFlight = useRef(false);
   const request = useRef<AbortController | null>(null);
@@ -53,15 +60,23 @@ export function useConnection(compact: boolean) {
   const authTab = useRef<Window | null>(null);
   const t = (k: string, e: string) => (ko ? k : e);
   const selected =
-    state?.models.find((m) => m.id === chosen) ?? state?.models[0];
+    state?.models.find((m) => m.id === chosen) ??
+    state?.models.find((m) => m.id === state.prefs?.recent[0]) ??
+    state?.models[0];
   const active = state?.connected;
   const pending = state?.pending;
   const list =
     state?.models.filter((m) =>
       (m.name + " " + m.id).toLowerCase().includes(query.trim().toLowerCase()),
     ) ?? [];
+  const rank = (id: string) => {
+    if (state?.prefs?.favorites.includes(id)) return -1;
+    const i = state?.prefs?.recent.indexOf(id) ?? -1;
+    return i < 0 ? 10 : i;
+  };
+  list.sort((a, b) => rank(a.id) - rank(b.id));
   const errorCode = error || state?.error;
-  async function run(op: string, quiet = false) {
+  async function run(op: string, quiet = false, target = "", label = "") {
     if (quiet && inFlight.current) return;
     request.current?.abort();
     const controller = new AbortController();
@@ -79,18 +94,49 @@ export function useConnection(compact: boolean) {
         authTab.current?.close();
         authTab.current = null;
       }
-      if (op === "login") {
+      if (["login", "add", "reconnect"].includes(op)) {
         popup = window.open("about:blank", "_blank");
         if (!popup) throw Error("POPUP");
         popup.opener = null;
         authTab.current = popup;
       }
-      const data = await send(
+      let data = await send(
         op,
-        op === "test" ? selected?.id : "",
+        op === "test"
+          ? selected?.id
+          : ["favorite", "unfavorite", "recent"].includes(op)
+            ? target
+            : "",
         controller.signal,
         state?.accountId,
+        ["favorite", "unfavorite", "recent"].includes(op) ? "" : target,
+        label,
+        managing || op === "accounts",
       );
+      if (data.switched) {
+        const id = data.switched;
+        // The settings owner is replaced when DSH reconciles the profile.
+        for (let i = 0; i < 12; i++) {
+          if (controller.signal.aborted) return;
+          try {
+            const next = await send(
+              "status",
+              "",
+              controller.signal,
+              "",
+              "",
+              "",
+              true,
+            );
+            if (next.accountId === id) {
+              data = next;
+              break;
+            }
+          } catch {}
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        if (data.switched) throw Error("SESSION_CHANGED");
+      }
       if (ticket !== seq.current) {
         popup?.close();
         return;
@@ -102,6 +148,12 @@ export function useConnection(compact: boolean) {
         else popup.close();
       }
       delete data.url;
+      if (op === "accounts") manage(true);
+      if (data.adding && state && (op === "add" || op === "reconnect")) {
+        set({ ...state, pending: true, adding: data.adding, error: undefined });
+        fail("");
+        return;
+      }
       if (state && data.accountId !== state.accountId && op !== "doctor") {
         filter("");
         choose("");
@@ -199,11 +251,22 @@ export function useConnection(compact: boolean) {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [pending, busy, expanded, active, state?.expires, error]);
+  }, [
+    pending,
+    busy,
+    expanded,
+    active,
+    state?.expires,
+    state?.accountId,
+    managing,
+    error,
+  ]);
   const disabled = Boolean(busy);
 
   return {
     t,
+    managing,
+    manage,
     state,
     ko,
     language,

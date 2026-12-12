@@ -1,5 +1,9 @@
+import { preferences } from "./preferences.js";
+import { inventory, slotId } from "./vault.js";
+import { assertIdle, switchProfile, } from "./switch.js";
 import { registration } from "./registry.js";
 import { LlmError } from "@deepseek-ai/dsh-llm";
+import { Catalog } from "./catalog.js";
 import { checkModel } from "./check.js";
 import { publicCode } from "./errors.js";
 import { diagnose } from "./doctor.js";
@@ -38,7 +42,41 @@ export function admitted(connection, req, peer) {
         return 403;
     return 200;
 }
-export function controls(auth, catalog, manager = defaultBinding.manager, registered = () => true, key = credential) {
+export function controls(auth, catalog, manager = defaultBinding.manager, registered = () => true, key = credential, panel) {
+    const prefs = preferences(panel?.dir);
+    let additional;
+    let adding;
+    function cancel() {
+        if (additional)
+            additional.abort();
+        else if (pending)
+            auth.cancel(key);
+    }
+    async function add(id, reconnect) {
+        if (!panel || panel.id === id)
+            throw Error("INVALID_ACCOUNT");
+        const other = await registration(id, panel.dir).manager();
+        if ((await other.registered()) !== reconnect)
+            throw Error(reconnect ? "SESSION_CHANGED" : "ACCOUNT_EXISTS");
+        pending = true;
+        adding = id;
+        const controller = (additional = new AbortController());
+        return new Promise((resolve) => {
+            void other
+                .login((url) => {
+                resolve(url);
+            }, controller.signal)
+                .catch((e) => {
+                lastError = publicCode(e, "SIGN_IN");
+            })
+                .finally(() => {
+                additional = undefined;
+                adding = undefined;
+                pending = false;
+                resolve(undefined);
+            });
+        });
+    }
     let pending = false, busy = false, lastError;
     function login() {
         if (pending)
@@ -79,7 +117,8 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
             connected: status.connected,
             pending,
             models: [],
-            error: status.connected ? undefined : lastError,
+            error: lastError,
+            ...(adding ? { adding } : {}),
         };
         if (!status.connected)
             return { ...base, registered: await session.registered() };
@@ -105,12 +144,19 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
         }
         return base;
     }
-    async function action(op, model, signal) {
-        if (op === "status")
-            return view(false, signal);
+    async function action(op, model, signal, target, label) {
+        if (op === "status" || op === "accounts") {
+            try {
+                return await view(false, signal);
+            }
+            catch (e) {
+                if (!panel)
+                    throw e;
+                return { connected: false, pending, models: [], error: publicCode(e) };
+            }
+        }
         if (op === "cancel") {
-            if (pending)
-                auth.cancel(key);
+            cancel();
             return view();
         }
         if (busy || pending)
@@ -118,12 +164,81 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
         busy = true;
         try {
             lastError = undefined;
+            if (panel) {
+                if (op === "add" || op === "reconnect") {
+                    const url = await add(slotId(target), op === "reconnect");
+                    return {
+                        connected: false,
+                        pending,
+                        models: [],
+                        adding,
+                        url,
+                        error: lastError,
+                    };
+                }
+                if (op === "switch") {
+                    const id = slotId(target);
+                    if (id === panel.id)
+                        throw Error("SESSION_CHANGED");
+                    assertIdle(panel.agents);
+                    const other = registration(id, panel.dir);
+                    const candidate = new Catalog(other.session);
+                    const { auth: session, models } = await candidate.snapshot(true, signal);
+                    if (!session)
+                        throw Error("LOGIN_REQUIRED");
+                    if (!models.length)
+                        throw Error("NO_MODELS");
+                    if ((await other.session())?.scope !== session.scope)
+                        throw Error("SESSION_CHANGED");
+                    signal?.throwIfAborted();
+                    await switchProfile(panel.editor, panel.agents, catalog, panel.id, id);
+                    return { connected: false, pending: false, models: [], switched: id };
+                }
+                if (op === "rename" || op === "remove") {
+                    const id = slotId(target);
+                    const other = await registration(id, panel.dir).manager();
+                    if (!(await other.registered()))
+                        throw Error("SESSION_CHANGED");
+                    if (op === "rename")
+                        prefs.rename(id, label ?? "");
+                    else {
+                        if (id === panel.id)
+                            throw Error("INVALID_ACCOUNT");
+                        const result = await other.logout(true);
+                        prefs.forget(id);
+                        return { ...(await view(false, signal)), revoked: result.revoked };
+                    }
+                    return view(false, signal);
+                }
+                if (["favorite", "unfavorite", "recent"].includes(op)) {
+                    if (!model)
+                        throw Error("UNKNOWN_MODEL");
+                    await catalog.resolve(model, signal);
+                    if (op === "recent")
+                        prefs.recent(panel.id, model);
+                    else
+                        prefs.favorite(panel.id, model, op === "favorite");
+                    return view(false, signal);
+                }
+            }
             if (op === "login") {
                 const url = await login();
                 return { connected: false, pending, models: [], url, error: lastError };
             }
             if (op === "logout" || op === "forget") {
-                const result = await (await manager()).logout(op === "forget");
+                let result;
+                if (panel) {
+                    assertIdle(panel.agents);
+                    const session = await manager();
+                    result = await catalog.exclusiveChange(async () => {
+                        assertIdle(panel.agents);
+                        return session.logout(op === "forget");
+                    });
+                    if (op === "forget")
+                        prefs.forget(panel.id);
+                }
+                else
+                    result = await (await manager()).logout(op === "forget");
                 catalog.clear();
                 return {
                     connected: false,
@@ -161,13 +276,17 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
     return {
         action,
         dispose: () => {
-            if (pending)
-                auth.cancel(key);
+            cancel();
         },
     };
 }
 export function mount(ctx, catalog, binding, registered) {
-    const ui = controls(ctx.authorization, catalog, binding.manager, registered, binding.credential);
+    const ui = controls(ctx.authorization, catalog, binding.manager, registered, binding.credential, {
+        id: binding.accountId,
+        editor: ctx.get("configEditor"),
+        agents: ctx.get("agents"),
+    });
+    const prefs = preferences();
     ctx.effect(() => {
         const unregister = ctx.webServer.register({
             path,
@@ -195,7 +314,24 @@ export function mount(ctx, catalog, binding, registered) {
                         op !== "doctor" &&
                         req.headers["x-connect-account"] !== binding.accountId)
                         throw Error("SESSION_CHANGED");
-                    const data = await ui.action(op, model, signal);
+                    const target = String(req.headers["x-connect-target"] ?? "");
+                    const label = decodeURIComponent(String(req.headers["x-connect-label"] ?? ""));
+                    const data = await ui.action(op, model, signal, target, label);
+                    if (!data.switched && !data.report && !data.url) {
+                        const current = prefs.read(binding.accountId);
+                        const available = new Set(data.models.map((m) => m.id));
+                        data.prefs = {
+                            alias: current.alias,
+                            favorites: current.favorites.filter((id) => available.has(id)),
+                            recent: current.recent.filter((id) => available.has(id)),
+                        };
+                        if (req.headers["x-connect-list"] === "1") {
+                            data.accounts = (await inventory()).map((row) => ({
+                                ...row,
+                                alias: prefs.read(row.id).alias,
+                            }));
+                        }
+                    }
                     data.accountId = binding.accountId;
                     if (!res.destroyed)
                         res.end(JSON.stringify(data));

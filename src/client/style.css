@@ -190,3 +190,58 @@
 .cgpc small {
   font-weight: 400;
 }
+.cgpc .cg-steps {
+  border-left: 3px solid #6599ee;
+  padding: 4px 12px;
+}
+.cgpc .cg-steps p {
+  margin-top: 5px;
+  font-size: 13px;
+  opacity: 0.83;
+}
+.cgpc .cg-entry {
+  border: 1px solid #8885;
+  border-radius: 10px;
+  padding: 12px;
+  margin: 4px 0;
+  min-width: 0;
+}
+.cgpc .cg-entry[data-current="true"] {
+  border-color: #349f8c;
+  background: #349f8c0c;
+}
+.cgpc .cg-dashboard input {
+  flex: 1 1 140px;
+}
+.cgpc .cg-dashboard .cg-actions button {
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.cgpc .cg-model,
+.cgpc .cg-star {
+  padding: 2px 4px;
+  border: 0;
+}
+.cgpc .cg-model {
+  text-align: left;
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.cgpc .cg-star {
+  font-size: 19px;
+  line-height: 1.2;
+}
+.cgpc .cg-star[aria-pressed="true"] {
+  color: #ebad28;
+  background: none;
+}
+.cgpc .cg-recent {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 7px;
+  background: #16af8a20;
+  border-radius: 5px;
+}
+.cgpc .cg-dashboard {
+  grid-template-columns: minmax(0, 1fr);
+}

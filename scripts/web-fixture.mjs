@@ -1,3 +1,4 @@
+import { generateKeyPairSync, sign } from "node:crypto";
 // Installed in the isolated browser test profile only.
 import assert from "node:assert/strict";
 import { homedir } from "node:os";
@@ -5,11 +6,53 @@ import { resolve } from "node:path";
 export function apply(ctx) {
   assert.match(homedir(), /cgpc-browser-/);
   assert.equal(homedir(), resolve(process.env.DSH_HOME, ".."));
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  });
+  const encode = (value) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
   const real = globalThis.fetch;
   ctx.effect(() => {
     globalThis.fetch = async (input, init) => {
       const url = new URL(input.url ?? input);
       if (url.hostname === "auth.openai.com") {
+        if (url.pathname === "/.well-known/jwks.json")
+          return Response.json({
+            keys: [
+              {
+                ...publicKey.export({ format: "jwk" }),
+                kid: "test",
+                alg: "RS256",
+              },
+            ],
+          });
+        if (url.pathname === "/api/accounts/oauth/token") {
+          assert.equal(init.body.get("client_id"), "added-client");
+          const body =
+            encode({ alg: "RS256", kid: "test" }) +
+            "." +
+            encode({
+              iss: "https://auth.openai.com",
+              sub: "added-sub",
+              aud: "added-client",
+              nonce: init.body.get("code"),
+              email: "added@example.com",
+              exp: Math.floor(Date.now() / 1000) + 300,
+            });
+          return Response.json({
+            id_token:
+              body +
+              "." +
+              sign("RSA-SHA256", Buffer.from(body), privateKey).toString(
+                "base64url",
+              ),
+            access_token: "test-access",
+            refresh_token: "test-refresh",
+            scope: "resource.invoke chatgpt.tokens.use.direct",
+            token_type: "Bearer",
+            expires_in: 3600,
+          });
+        }
         assert.equal(url.pathname, "/api/accounts/oauth/revoke");
         assert.equal(init.body.get("token"), "test-refresh");
         return new Response(null, { status: 200 });

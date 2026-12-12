@@ -44,7 +44,9 @@ export function Account({
       {active && state ? (
         <>
           <div className="cg-account">
-            {state.account || t("ChatGPT 계정", "ChatGPT account")}
+            {state.prefs?.alias ||
+              state.account ||
+              t("ChatGPT 계정", "ChatGPT account")}
           </div>
           <div className="cg-muted">
             {state.business
@@ -70,6 +72,11 @@ export function Account({
                 "ChatGPT 플랜으로 하네스에서 GPT를 사용하세요. 요청은 플랜 한도나 크레딧을 사용하며 ChatGPT 설정에서 관리할 수 있어요.",
                 "Use your ChatGPT plan in Harness. Requests use your allowance or credits. Manage access in ChatGPT settings.",
               )}
+        </p>
+      )}
+      {state?.adding && (
+        <p>
+          {t("승인 대기 중인 계정", "Waiting for consent for")} · {state.adding}
         </p>
       )}
       <div className="cg-actions">

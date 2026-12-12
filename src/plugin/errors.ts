@@ -1,5 +1,21 @@
 // Only these public codes and static recovery hints may cross a diagnostic boundary.
 export const hints = {
+  TASK_ACTIVE: [
+    "진행 중인 작업이 끝난 뒤 다시 시도하세요.",
+    "Wait for active tasks to finish and try again.",
+  ],
+  SWITCH_UNAVAILABLE: [
+    "프로필 설정 편집기를 사용할 수 없어요.",
+    "The profile editor is unavailable.",
+  ],
+  INVALID_ALIAS: [
+    "별칭은 48자까지 사용할 수 있어요.",
+    "Use a label of up to 48 characters.",
+  ],
+  ACCOUNT_EXISTS: [
+    "이미 등록된 ID예요. 목록에서 다시 로그인하세요.",
+    "This ID is registered. Sign in again from the list.",
+  ],
   INVALID_ACCOUNT: [
     "계정 ID와 프로필 설정을 확인하세요. 소문자로 시작하는 영문 소문자, 숫자, 하이픈을 48자까지 사용할 수 있어요.",
     "Check the profile and account ID. Start with a lowercase letter and use up to 48 lowercase letters, digits or hyphens.",

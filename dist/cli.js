@@ -7,6 +7,7 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
     }
     return path;
 };
+import { preferences } from "./preferences.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { registration, selection } from "./registry.js";
@@ -48,9 +49,14 @@ function profileDirectory() {
     }
 }
 // Use DSH's patch composition and refuse to guess when the profile cannot be read.
+const prefs = preferences();
+const selectionKey = () => profileDirectory() ?? "standalone";
 async function selected(explicit) {
     if (explicit !== undefined)
         return registration(explicit);
+    const saved = prefs.cli(selectionKey());
+    if (saved !== undefined)
+        return registration(saved);
     const profile = profileDirectory();
     if (!profile)
         return registration("default");
@@ -156,7 +162,7 @@ async function diagnostics(command, args, explicit) {
     }
 }
 async function main() {
-    const [command, ...args] = process.argv.slice(2);
+    let [command, ...args] = process.argv.slice(2);
     let explicit;
     const at = args.indexOf("--account");
     if (at >= 0) {
@@ -167,6 +173,41 @@ async function main() {
     }
     if (command === "accounts" && !args.length && !explicit)
         return console.log(JSON.stringify(await registeredIds()));
+    if (command === "account" && !explicit) {
+        const [action, id, ...rest] = args;
+        if (action === "reset" && args.length === 1) {
+            prefs.resetCli(selectionKey());
+            return console.log(JSON.stringify({ reset: true }));
+        }
+        const target = slotId(id);
+        if (action === "add" &&
+            (!rest.length || (rest.length === 1 && rest[0] === "--firefox"))) {
+            if (await (await registration(target).manager()).registered())
+                throw Error("ACCOUNT_EXISTS");
+            command = "login";
+            explicit = target;
+            args = rest;
+        }
+        else if (action === "remove" && !rest.length) {
+            command = "forget";
+            explicit = target;
+            args = [];
+        }
+        else if (action === "alias" && rest.length === 1) {
+            if (!(await (await registration(target).manager()).registered()))
+                throw Error("LOGIN_REQUIRED");
+            const { alias } = prefs.rename(target, rest[0]);
+            return console.log(JSON.stringify({ accountId: target, alias }));
+        }
+        else if (action === "use" && !rest.length) {
+            if (!(await (await registration(target).manager()).status()).connected)
+                throw Error("LOGIN_REQUIRED");
+            prefs.selectCli(selectionKey(), target);
+            return console.log(JSON.stringify({ cliAccount: target }));
+        }
+        else
+            throw Error("INVALID_REQUEST");
+    }
     const [flag] = args;
     if (command === "--version" && !args.length)
         return console.log(pkg.version);
@@ -182,7 +223,7 @@ async function main() {
     if (!["login", "status", "logout", "forget"].includes(command) ||
         (args.length &&
             !(args.length === 1 && command === "login" && flag === "--firefox"))) {
-        console.log("dsh-chatgpt-connect accounts | login [--firefox] | status | logout | forget | doctor [--json] | models | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).");
+        console.log("dsh-chatgpt-connect account add <id> [--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\nThe account use command sets a CLI preference only. Switch the Harness profile in Settings.\ndsh-chatgpt-connect accounts | login [--firefox] | status | logout | forget | doctor [--json] | models | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).");
         if (command && command !== "--help")
             process.exitCode = 2;
         return;
@@ -220,6 +261,8 @@ async function main() {
         }));
     else {
         const result = await session.logout(command === "forget");
+        if (command === "forget")
+            prefs.forget(binding.accountId);
         console.log(JSON.stringify(result));
         if (result.revoked === false) {
             console.error("Remote revocation unconfirmed. Disconnect the app in ChatGPT settings.");

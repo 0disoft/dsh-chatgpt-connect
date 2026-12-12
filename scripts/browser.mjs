@@ -17,7 +17,7 @@ const env = { ...process.env, DSH_HOME: join(root, "dsh") };
 const profile = join(env.DSH_HOME, "profiles/web");
 const manifest = JSON.parse(readFileSync("package.json"));
 const file = join(root, "bundle.tgz");
-let server, browser, store, primary;
+let server, browser, store, primary, added;
 try {
   copyFileSync(
     manifest.name.replace(/^@/, "").replace("/", "-") +
@@ -39,6 +39,7 @@ try {
   const dir = join(root, ".config/dsh-chatgpt-connect");
   store = await keyring(dir, "work");
   primary = await keyring(dir);
+  added = await keyring(dir, "demo");
   await primary.write({
     client: "default-client",
     subject: "private",
@@ -77,6 +78,14 @@ try {
   );
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
+  page.on("response", async (r) => {
+    if (r.url().endsWith("/chatgpt-connect/settings") && r.status() >= 400)
+      console.log(
+        "settings",
+        r.status(),
+        (await r.json().catch(() => ({}))).error,
+      );
+  });
   page.on("pageerror", (e) => console.log(e.name));
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).last().click();
@@ -128,6 +137,112 @@ try {
   });
   assert.deepEqual(stale, [400, "SESSION_CHANGED"]);
   assert.ok((await store.read()).grant);
+  await click("Add or switch accounts");
+  await visible("Sign in again");
+  await page.getByRole("textbox", { name: "New account ID" }).fill("demo");
+  const newPage = context.waitForEvent("page", { timeout: 15000 });
+  await click("Add account");
+  const draft = await newPage;
+  await visible("Awaiting approval");
+  await click("Cancel sign-in");
+  if (!draft.isClosed()) await draft.close();
+  await visible("Connected");
+  assert.equal((await store.read()).grant.access, "test-access");
+  const consent = context.waitForEvent("page", { timeout: 15000 });
+  await click("Add account");
+  const approval = await consent;
+  await approval.waitForURL("https://auth.openai.com/**");
+  const authParams = new URL(approval.url()).searchParams;
+  const callback = new URL(authParams.get("redirect_uri"));
+  assert.equal(callback.hostname, "127.0.0.1");
+  callback.search = new URLSearchParams({
+    code: authParams.get("nonce"),
+    state: authParams.get("state"),
+    client_id: "added-client",
+  }).toString();
+  assert.equal((await fetch(callback, { redirect: "error" })).status, 200);
+  await approval.close();
+  await visible("demo");
+  assert.ok((await added.read()).grant);
+  await page
+    .locator(".cg-entry[data-current=true]")
+    .filter({ hasText: "work" })
+    .waitFor();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .locator(".cg-entry")
+    .filter({ hasText: "demo" })
+    .getByRole("button", { name: "Remove" })
+    .click();
+  await page
+    .locator(".cg-entry")
+    .filter({ hasText: "demo" })
+    .waitFor({ state: "hidden" });
+  assert.equal(await added.read(), null);
+  await page
+    .locator(".cg-entry[data-current=true]")
+    .getByRole("button", { name: "Edit alias" })
+    .click();
+  await page.getByRole("textbox", { name: "Alias" }).fill("업무용");
+  await click("Save");
+  await visible("업무용");
+  await click("Favorite GPT-6.3 Sol");
+  await page.waitForSelector('.cg-star[aria-pressed="true"]');
+  assert.equal(
+    await page.locator(".cg-list b").first().textContent(),
+    "GPT-6.3 Sol",
+  );
+  const old = await primary.read();
+  await primary.write({
+    ...old,
+    grant: { ...(await store.read()).grant, account: "p•••@example.com" },
+  });
+  await click("Refresh status");
+  const switchTo = async (id) => {
+    const card = page
+      .locator(".cg-entry[data-current=false]")
+      .filter({ hasText: id });
+    page.once("dialog", (dialog) => dialog.accept());
+    const start = Date.now();
+    const outcome = page.waitForResponse(
+      (r) => r.request().headers()["x-connect-action"] === "switch",
+      { timeout: 30000 },
+    );
+    await card.getByRole("button", { name: "Switch", exact: true }).click();
+    const response = await outcome;
+    console.log("Switch request", response.status(), Date.now() - start, "ms");
+    assert.equal(response.status(), 200);
+    await page
+      .locator(".cg-entry[data-current=true]")
+      .filter({ hasText: id })
+      .waitFor({ timeout: 15000 });
+  };
+  await switchTo("default");
+  assert.equal(await page.locator(".cg-star[aria-pressed=true]").count(), 0);
+  assert.match(
+    readFileSync(join(profile, "cordis.patch.yml"), "utf8"),
+    /cgpc-web-fixture/,
+  );
+  await switchTo("업무용");
+  assert.match(
+    readFileSync(join(profile, "cordis.patch.yml"), "utf8"),
+    /accountId: work/,
+  );
+  assert.equal(await page.locator(".cg-star[aria-pressed=true]").count(), 1);
+  await primary.write(old);
+  if (process.env.ACCOUNTS_PREVIEW) {
+    await click("한국어");
+    await visible("프로필 계정");
+    await page
+      .locator(".cg-dashboard")
+      .first()
+      .screenshot({ path: resolve(process.env.ACCOUNTS_PREVIEW) });
+    await click("EN");
+  }
+  await click("Hide accounts");
+  console.log(
+    "Account addition cancellation, alias, profile switches and favorites passed",
+  );
   await click("Run diagnostics");
   await visible("Copy diagnostics");
   assert.equal(await page.locator(".cg-check .cg-good").count(), 6);
@@ -156,6 +271,7 @@ try {
   page.once("dialog", (d) => d.accept());
   await click("Test response");
   await visible("Response verified");
+  await visible("Recent");
   await click("한국어");
   await visible("응답 테스트 통과");
   if (process.env.UI_PREVIEW)
@@ -198,5 +314,6 @@ try {
   }
   await store?.write(null);
   await primary?.write(null);
+  await added?.write(null);
   rmSync(root, { recursive: true, force: true });
 }

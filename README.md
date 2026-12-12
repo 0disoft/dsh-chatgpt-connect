@@ -2,7 +2,7 @@
 
 An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT registration per Harness profile, discover its available models and use streamed text and tools in native or PTC mode.
 
-**v0.10.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.11.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -18,7 +18,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.10.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.11.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
@@ -29,7 +29,13 @@ The package name is **@0disoft/dsh-chatgpt-connect**. The unscoped npm package b
 
 Existing profiles automatically use `default`. Version 0.10 reads the original keyring entry and uses the original lock in place. No token copy, new consent or credential rewrite is needed for migration.
 
-To add a separate workspace, use a separate DSH profile. Merge this item into that profile's `cordis.patch.yml`. Keep unrelated settings intact.
+Open **Settings → ChatGPT → Add or switch accounts**. Give the registration a non-sensitive local ID, click **Add account** and complete browser consent. The original profile stays active until you explicitly switch. Use **Edit alias** to give a registration a short display name. Use **Sign in again** for a signed-out entry and **Remove** to forget a saved registration across profiles sharing it.
+
+**Switch** verifies the destination account and its visible model list before saving it as this profile's default through the Harness configuration editor. Wait for active work to finish first. Switching keeps existing chats and their history intact. Start a fresh chat before sending data to a different workspace. Other running profiles have independent tasks and cannot be checked by this profile. Sign-out or deletion of a shared registration affects them too.
+
+The star beside a model pins it in the plugin list. Favorites and up to five recent models come first. Selecting a model name sets the response test target. Successful calls also update recent models. Your chat selection is still controlled by Harness. The plugin keeps account aliases, model ID preferences and CLI overrides in a private local SQLite database under `~/.config/dsh-chatgpt-connect`. Use non-sensitive labels. Credentials remain in the OS keyring.
+
+For manual setup, merge this item into the target profile's `cordis.patch.yml`. Keep unrelated settings intact.
 
 ```yaml
 - id: chatgpt-connect
@@ -47,11 +53,17 @@ Restart the profile. Check that **Settings → ChatGPT** shows **work**, then si
 
 ```sh
 dsh-chatgpt-connect accounts
+dsh-chatgpt-connect account add personal
+dsh-chatgpt-connect account alias personal "Personal"
+dsh-chatgpt-connect account use personal
+dsh-chatgpt-connect account reset
 dsh-chatgpt-connect login --account work
 dsh-chatgpt-connect status --account work
 dsh-chatgpt-connect doctor --json --account work
 dsh-chatgpt-connect models --account work
 ```
+
+The CLI keeps a separate selection per installed profile or standalone checkout. `account use <id>` selects a signed-in registration for CLI commands only. `account reset` returns to the profile selection or standalone default. Explicit `--account` takes precedence. Use `account remove <id>` to revoke and forget a registration. Switching in the web panel updates the actual Harness profile. Rolling back to v0.10 retains that selection, while CLI overrides, aliases and favorites are ignored by v0.10.
 
 ## Compatibility and recovery
 
@@ -152,7 +164,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.10.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.11.0.tgz"
 dsh --profile demo --dump-config
 ```
 
@@ -185,7 +197,7 @@ The first two checks after installation require no account. The last command imp
 
 ## Upgrade verification
 
-To test a scoped 0.9.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
+To test a scoped 0.10.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
 
 ## Performance checks
 

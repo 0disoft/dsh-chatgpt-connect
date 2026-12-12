@@ -1,3 +1,4 @@
+import { preferences } from "./preferences.ts";
 import { watchCatalog } from "./refresh.ts";
 import {
   LlmAdapter,
@@ -72,7 +73,16 @@ export class ConnectAdapter extends LlmAdapter {
         },
       ];
     try {
-      return structuredClone((await this.catalog.snapshot()).models);
+      const models = structuredClone((await this.catalog.snapshot()).models);
+      try {
+        const order = this.catalog.order?.() ?? [];
+        const ranks = new Map([...new Set(order)].map((id, i) => [id, i]));
+        models.sort(
+          (a, b) =>
+            (ranks.get(a.id) ?? Infinity) - (ranks.get(b.id) ?? Infinity),
+        );
+      } catch {} // A preference read failure must not hide usable models.
+      return models;
     } catch (error) {
       if (error instanceof LlmError) return [];
       throw error;
@@ -167,6 +177,12 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
   }
 
   if (config.mode === "mock" || config.mode === "disconnected") return;
+  const prefs = preferences();
+  catalog.order = () => {
+    const p = prefs.read(binding.accountId);
+    return [...p.favorites, ...p.recent];
+  };
+  catalog.onModel = (id) => prefs.recent(binding.accountId, id);
   ctx.effect?.(() => () => catalog.dispose());
   ctx.inject?.(["authorization", "webServer", "connection"], (child) =>
     mount(child, catalog, binding, () =>

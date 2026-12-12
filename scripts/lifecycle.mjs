@@ -119,6 +119,12 @@ try {
       assert.deepEqual(cli("status"), { accountId: "work", connected: false });
       assert.equal(cli("status", "--account", "default").connected, true);
       assert.deepEqual(cli("accounts"), ["default", "work"]);
+      assert.equal(cli("account", "alias", "work", "업무용").alias, "업무용");
+      assert.equal(cli("account", "use", "default").cliAccount, "default");
+      assert.equal(cli("status").connected, true);
+      assert.equal(cli("account", "reset").reset, true);
+      assert.equal(cli("status").accountId, "work");
+      assert.equal(readFileSync(patch, "utf8"), selected);
       assert.equal((await store.read()).revision, "original");
     }
     plugin("add", start);

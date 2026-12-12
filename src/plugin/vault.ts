@@ -68,6 +68,14 @@ export function decodeRegistration(value: string, id: string): Registration {
 
   return r;
 }
+export function secureDir(dir = baseDir()) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const info = lstatSync(dir);
+  if (!info.isDirectory() || (process.getuid && info.uid !== process.getuid()))
+    throw Error("VAULT_INVALID");
+  if (process.platform !== "win32" && info.mode & 0o077) chmodSync(dir, 0o700);
+  return dir;
+}
 export async function keyring(dir = baseDir(), id = "default"): Promise<Vault> {
   const accountId = slotId(id);
   const legacy = accountId === "default";
@@ -75,11 +83,7 @@ export async function keyring(dir = baseDir(), id = "default"): Promise<Vault> {
     dir,
     legacy ? "session.lock" : "session-v1-" + accountId + ".lock",
   );
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const info = lstatSync(dir);
-  if (!info.isDirectory() || (process.getuid && info.uid !== process.getuid()))
-    throw Error("VAULT_INVALID");
-  if (process.platform !== "win32" && info.mode & 0o077) chmodSync(dir, 0o700);
+  secureDir(dir);
   const host = hostID(dir);
   const { AsyncEntry } = await import("@napi-rs/keyring");
   const entry = new AsyncEntry(
@@ -145,17 +149,33 @@ export async function keyring(dir = baseDir(), id = "default"): Promise<Vault> {
 
 // Enumerate only on explicit request. Lock names are non-secret discovery
 // hints, not proof of a registration. Never unlink locks held by other clients.
-export async function registeredIds(dir = baseDir()) {
+export async function inventory(dir = baseDir()) {
   const first = await keyring(dir);
   const ids = ["default"];
   for (const file of readdirSync(dir).sort()) {
     const match = /^session-v1-([a-z][a-z0-9-]{0,47})\.lock$/.exec(file);
     if (match && match[1] !== "default") ids.push(match[1]);
   }
-  const result: string[] = [];
+  const result: {
+    id: string;
+    connected: boolean;
+    account?: string;
+    business?: boolean;
+  }[] = [];
   for (const id of ids) {
     const vault = id === "default" ? first : await keyring(dir, id);
-    if (await vault.exclusive(() => vault.read())) result.push(id);
+    const record = await vault.exclusive(() => vault.read());
+    if (record)
+      result.push({
+        id,
+        connected: !!record.grant,
+        account: record.grant?.account,
+        business: record.grant?.business,
+      });
   }
   return result;
+}
+
+export async function registeredIds(dir?: string) {
+  return (await inventory(dir)).map((r) => r.id);
 }

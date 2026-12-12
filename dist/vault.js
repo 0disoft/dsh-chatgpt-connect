@@ -46,16 +46,20 @@ export function decodeRegistration(value, id) {
         throw Error("VAULT_INVALID");
     return r;
 }
-export async function keyring(dir = baseDir(), id = "default") {
-    const accountId = slotId(id);
-    const legacy = accountId === "default";
-    const lock = join(dir, legacy ? "session.lock" : "session-v1-" + accountId + ".lock");
+export function secureDir(dir = baseDir()) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const info = lstatSync(dir);
     if (!info.isDirectory() || (process.getuid && info.uid !== process.getuid()))
         throw Error("VAULT_INVALID");
     if (process.platform !== "win32" && info.mode & 0o077)
         chmodSync(dir, 0o700);
+    return dir;
+}
+export async function keyring(dir = baseDir(), id = "default") {
+    const accountId = slotId(id);
+    const legacy = accountId === "default";
+    const lock = join(dir, legacy ? "session.lock" : "session-v1-" + accountId + ".lock");
+    secureDir(dir);
     const host = hostID(dir);
     const { AsyncEntry } = await import("@napi-rs/keyring");
     const entry = new AsyncEntry("dsh-chatgpt-connect", legacy ? host : host + "/v1/" + accountId, {
@@ -117,7 +121,7 @@ export async function keyring(dir = baseDir(), id = "default") {
 }
 // Enumerate only on explicit request. Lock names are non-secret discovery
 // hints, not proof of a registration. Never unlink locks held by other clients.
-export async function registeredIds(dir = baseDir()) {
+export async function inventory(dir = baseDir()) {
     const first = await keyring(dir);
     const ids = ["default"];
     for (const file of readdirSync(dir).sort()) {
@@ -128,8 +132,17 @@ export async function registeredIds(dir = baseDir()) {
     const result = [];
     for (const id of ids) {
         const vault = id === "default" ? first : await keyring(dir, id);
-        if (await vault.exclusive(() => vault.read()))
-            result.push(id);
+        const record = await vault.exclusive(() => vault.read());
+        if (record)
+            result.push({
+                id,
+                connected: !!record.grant,
+                account: record.grant?.account,
+                business: record.grant?.business,
+            });
     }
     return result;
+}
+export async function registeredIds(dir) {
+    return (await inventory(dir)).map((r) => r.id);
 }
