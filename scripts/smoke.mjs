@@ -54,6 +54,7 @@ assert.deepEqual(list, [
   "package/dist/index.js",
   "package/dist/payload.js",
   "package/dist/refresh.js",
+  "package/dist/registry.js",
   "package/dist/responses.js",
   "package/dist/stream.js",
   "package/dist/tools.js",
@@ -108,7 +109,7 @@ try {
       (mode === "mock"
         ? "- id: chatgpt-connect\n  config:\n    mode: mock\n"
         : ptc
-          ? `- id: ${executor}-native\n  disabled: true\n- id: ${executor}-ptc\n  disabled: false\n`
+          ? `- id: chatgpt-connect\n  config:\n    mode: profile\n    accountId: work\n- id: ${executor}-native\n  disabled: true\n- id: ${executor}-ptc\n  disabled: false\n`
           : "") +
         "- id: session-title-llm\n  disabled: true\n" +
         observer,
@@ -116,6 +117,17 @@ try {
     writeFileSync(join(profile, "expected"), ptc ? "account" : mode);
     const config = run("--profile", "probe", "--dump-config");
     assert.equal(config.includes(manifest.name), mode !== "removed");
+    if (ptc) {
+      const status = execFileSync(
+        join(profile, "node_modules", ".bin", "dsh-chatgpt-connect"),
+        ["status"],
+        { encoding: "utf8", env: { ...process.env, HOME: folder } },
+      );
+      assert.deepEqual(JSON.parse(status), {
+        connected: false,
+        accountId: "work",
+      });
+    }
     const output = run("--profile", "probe");
     assert.ok(output.includes("PASS " + (ptc ? "account" : mode)), output);
     if ((ptc || mode === "account") && process.env.TEST_KEYRING === "1") {

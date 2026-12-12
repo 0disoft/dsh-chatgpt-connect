@@ -1,5 +1,13 @@
 // Only these public codes and static recovery hints may cross a diagnostic boundary.
 export const hints = {
+    INVALID_ACCOUNT: [
+        "계정 ID와 프로필 설정을 확인하세요. 소문자로 시작하는 영문 소문자, 숫자, 하이픈을 48자까지 사용할 수 있어요.",
+        "Check the profile and account ID. Start with a lowercase letter and use up to 48 lowercase letters, digits or hyphens.",
+    ],
+    INVALID_MODE: [
+        "하네스의 플러그인 모드를 확인하세요.",
+        "Check the plugin mode in this profile.",
+    ],
     LOGIN_TIMEOUT: [
         "승인 시간이 지나서 로그인을 다시 시작해야 해요.",
         "Sign-in timed out. Start again.",

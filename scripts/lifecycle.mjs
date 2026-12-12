@@ -1,6 +1,6 @@
 // Verify an actual profile transition, including unrelated rows and settings.
 // The previous local artifact may be supplied by CI or by a separate build.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdtempSync,
   readFileSync,
@@ -52,7 +52,24 @@ function check(before, version) {
     version ? 1 : 0,
   );
 }
-let store;
+let store, secondary;
+const cli = (...args) =>
+  JSON.parse(
+    execFileSync(
+      join(profile, "node_modules", ".bin", "dsh-chatgpt-connect"),
+      args,
+      {
+        cwd: root,
+        encoding: "utf8",
+        timeout: 30000,
+        env: { ...process.env, HOME: root, DSH_HOME: home },
+      },
+    ),
+  );
+const selected =
+  sentinel +
+  "- id: chatgpt-connect\n  config:\n    mode: profile\n    accountId: work\n";
+
 try {
   const start = previous ? resolve(previous) : archive;
   const old = JSON.parse(
@@ -74,12 +91,84 @@ try {
       client: "fixture",
       subject: "user",
       revision: "original",
+      grant: {
+        access: "fixture-one",
+        refresh: "fixture-two",
+        business: false,
+        expires: Date.now() + 3600000,
+      },
     });
   }
   if (previous) {
     plugin("add", archive);
     check(before, manifest.version);
+    if (store) {
+      assert.equal(cli("status").connected, true);
+      secondary = await keyring(
+        join(root, ".config", "dsh-chatgpt-connect"),
+        "work",
+      );
+      await secondary.exclusive(() =>
+        secondary.write({
+          client: "work-client",
+          subject: "work-subject",
+          revision: "work-original",
+        }),
+      );
+      writeFileSync(patch, selected);
+      assert.deepEqual(cli("status"), { accountId: "work", connected: false });
+      assert.equal(cli("status", "--account", "default").connected, true);
+      assert.deepEqual(cli("accounts"), ["default", "work"]);
+      assert.equal((await store.read()).revision, "original");
+    }
     plugin("add", start);
+    if (store) {
+      assert.equal(readFileSync(patch, "utf8"), selected);
+      assert.match(run("--profile", "web", "--dump-config"), /mode: profile/);
+      if (/^0\.[789]\./.test(old.version)) {
+        // Observe the actual rollback process, without probing a real model.
+        writeFileSync(
+          join(profile, "rollback.mjs"),
+          `export const inject=["llm","authorization"];
+export function apply(ctx){
+ setTimeout(()=>{
+ const found=ctx.llm.listProviders().some(p=>p.id==="chatgpt-connect");
+ const login=ctx.authorization.describe("dsh-chatgpt-connect/default");
+ if(found||login?.methods?.length)process.exit(1);
+ console.log("PASS legacy disabled");
+ process.exit(0)
+ },1200)
+}`,
+        );
+        writeFileSync(
+          patch,
+          selected +
+            "- insert:\n    - id: rollback-check\n      name: ./rollback.mjs\n",
+        );
+        const result = spawnSync(
+          "dsh",
+          ["web", "--no-open", "--host", "127.0.0.1", "--port", "0"],
+          {
+            cwd: root,
+            env: { ...process.env, DSH_HOME: home, HOME: root },
+            timeout: 60000,
+            killSignal: "SIGKILL",
+            encoding: "utf8",
+          },
+        );
+        assert.equal(result.status, 0, "Rollback web profile failed to boot");
+        assert.ok(
+          result.stdout.includes("PASS legacy disabled"),
+          "Rollback guard did not run",
+        );
+        console.log(
+          "Legacy profile rejected the named account without default fallback",
+        );
+      }
+      writeFileSync(patch, sentinel);
+      assert.equal(cli("status").connected, true);
+      assert.equal((await secondary.read()).revision, "work-original");
+    }
     check(before, old.version);
     console.log(
       "Upgrade and rollback verified:",
@@ -91,12 +180,17 @@ try {
   check(before, null);
   plugin("add", archive);
   check(before, manifest.version);
-  if (store) assert.equal((await store.read()).revision, "original");
+  if (store) {
+    assert.equal((await store.read()).revision, "original");
+    assert.equal(cli("status").connected, true);
+    if (secondary) assert.deepEqual(cli("accounts"), ["default", "work"]);
+  }
   console.log(
     "Remove, reinstall and profile preservation passed on",
     run("--version").trim(),
   );
 } finally {
   await store?.write(null);
+  await secondary?.write(null);
   rmSync(root, { recursive: true, force: true });
 }

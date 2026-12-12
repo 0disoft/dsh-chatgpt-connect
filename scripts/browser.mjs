@@ -17,7 +17,7 @@ const env = { ...process.env, DSH_HOME: join(root, "dsh") };
 const profile = join(env.DSH_HOME, "profiles/web");
 const manifest = JSON.parse(readFileSync("package.json"));
 const file = join(root, "bundle.tgz");
-let server, browser, store;
+let server, browser, store, primary;
 try {
   copyFileSync(
     manifest.name.replace(/^@/, "").replace("/", "-") +
@@ -34,9 +34,16 @@ try {
   copyFileSync("scripts/web-fixture.mjs", join(profile, "web-fixture.mjs"));
   writeFileSync(
     join(profile, "cordis.patch.yml"),
-    "- insert:\n    - id: cgpc-web-fixture\n      name: ./web-fixture.mjs\n",
+    "- id: chatgpt-connect\n  config:\n    mode: profile\n    accountId: work\n- insert:\n    - id: cgpc-web-fixture\n      name: ./web-fixture.mjs\n",
   );
-  store = await keyring(join(root, ".config/dsh-chatgpt-connect"));
+  const dir = join(root, ".config/dsh-chatgpt-connect");
+  store = await keyring(dir, "work");
+  primary = await keyring(dir);
+  await primary.write({
+    client: "default-client",
+    subject: "private",
+    revision: "untouched",
+  });
   assert.equal(await store.read(), null);
   server = spawn(
     "dsh",
@@ -81,7 +88,8 @@ try {
   await page.getByText("Settings", { exact: true }).first().click();
   await page.getByText("ChatGPT", { exact: true }).first().click();
   await visible("연결 안 됨");
-  console.log("Korean section loaded");
+  await visible("work");
+  console.log("Korean section loaded for work");
   await click("진단 실행");
   await visible("LOGIN_REQUIRED");
   const popup = context.waitForEvent("page");
@@ -107,6 +115,19 @@ try {
   });
   await click("Refresh status");
   await visible("Connected");
+  const stale = await page.evaluate(async () => {
+    const r = await fetch("./chatgpt-connect/settings", {
+      method: "POST",
+      headers: {
+        "x-chatgpt-connect": "1",
+        "x-connect-action": "forget",
+        "x-connect-account": "default",
+      },
+    });
+    return [r.status, (await r.json()).error];
+  });
+  assert.deepEqual(stale, [400, "SESSION_CHANGED"]);
+  assert.ok((await store.read()).grant);
   await click("Run diagnostics");
   await visible("Copy diagnostics");
   assert.equal(await page.locator(".cg-check .cg-good").count(), 6);
@@ -164,6 +185,7 @@ try {
     .getByText("계정 연결 초기화", { exact: true })
     .waitFor({ state: "hidden" });
   assert.equal(await store.read(), null);
+  assert.equal((await primary.read()).revision, "untouched");
   console.log(
     "Browser verification passed: login cancellation, localization, account, catalog, search, response, Models footer, logout and reset",
   );
@@ -175,5 +197,6 @@ try {
     if (server.exitCode === null) server.kill("SIGKILL");
   }
   await store?.write(null);
+  await primary?.write(null);
   rmSync(root, { recursive: true, force: true });
 }

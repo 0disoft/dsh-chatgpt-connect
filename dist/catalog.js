@@ -2,10 +2,9 @@ import { catalogTtl as ttl } from "./refresh.js";
 import { LlmError, ReasoningEffortId, } from "@deepseek-ai/dsh-llm";
 import { request } from "./http.js";
 export { request } from "./http.js";
-import { account } from "./account.js";
-import { keyring } from "./vault.js";
+import { registration } from "./registry.js";
 export const provider = "chatgpt-connect";
-export const session = async (rejected) => account(await keyring()).session(rejected);
+export const session = registration("default").session;
 function object(x) {
     return typeof x === "object" && x !== null;
 }
@@ -76,6 +75,19 @@ export class Catalog {
     source;
     send;
     generation = 0;
+    lifecycle = new AbortController();
+    disposed = false;
+    dispose() {
+        this.disposed = true;
+        this.clear();
+    }
+    dispatchSignal(scope, caller) {
+        if (this.disposed || this.scope !== scope)
+            throw new LlmError("ChatGPT account changed", "AUTH");
+        return caller
+            ? AbortSignal.any([caller, this.lifecycle.signal])
+            : this.lifecycle.signal;
+    }
     scope;
     cached;
     until = 0;
@@ -99,6 +111,8 @@ export class Catalog {
         if (!invalidate && scope === this.scope)
             return;
         this.generation++;
+        this.lifecycle.abort(new LlmError("ChatGPT account changed", "AUTH"));
+        this.lifecycle = new AbortController();
         this.scope = scope;
         this.until = 0;
         this.reading = undefined;
@@ -109,7 +123,7 @@ export class Catalog {
         this.cached = undefined;
         this.stale = false;
         this.updated = undefined;
-        if (had)
+        if (had && !this.disposed)
             this.notify();
     }
     credentials() {
@@ -151,6 +165,8 @@ export class Catalog {
     }
     async snapshot(force = false, signal) {
         signal?.throwIfAborted();
+        if (this.disposed)
+            throw new LlmError("ChatGPT profile closed", "AUTH");
         const before = this.generation;
         const auth = await observe(this.credentials(), signal);
         signal?.throwIfAborted();

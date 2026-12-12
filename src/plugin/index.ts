@@ -7,10 +7,9 @@ import {
   type StreamChunk,
 } from "@deepseek-ai/dsh-llm";
 
-import { credential, mount, type WebContext } from "./web.ts";
+import { mount, type WebContext } from "./web.ts";
 import { publicCode } from "./errors.ts";
-import { account } from "./account.ts";
-import { keyring } from "./vault.ts";
+import { registration, selection, type ProfileConfig } from "./registry.ts";
 
 import { Catalog, provider as route } from "./catalog.ts";
 import { generate } from "./responses.ts";
@@ -138,18 +137,21 @@ export class ConnectAdapter extends LlmAdapter {
   }
 }
 
-export function apply(ctx: Host, config: { mode?: string } = {}) {
-  const status =
-    config.mode !== undefined &&
-    !["mock", "disconnected", "account"].includes(config.mode)
-      ? "INVALID_MODE"
-      : compatibility(ctx.llm);
+export function apply(ctx: Host, config: ProfileConfig = {}) {
+  let binding;
+  try {
+    binding = registration(selection(config));
+  } catch (error) {
+    ctx.logger.warn(name + " disabled: " + publicCode(error));
+    return;
+  }
+  const status = compatibility(ctx.llm);
   if (status !== "READY" || !ctx.llm?.registerAdapter) {
     ctx.logger.warn(name + " disabled: " + status);
     return;
   }
   const catalog = new Catalog(
-    config.mode === "disconnected" ? async () => null : undefined,
+    config.mode === "disconnected" ? async () => null : binding.session,
     undefined,
     () => ctx.emit?.("llm/models-updated", route),
   );
@@ -165,8 +167,9 @@ export function apply(ctx: Host, config: { mode?: string } = {}) {
   }
 
   if (config.mode === "mock" || config.mode === "disconnected") return;
+  ctx.effect?.(() => () => catalog.dispose());
   ctx.inject?.(["authorization", "webServer", "connection"], (child) =>
-    mount(child, catalog, () =>
+    mount(child, catalog, binding, () =>
       ctx.llm!.listProviders!().some((p) => p.id === route),
     ),
   );
@@ -176,12 +179,12 @@ export function apply(ctx: Host, config: { mode?: string } = {}) {
       return;
     }
     authorization.registerFlow({
-      key: credential,
-      label: "ChatGPT Connect",
+      key: binding.credential,
+      label: "ChatGPT Connect · " + binding.accountId,
       methods: [{ id: "oauth", label: "Continue with ChatGPT" }],
       async run(session) {
         try {
-          const manager = account(await keyring());
+          const manager = await binding.manager();
           await manager.login(
             (url) =>
               session.notify({

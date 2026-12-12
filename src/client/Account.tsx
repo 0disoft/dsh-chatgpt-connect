@@ -36,6 +36,11 @@ export function Account({
           {t("상태 확인", "Refresh status")}
         </button>
       </div>
+      {state?.accountId && (
+        <div className="cg-muted">
+          {t("계정 ID", "Account ID")} · <b>{state.accountId}</b>
+        </div>
+      )}
       {active && state ? (
         <>
           <div className="cg-account">
@@ -79,8 +84,8 @@ export function Account({
               if (
                 confirm(
                   t(
-                    "이 컴퓨터의 ChatGPT Connect에서 로그아웃할까요?",
-                    "Sign out of ChatGPT Connect on this computer?",
+                    "이 계정을 공유하는 모든 프로필에서 로그아웃할까요?",
+                    "Sign out of this account in all profiles that use it?",
                   ),
                 )
               )

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { mkdirSync, lstatSync, chmodSync } from "node:fs";
+import { readdirSync, mkdirSync, lstatSync, chmodSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { hostID } from "./auth.ts";
 
@@ -18,15 +18,63 @@ export interface Grant {
   account?: string;
 }
 export interface Vault {
+  readonly accountId?: string;
   host: string;
   exclusive<T>(fn: () => Promise<T>): Promise<T>;
   read(): Promise<Registration | null>;
   write(data: Registration | null): Promise<void>;
 }
 
-export async function keyring(
-  dir = join(homedir(), ".config", "dsh-chatgpt-connect"),
-): Promise<Vault> {
+export function slotId(raw: unknown): string {
+  if (typeof raw !== "string" || !/^[a-z][a-z0-9-]{0,47}$/.test(raw))
+    throw Error("INVALID_ACCOUNT");
+  return raw;
+}
+const baseDir = () => join(homedir(), ".config", "dsh-chatgpt-connect");
+// The v0.9 slot stays byte-compatible and uses the original process lock.
+// Named slots must never accept an untagged record or another slot's data.
+export function decodeRegistration(value: string, id: string): Registration {
+  let r;
+  try {
+    r = JSON.parse(value);
+  } catch {
+    throw Error("VAULT_INVALID");
+  }
+  if (id !== "default") {
+    if (r?.version !== 1 || r.accountId !== id) throw Error("VAULT_INVALID");
+    r = r.registration;
+  } else if (r?.version !== undefined || r?.accountId !== undefined)
+    throw Error("VAULT_INVALID");
+  if (
+    typeof r?.client !== "string" ||
+    !r.client ||
+    typeof r.subject !== "string" ||
+    !r.subject ||
+    typeof r.revision !== "string" ||
+    !r.revision ||
+    (r.grant !== undefined && (!r.grant || typeof r.grant !== "object")) ||
+    (r.grant?.account !== undefined &&
+      (typeof r.grant.account !== "string" ||
+        !/^.[•]{3}@[^@\s]+$/u.test(r.grant.account))) ||
+    (r.grant &&
+      (typeof r.grant.business !== "boolean" ||
+        typeof r.grant.access !== "string" ||
+        typeof r.grant.refresh !== "string" ||
+        !r.grant.access ||
+        !r.grant.refresh ||
+        !Number.isFinite(r.grant.expires)))
+  )
+    throw Error("VAULT_INVALID");
+
+  return r;
+}
+export async function keyring(dir = baseDir(), id = "default"): Promise<Vault> {
+  const accountId = slotId(id);
+  const legacy = accountId === "default";
+  const lock = join(
+    dir,
+    legacy ? "session.lock" : "session-v1-" + accountId + ".lock",
+  );
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const info = lstatSync(dir);
   if (!info.isDirectory() || (process.getuid && info.uid !== process.getuid()))
@@ -34,15 +82,20 @@ export async function keyring(
   if (process.platform !== "win32" && info.mode & 0o077) chmodSync(dir, 0o700);
   const host = hostID(dir);
   const { AsyncEntry } = await import("@napi-rs/keyring");
-  const entry = new AsyncEntry("dsh-chatgpt-connect", host, {
-    linux: { store: "secret-service" },
-  });
+  const entry = new AsyncEntry(
+    "dsh-chatgpt-connect",
+    legacy ? host : host + "/v1/" + accountId,
+    {
+      linux: { store: "secret-service" },
+    },
+  );
   return {
     host,
+    accountId,
     async exclusive(fn) {
       // SQLite holds only a process lock. A crashed client automatically releases it.
       const { DatabaseSync } = await import("node:sqlite");
-      const lock = join(dir, "session.lock");
+
       if (lstatSync(lock, { throwIfNoEntry: false })?.isSymbolicLink())
         throw Error("VAULT_INVALID");
       const db = new DatabaseSync(lock);
@@ -71,41 +124,38 @@ export async function keyring(
         throw Error("KEYRING");
       });
       if (value === null) return null;
-      let r;
-      try {
-        r = JSON.parse(value);
-      } catch {
-        throw Error("VAULT_INVALID");
-      }
-      if (
-        typeof r?.client !== "string" ||
-        !r.client ||
-        typeof r.subject !== "string" ||
-        !r.subject ||
-        typeof r.revision !== "string" ||
-        !r.revision ||
-        (r.grant !== undefined && (!r.grant || typeof r.grant !== "object")) ||
-        (r.grant?.account !== undefined &&
-          (typeof r.grant.account !== "string" ||
-            !/^.[•]{3}@[^@\s]+$/u.test(r.grant.account))) ||
-        (r.grant &&
-          (typeof r.grant.business !== "boolean" ||
-            typeof r.grant.access !== "string" ||
-            typeof r.grant.refresh !== "string" ||
-            !r.grant.access ||
-            !r.grant.refresh ||
-            !Number.isFinite(r.grant.expires)))
-      )
-        throw Error("VAULT_INVALID");
-      return r;
+      return decodeRegistration(value, accountId);
     },
     async write(data) {
+      const value =
+        data &&
+        JSON.stringify(
+          legacy ? data : { version: 1, accountId, registration: data },
+        );
+      if (value) decodeRegistration(value, accountId);
       try {
-        if (data) await entry.setPassword(JSON.stringify(data));
+        if (value) await entry.setPassword(value);
         else await entry.deletePassword();
       } catch {
         throw Error("KEYRING");
       }
     },
   };
+}
+
+// Enumerate only on explicit request. Lock names are non-secret discovery
+// hints, not proof of a registration. Never unlink locks held by other clients.
+export async function registeredIds(dir = baseDir()) {
+  const first = await keyring(dir);
+  const ids = ["default"];
+  for (const file of readdirSync(dir).sort()) {
+    const match = /^session-v1-([a-z][a-z0-9-]{0,47})\.lock$/.exec(file);
+    if (match && match[1] !== "default") ids.push(match[1]);
+  }
+  const result: string[] = [];
+  for (const id of ids) {
+    const vault = id === "default" ? first : await keyring(dir, id);
+    if (await vault.exclusive(() => vault.read())) result.push(id);
+  }
+  return result;
 }

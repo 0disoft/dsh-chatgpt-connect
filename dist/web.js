@@ -1,10 +1,10 @@
+import { registration } from "./registry.js";
 import { LlmError } from "@deepseek-ai/dsh-llm";
-import { account } from "./account.js";
-import { keyring } from "./vault.js";
 import { checkModel } from "./check.js";
 import { publicCode } from "./errors.js";
 import { diagnose } from "./doctor.js";
-export const credential = "dsh-chatgpt-connect/default";
+const defaultBinding = registration("default");
+export const credential = defaultBinding.credential;
 export const path = "/chatgpt-connect/settings";
 export function admitted(connection, req, peer) {
     // 0.3 provides a distinct authenticated browser peer to the route itself.
@@ -38,7 +38,7 @@ export function admitted(connection, req, peer) {
         return 403;
     return 200;
 }
-export function controls(auth, catalog, manager = async () => account(await keyring()), registered = () => true) {
+export function controls(auth, catalog, manager = defaultBinding.manager, registered = () => true, key = credential) {
     let pending = false, busy = false, lastError;
     function login() {
         if (pending)
@@ -47,7 +47,7 @@ export function controls(auth, catalog, manager = async () => account(await keyr
         lastError = undefined;
         return new Promise((resolve) => {
             const run = async () => auth.begin({
-                key: credential,
+                key,
                 interaction: {
                     notify(notice) {
                         if (notice.url &&
@@ -110,7 +110,7 @@ export function controls(auth, catalog, manager = async () => account(await keyr
             return view(false, signal);
         if (op === "cancel") {
             if (pending)
-                auth.cancel(credential);
+                auth.cancel(key);
             return view();
         }
         if (busy || pending)
@@ -162,12 +162,12 @@ export function controls(auth, catalog, manager = async () => account(await keyr
         action,
         dispose: () => {
             if (pending)
-                auth.cancel(credential);
+                auth.cancel(key);
         },
     };
 }
-export function mount(ctx, catalog, registered) {
-    const ui = controls(ctx.authorization, catalog, undefined, registered);
+export function mount(ctx, catalog, binding, registered) {
+    const ui = controls(ctx.authorization, catalog, binding.manager, registered, binding.credential);
     ctx.effect(() => {
         const unregister = ctx.webServer.register({
             path,
@@ -190,7 +190,13 @@ export function mount(ctx, catalog, registered) {
                 try {
                     const op = String(req.headers["x-connect-action"] ?? "");
                     const model = decodeURIComponent(String(req.headers["x-connect-model"] ?? ""));
+                    // A tab opened before profile reload must not act on its replacement.
+                    if (op !== "status" &&
+                        op !== "doctor" &&
+                        req.headers["x-connect-account"] !== binding.accountId)
+                        throw Error("SESSION_CHANGED");
                     const data = await ui.action(op, model, signal);
+                    data.accountId = binding.accountId;
                     if (!res.destroyed)
                         res.end(JSON.stringify(data));
                 }

@@ -10,13 +10,21 @@ export function apply(ctx) {
   async function verify() {
     const matches = ctx.llm.listProviders().filter((p) => p.id === provider);
     assert.equal(matches.length, expected === "removed" ? 0 : 1);
-    const flow = ctx.authorization.describe("dsh-chatgpt-connect/default");
+    const key =
+      "dsh-chatgpt-connect/" +
+      (process.env.PTC_PROBE === "1" ? "work" : "default");
+    const flow = ctx.authorization.describe(key);
+    if (process.env.PTC_PROBE === "1")
+      assert.equal(
+        ctx.authorization.describe("dsh-chatgpt-connect/default")?.methods[0]
+          ?.id,
+        undefined,
+      );
     assert.equal(
       flow?.methods[0].id,
       expected === "account" ? "oauth" : undefined,
     );
     if (expected === "account" && process.env.TEST_KEYRING === "1") {
-      const key = "dsh-chatgpt-connect/default";
       let callback;
       const outcome = await ctx.authorization.begin({
         key,
@@ -92,7 +100,7 @@ async function signedSession(ctx, key) {
     await import("./node_modules/@0disoft/dsh-chatgpt-connect/dist/account.js");
   const { keyring } =
     await import("./node_modules/@0disoft/dsh-chatgpt-connect/dist/vault.js");
-  const store = await keyring();
+  const store = await keyring(undefined, key.split("/")[1]);
   assert.equal(await store.read(), null);
   const { publicKey, privateKey } = generateKeyPairSync("rsa", {
     modulusLength: 2048,

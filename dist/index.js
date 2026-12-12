@@ -1,9 +1,8 @@
 import { watchCatalog } from "./refresh.js";
 import { LlmAdapter, LlmError, } from "@deepseek-ai/dsh-llm";
-import { credential, mount } from "./web.js";
+import { mount } from "./web.js";
 import { publicCode } from "./errors.js";
-import { account } from "./account.js";
-import { keyring } from "./vault.js";
+import { registration, selection } from "./registry.js";
 import { Catalog, provider as route } from "./catalog.js";
 import { generate } from "./responses.js";
 export { route };
@@ -104,15 +103,20 @@ export class ConnectAdapter extends LlmAdapter {
     }
 }
 export function apply(ctx, config = {}) {
-    const status = config.mode !== undefined &&
-        !["mock", "disconnected", "account"].includes(config.mode)
-        ? "INVALID_MODE"
-        : compatibility(ctx.llm);
+    let binding;
+    try {
+        binding = registration(selection(config));
+    }
+    catch (error) {
+        ctx.logger.warn(name + " disabled: " + publicCode(error));
+        return;
+    }
+    const status = compatibility(ctx.llm);
     if (status !== "READY" || !ctx.llm?.registerAdapter) {
         ctx.logger.warn(name + " disabled: " + status);
         return;
     }
-    const catalog = new Catalog(config.mode === "disconnected" ? async () => null : undefined, undefined, () => ctx.emit?.("llm/models-updated", route));
+    const catalog = new Catalog(config.mode === "disconnected" ? async () => null : binding.session, undefined, () => ctx.emit?.("llm/models-updated", route));
     // Cordis owns the registration effect and releases it on plugin disposal.
     try {
         ctx.llm.registerAdapter([route], new ConnectAdapter(config.mode === "mock", catalog));
@@ -123,19 +127,20 @@ export function apply(ctx, config = {}) {
     }
     if (config.mode === "mock" || config.mode === "disconnected")
         return;
-    ctx.inject?.(["authorization", "webServer", "connection"], (child) => mount(child, catalog, () => ctx.llm.listProviders().some((p) => p.id === route)));
+    ctx.effect?.(() => () => catalog.dispose());
+    ctx.inject?.(["authorization", "webServer", "connection"], (child) => mount(child, catalog, binding, () => ctx.llm.listProviders().some((p) => p.id === route)));
     ctx.inject?.(["authorization"], ({ authorization }) => {
         if (typeof authorization.registerFlow !== "function") {
             ctx.logger.warn("ChatGPT Connect authorization service unavailable");
             return;
         }
         authorization.registerFlow({
-            key: credential,
-            label: "ChatGPT Connect",
+            key: binding.credential,
+            label: "ChatGPT Connect · " + binding.accountId,
             methods: [{ id: "oauth", label: "Continue with ChatGPT" }],
             async run(session) {
                 try {
-                    const manager = account(await keyring());
+                    const manager = await binding.manager();
                     await manager.login((url) => session.notify({
                         message: "Continue with ChatGPT in your browser",
                         url,

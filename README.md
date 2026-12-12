@@ -1,8 +1,8 @@
 # DSH ChatGPT Connect
 
-An independent MIT-licensed plugin for DeepSeek Harness. Connect one ChatGPT account, discover its available models and use streamed text and tools in native or PTC mode.
+An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT registration per Harness profile, discover its available models and use streamed text and tools in native or PTC mode.
 
-**v0.9.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.10.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -18,16 +18,44 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.9.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.10.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
 
 The package name is **@0disoft/dsh-chatgpt-connect**. The unscoped npm package belongs to a different project. If your profile has our older local development bundle, remove that bundle before installing the scoped version. The keyring and registration location stay the same. To uninstall, forget the account first if you want to remove its credentials, then run `dsh plugin --profile web remove @0disoft/dsh-chatgpt-connect`.
 
+## Select an account for a profile
+
+Existing profiles automatically use `default`. Version 0.10 reads the original keyring entry and uses the original lock in place. No token copy, new consent or credential rewrite is needed for migration.
+
+To add a separate workspace, use a separate DSH profile. Merge this item into that profile's `cordis.patch.yml`. Keep unrelated settings intact.
+
+```yaml
+- id: chatgpt-connect
+  config:
+    mode: profile
+    accountId: work
+```
+
+Restart the profile. Check that **Settings → ChatGPT** shows **work**, then sign in there. Choose the intended workspace. The name is a local label and does not select a workspace on the OpenAI consent screen. Start a new chat when changing accounts. An existing conversation can contain material from the previous workspace.
+
+- Use a non-sensitive ID of 1–48 lowercase letters, digits or hyphens starting with a letter. IDs appear in settings, lock filenames and DSH flow names. Reserve `default` for the original account. Remove this override to restore the default registration.
+- Each ID gets separate keyring storage and a renewal lock. A missing named registration stays disconnected. Signing out preserves the issued client ID for the next sign-in. Forgetting deletes the local registration. Both operations affect only profiles sharing that ID. Do not delete lock files or host identifiers.
+- The installed profile CLI reads its profile through DSH's configuration loader. A checkout uses `default`. An explicit `--account` targets one registration for that command without changing profile settings. The accounts command lists registered IDs, including signed-out registrations. It excludes tokens, account addresses and workspace identifiers.
+- On rollback to v0.9, keep the named override in place to disable the provider in that profile. The old standalone CLI always targets `default`. Named entries remain available after reinstalling v0.10. Avoid running an old CLI to manage a named account.
+
+```sh
+dsh-chatgpt-connect accounts
+dsh-chatgpt-connect login --account work
+dsh-chatgpt-connect status --account work
+dsh-chatgpt-connect doctor --json --account work
+dsh-chatgpt-connect models --account work
+```
+
 ## Compatibility and recovery
 
-This plugin registers a separate `chatgpt-connect` route and a browser authorization flow with DeepSeek Harness 0.2.2-rc.5 and 0.3.0-alpha.1. It supports a single account registration per local OS user and host. The default account mode advertises only the visible models returned for the signed-in account. Sign-in does not send an inference request. The optional mock model is for text probes only. The web settings panel supports Korean and English.
+This plugin registers a separate `chatgpt-connect` route and a browser authorization flow with DeepSeek Harness 0.2.2-rc.5 and 0.3.0-alpha.1. Each profile selects one registration at a time. The default account mode advertises only the visible models returned for the signed-in account. Sign-in does not send an inference request. The optional mock model is for text probes only. The web settings panel supports Korean and English.
 
 ### Compatibility policy
 
@@ -39,7 +67,7 @@ Run `TEST_KEYRING=1 npm run verify:release` on a Linux desktop with Secret Servi
 
 ### Web settings
 
-Open **Settings → ChatGPT** or expand **ChatGPT Connect** at the bottom of **Settings → Models**. The web controls require the authenticated local Harness browser on the same machine as the OAuth callback. They are available in account mode. Allow the sign-in tab to open, choose the intended workspace and return to the panel to see the result. Cancel an unfinished attempt before trying again.
+Open **Settings → ChatGPT** or expand **ChatGPT Connect** at the bottom of **Settings → Models**. The web controls require the authenticated local Harness browser on the same machine as the OAuth callback. They are available in account and profile modes. Allow the sign-in tab to open, choose the intended workspace and return to the panel to see the result. Cancel an unfinished attempt before trying again.
 
 - Switch between 한국어 and EN in the ChatGPT section. The browser stores only the plugin language preference. Email is masked before saving, when provided by a new sign-in.
 - Refresh status checks the keyring session. Sync models refreshes the catalog without inference. Search matches display names and IDs.
@@ -100,14 +128,14 @@ npm run auth -- logout
 
 The Firefox flag uses systemd on Ubuntu. Omit it to open the printed authorization URL manually in a browser on the same machine. Use a private terminal. Do not share the URL, callback, tokens or codes. Choose the intended workspace and grant plan usage only if permitted. A successful callback still needs identity, permission and storage checks. Wait for connected=true in the CLI. The business field reports whether the verified identity contained a recognized Business claim. A false value leaves the plan unconfirmed. Expiry uses Unix milliseconds.
 
-For a packaged installation, the corresponding executable is `$DSH_HOME/profiles/demo/node_modules/.bin/dsh-chatgpt-connect` with the same arguments. Replace demo with the installed profile name. Harness surfaces can also call the registered `dsh-chatgpt-connect/default` OAuth flow. Its only Harness record is a static OS-keyring reference. Check session status through the CLI, since a reference may outlive a login.
+For a packaged installation, the corresponding executable is `$DSH_HOME/profiles/demo/node_modules/.bin/dsh-chatgpt-connect` with the same arguments. Replace demo with the installed profile name. Harness surfaces can also call the registered `dsh-chatgpt-connect/<account-id>` OAuth flow. Its only Harness record is a static OS-keyring reference. Check session status through the CLI, since a reference may outlive a login.
 
 ### Storage and recovery
 
 - The OS keyring holds the registration and current access and refresh tokens. The ID token is verified and discarded. On Linux an unlocked Secret Service is required. There is no plaintext or kernel-memory fallback. Verified on Ubuntu. Other platforms and their keyring size limits remain unverified.
-- The CLI and installed profiles under the same home directory share the same registration. Changing DSH_HOME alone does not isolate credentials. A random host identifier and an empty SQLite lock file live under `~/.config/dsh-chatgpt-connect`. Preserve the host ID while using a registration.
-- In account mode the background check starts after one minute. Healthy sessions schedule the next check by token renewal (two minutes before expiry) and catalog expiry, with a maximum interval of three minutes. Failures back off from 15 seconds to five minutes. The settings panel pauses polling while hidden. Status and access also check on demand. A process lock serializes rotation. Temporary service failures preserve the session. Terminal errors clear the unusable tokens and require sign-in.
-- Logout attempts revocation, then removes local tokens while retaining the issued client ID and a subject digest for reauthorization. Run `npm run auth -- forget` to also remove the local registration before switching workspaces or uninstalling. If revocation is unconfirmed, disconnect the app in ChatGPT settings. Removing a package alone does not revoke authorization.
+- Profiles with the same account ID under one home directory share a registration. Changing DSH_HOME alone does not isolate credentials. A stable random host ID and one empty SQLite lock file per account ID live under `~/.config/dsh-chatgpt-connect`. Preserve the host ID while using a registration.
+- In account and profile modes the background check starts after one minute. Healthy sessions schedule the next check by token renewal (two minutes before expiry) and catalog expiry, with a maximum interval of three minutes. Failures back off from 15 seconds to five minutes. The settings panel pauses polling while hidden. Status and access also check on demand. A process lock serializes rotation. Temporary service failures preserve the session. Terminal errors clear the unusable tokens and require sign-in.
+- Logout attempts revocation, then removes local tokens while retaining the issued client ID and a subject digest for reauthorization. Run `npm run auth -- forget` to also remove the local registration when retiring that registration. If revocation is unconfirmed, disconnect the app in ChatGPT settings. Removing a package alone does not revoke authorization.
 - Sign-in times out after ten minutes. Retry with a fresh login command. No Codex credentials or environment API keys are consulted.
 
 See OpenAI's [sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in), [session](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions) and [recovery](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery) guides.
@@ -124,7 +152,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.9.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.10.0.tgz"
 dsh --profile demo --dump-config
 ```
 
@@ -157,7 +185,7 @@ The first two checks after installation require no account. The last command imp
 
 ## Upgrade verification
 
-To test a scoped 0.8.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
+To test a scoped 0.9.0 archive, set `PREVIOUS_BUNDLE` to its absolute path and run `TEST_KEYRING=1 npm run verify:release` on an Ubuntu desktop with Chrome, an unlocked keyring and the matching DSH installation. This checks upgrade, rollback and reinstall with a disposable registration. Keep earlier archives available until rollback is no longer needed. Older unscoped development builds require the manual migration described above.
 
 ## Performance checks
 

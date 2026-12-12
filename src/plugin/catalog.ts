@@ -6,14 +6,12 @@ import {
 } from "@deepseek-ai/dsh-llm";
 import { request } from "./http.ts";
 export { request } from "./http.ts";
-import { account } from "./account.ts";
-import { keyring } from "./vault.ts";
+import { registration } from "./registry.ts";
 
 export const provider = "chatgpt-connect";
 export type Session = { scope: string; access: string; expires?: number };
 export type Source = (rejected?: Session) => Promise<Session | null>;
-export const session: Source = async (rejected) =>
-  account(await keyring()).session(rejected);
+export const session: Source = registration("default").session;
 function object(x: unknown): x is Record<string, unknown> {
   return typeof x === "object" && x !== null;
 }
@@ -91,6 +89,19 @@ export class Catalog {
   private source: Source;
   readonly send: typeof fetch;
   private generation = 0;
+  private lifecycle = new AbortController();
+  private disposed = false;
+  dispose() {
+    this.disposed = true;
+    this.clear();
+  }
+  dispatchSignal(scope: string, caller?: AbortSignal) {
+    if (this.disposed || this.scope !== scope)
+      throw new LlmError("ChatGPT account changed", "AUTH");
+    return caller
+      ? AbortSignal.any([caller, this.lifecycle.signal])
+      : this.lifecycle.signal;
+  }
   private scope?: string;
   private cached?: LlmResolvedModelInfo[];
   private until = 0;
@@ -116,6 +127,8 @@ export class Catalog {
   private change(scope?: string, invalidate = false) {
     if (!invalidate && scope === this.scope) return;
     this.generation++;
+    this.lifecycle.abort(new LlmError("ChatGPT account changed", "AUTH"));
+    this.lifecycle = new AbortController();
     this.scope = scope;
     this.until = 0;
     this.reading = undefined;
@@ -128,7 +141,7 @@ export class Catalog {
     this.cached = undefined;
     this.stale = false;
     this.updated = undefined;
-    if (had) this.notify();
+    if (had && !this.disposed) this.notify();
   }
   private credentials() {
     if (this.reading) return this.reading;
@@ -163,6 +176,7 @@ export class Catalog {
   }
   async snapshot(force = false, signal?: AbortSignal) {
     signal?.throwIfAborted();
+    if (this.disposed) throw new LlmError("ChatGPT profile closed", "AUTH");
     const before = this.generation;
     const auth = await observe(this.credentials(), signal);
     signal?.throwIfAborted();

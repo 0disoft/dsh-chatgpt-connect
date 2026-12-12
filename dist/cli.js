@@ -1,8 +1,16 @@
 #!/usr/bin/env node
+var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExtension) || function (path, preserveJsx) {
+    if (typeof path === "string" && /^\.\.?\//.test(path)) {
+        return path.replace(/\.(tsx)$|((?:\.d)?)((?:\.[^./]+?)?)\.([cm]?)ts$/i, function (m, tsx, d, ext, cm) {
+            return tsx ? preserveJsx ? ".jsx" : ".js" : d && (!ext || !cm) ? m : (d + ext + "." + cm.toLowerCase() + "js");
+        });
+    }
+    return path;
+};
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { account } from "./account.js";
-import { keyring } from "./vault.js";
+import { registration, selection } from "./registry.js";
+import { registeredIds, slotId } from "./vault.js";
 import { createRequire, registerHooks } from "node:module";
 import { readFileSync, realpathSync, existsSync } from "node:fs";
 import { basename, dirname, join, delimiter, resolve } from "node:path";
@@ -32,18 +40,48 @@ function hostRoot() {
         }
     }
 }
-function profile() {
+function profileDirectory() {
     for (let dir = root; dir !== dirname(dir); dir = dirname(dir)) {
-        if (basename(dirname(dir)) !== "profiles")
-            continue;
-        const row = json(join(dir, "package.json"));
-        return row.dsh?.profile?.bundles?.includes(pkg.name)
-            ? "configured"
-            : "failed";
+        if (basename(dirname(dir)) === "profiles" &&
+            existsSync(join(dir, "package.json")))
+            return dir;
     }
-    return "unknown";
 }
-async function diagnostics(command, args) {
+// Use DSH's patch composition and refuse to guess when the profile cannot be read.
+async function selected(explicit) {
+    if (explicit !== undefined)
+        return registration(explicit);
+    const profile = profileDirectory();
+    if (!profile)
+        return registration("default");
+    try {
+        const host = hostRoot();
+        if (!host)
+            throw Error("UNAVAILABLE");
+        const anchor = join(host, "package.json");
+        if (json(anchor).name !== "@deepseek-ai/dsh")
+            throw Error("UNAVAILABLE");
+        const boot = await import(__rewriteRelativeImportExtension(pathToFileURL(createRequire(anchor).resolve("@deepseek-ai/dsh-app-boot"))
+            .href));
+        const loaded = boot.loadProfileDirectory("dsh", profile, anchor);
+        const entries = boot.composeEntries([
+            ...loaded.layers.map((layer) => layer.patches),
+            loaded.patches,
+        ]);
+        const rows = entries.filter((entry) => entry.id === "chatgpt-connect");
+        const row = rows[0];
+        if (rows.length !== 1 ||
+            row.name !== pkg.name ||
+            row.disabled ||
+            !["account", "profile"].includes(row.config?.mode))
+            throw Error("UNAVAILABLE");
+        return registration(selection(row.config));
+    }
+    catch (e) {
+        throw Error(publicCode(e, "UNAVAILABLE"));
+    }
+}
+async function diagnostics(command, args, explicit) {
     const host = {
         installation: "failed",
         compatibility: "skipped",
@@ -71,10 +109,13 @@ async function diagnostics(command, args) {
         });
         const { Catalog } = await import("./catalog.js");
         host.compatibility = "ok";
-        host.provider = profile();
-        const catalog = new Catalog();
+        if (profileDirectory())
+            host.provider = "failed";
+        const binding = await selected(explicit);
+        host.provider = profileDirectory() && !explicit ? "configured" : "unknown";
+        const catalog = new Catalog(binding.session);
         if (command === "doctor")
-            return print(await diagnose(host, async () => account(await keyring()), catalog));
+            return print(await diagnose(host, binding.manager, catalog));
         if (command === "models") {
             const { auth, models } = await catalog.snapshot(true);
             if (!auth)
@@ -96,7 +137,7 @@ async function diagnostics(command, args) {
                 login: "skipped",
                 models: "skipped",
             },
-            error: "UNAVAILABLE",
+            error: publicCode(e, "UNAVAILABLE"),
         });
     }
     function print(report) {
@@ -116,6 +157,16 @@ async function diagnostics(command, args) {
 }
 async function main() {
     const [command, ...args] = process.argv.slice(2);
+    let explicit;
+    const at = args.indexOf("--account");
+    if (at >= 0) {
+        explicit = slotId(args[at + 1]);
+        args.splice(at, 2);
+        if (args.includes("--account"))
+            throw Error("INVALID_ACCOUNT");
+    }
+    if (command === "accounts" && !args.length && !explicit)
+        return console.log(JSON.stringify(await registeredIds()));
     const [flag] = args;
     if (command === "--version" && !args.length)
         return console.log(pkg.version);
@@ -127,16 +178,17 @@ async function main() {
             args[1]?.trim() &&
             !args[1].startsWith("-") &&
             (args.length === 2 || (args.length === 3 && args[2] === "--tool"))))
-        return diagnostics(command, args);
+        return diagnostics(command, args, explicit);
     if (!["login", "status", "logout", "forget"].includes(command) ||
         (args.length &&
             !(args.length === 1 && command === "login" && flag === "--firefox"))) {
-        console.log("dsh-chatgpt-connect login [--firefox] | status | logout | forget | doctor [--json] | models | test --model <id> [--tool] | --version\nTest uses plan allowance (one request, up to two with --tool).");
+        console.log("dsh-chatgpt-connect accounts | login [--firefox] | status | logout | forget | doctor [--json] | models | test --model <id> [--tool] | --version\nAppend --account <id> to target a specific registration.\nTest uses plan allowance (one request, up to two with --tool).");
         if (command && command !== "--help")
             process.exitCode = 2;
         return;
     }
-    const session = account(await keyring());
+    const binding = await selected(explicit);
+    const session = await binding.manager();
     if (command === "login") {
         const abort = new AbortController();
         process.once("SIGINT", () => abort.abort());
@@ -160,7 +212,12 @@ async function main() {
         console.log(JSON.stringify(result));
     }
     else if (command === "status")
-        console.log(JSON.stringify(await session.status()));
+        console.log(JSON.stringify({
+            ...(binding.accountId === "default"
+                ? {}
+                : { accountId: binding.accountId }),
+            ...(await session.status()),
+        }));
     else {
         const result = await session.logout(command === "forget");
         console.log(JSON.stringify(result));

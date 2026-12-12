@@ -9,10 +9,14 @@ export async function* generate(catalog, options, prepared) {
     const { model, auth } = await catalog.resolve(options.model, options.signal);
     if (prepared && auth.scope !== prepared.scope)
         throw new LlmError("ChatGPT account changed during preparation", "AUTH");
+    const signal = catalog.dispatchSignal(auth.scope, options.signal);
     const body = payload(options, model);
     try {
-        const res = await request("responses", auth.access, catalog.send, options.signal, body);
-        yield* decode(res, options.signal, options.tools ?? []);
+        const res = await request("responses", auth.access, catalog.send, signal, body);
+        for await (const chunk of decode(res, signal, options.tools ?? [])) {
+            signal.throwIfAborted();
+            yield chunk;
+        }
     }
     catch (e) {
         if (e instanceof LlmError && e.code === "AUTH") {

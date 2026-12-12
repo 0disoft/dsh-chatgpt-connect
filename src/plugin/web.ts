@@ -1,17 +1,18 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuthorizationService } from "@deepseek-ai/dsh-authorization";
-import type { CredentialKey } from "@deepseek-ai/dsh-credentials";
+import { registration, type Binding } from "./registry.ts";
 import { LlmError } from "@deepseek-ai/dsh-llm";
-import { account } from "./account.ts";
-import { keyring } from "./vault.ts";
+
 import type { Catalog } from "./catalog.ts";
 import { checkModel } from "./check.ts";
 import { publicCode } from "./errors.ts";
 import { diagnose, type Report } from "./doctor.ts";
 
-export const credential = "dsh-chatgpt-connect/default" as CredentialKey;
+const defaultBinding = registration("default");
+export const credential = defaultBinding.credential;
 export const path = "/chatgpt-connect/settings";
 export interface View {
+  accountId?: string;
   connected: boolean;
   registered?: boolean;
   pending: boolean;
@@ -93,8 +94,9 @@ export function admitted(
 export function controls(
   auth: Pick<AuthorizationService, "begin" | "cancel">,
   catalog: Catalog,
-  manager = async () => account(await keyring()),
+  manager = defaultBinding.manager,
   registered = () => true,
+  key = credential,
 ) {
   let pending = false,
     busy = false,
@@ -106,7 +108,7 @@ export function controls(
     return new Promise<string | undefined>((resolve) => {
       const run = async () =>
         auth.begin({
-          key: credential,
+          key,
           interaction: {
             notify(notice) {
               if (
@@ -172,7 +174,7 @@ export function controls(
   ): Promise<View> {
     if (op === "status") return view(false, signal);
     if (op === "cancel") {
-      if (pending) auth.cancel(credential);
+      if (pending) auth.cancel(key);
       return view();
     }
     if (busy || pending) throw new LlmError("Busy", "INVALID_REQUEST");
@@ -225,16 +227,23 @@ export function controls(
   return {
     action,
     dispose: () => {
-      if (pending) auth.cancel(credential);
+      if (pending) auth.cancel(key);
     },
   };
 }
 export function mount(
   ctx: WebContext,
   catalog: Catalog,
+  binding: Binding,
   registered: () => boolean,
 ) {
-  const ui = controls(ctx.authorization, catalog, undefined, registered);
+  const ui = controls(
+    ctx.authorization,
+    catalog,
+    binding.manager,
+    registered,
+    binding.credential,
+  );
   ctx.effect(() => {
     const unregister = ctx.webServer.register({
       path,
@@ -259,7 +268,15 @@ export function mount(
           const model = decodeURIComponent(
             String(req.headers["x-connect-model"] ?? ""),
           );
+          // A tab opened before profile reload must not act on its replacement.
+          if (
+            op !== "status" &&
+            op !== "doctor" &&
+            req.headers["x-connect-account"] !== binding.accountId
+          )
+            throw Error("SESSION_CHANGED");
           const data = await ui.action(op, model, signal);
+          data.accountId = binding.accountId;
           if (!res.destroyed) res.end(JSON.stringify(data));
         } catch (e) {
           if (!res.destroyed)

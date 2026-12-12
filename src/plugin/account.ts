@@ -29,7 +29,8 @@ function grant(
 ): Grant {
   if (!previous || t.scope !== undefined || t.scopes !== undefined)
     verifyScopes(t);
-  const refresh = t.refresh_token ?? previous?.refresh;
+  const refresh =
+    t.refresh_token === undefined ? previous?.refresh : t.refresh_token;
   if (
     typeof refresh !== "string" ||
     !refresh ||
@@ -160,7 +161,15 @@ export function account(
         if (optional) return null;
         throw Error("LOGIN_REQUIRED");
       }
-      const scope = digest(JSON.stringify([r.client, r.subject, r.revision]));
+      const scope = digest(
+        JSON.stringify([
+          store.host,
+          store.accountId ?? "default",
+          r.client,
+          r.subject,
+          r.revision,
+        ]),
+      );
       if (rejected && scope !== rejected.scope) throw Error("SESSION_CHANGED");
       if (
         r.grant.access !== rejected?.access &&
@@ -193,7 +202,12 @@ export function account(
         await store.write({ ...r, grant: next });
         return { ...next, scope };
       } catch (e) {
-        const ok = await revoke(r.client, t.refresh_token ?? r.grant.refresh);
+        const ok = await revoke(
+          r.client,
+          typeof t.refresh_token === "string" && t.refresh_token
+            ? t.refresh_token
+            : r.grant.refresh,
+        );
         await store.write(disconnected(r));
         if (!ok) throw Error("REVOCATION_UNCONFIRMED");
         throw e;

@@ -5,6 +5,7 @@ async function send(
   op: string,
   model = "",
   signal?: AbortSignal,
+  accountId = "",
 ): Promise<View> {
   const r = await fetch("./chatgpt-connect/settings", {
     method: "POST",
@@ -12,6 +13,7 @@ async function send(
     headers: {
       "x-chatgpt-connect": "1",
       "x-connect-action": op,
+      "x-connect-account": accountId,
       "x-connect-model": encodeURIComponent(model),
     },
     cache: "no-store",
@@ -87,6 +89,7 @@ export function useConnection(compact: boolean) {
         op,
         op === "test" ? selected?.id : "",
         controller.signal,
+        state?.accountId,
       );
       if (ticket !== seq.current) {
         popup?.close();
@@ -99,6 +102,12 @@ export function useConnection(compact: boolean) {
         else popup.close();
       }
       delete data.url;
+      if (state && data.accountId !== state.accountId && op !== "doctor") {
+        filter("");
+        choose("");
+        tell("");
+        setReport(undefined);
+      }
       if (op === "doctor") {
         setReport(data.report);
         fail("");
