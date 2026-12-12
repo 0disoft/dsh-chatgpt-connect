@@ -267,9 +267,49 @@ test("restore enforces the byte limit on a regular file and rejects links", (t) 
   const result = spawnSync(
     process.execPath,
     ["src/plugin/cli.ts", "restore", path, "--account", "dest", "--apply"],
-    { env: { ...process.env, HOME: root, USERPROFILE: root }, encoding: "utf8" },
+    {
+      env: { ...process.env, HOME: root, USERPROFILE: root },
+      encoding: "utf8",
+    },
   );
   assert.equal(result.status, 1);
   assert.match(result.stderr, /INVALID_BACKUP/);
   assert.equal(p.revision("dest"), 0);
 });
+
+test(
+  "a partial backup write releases its destination for a retry",
+  {
+    skip: process.platform !== "linux",
+  },
+  (t) => {
+    const { root, p } = setup(t);
+    p.favorite("work", "m".repeat(500), true);
+    p.favorite("work", "n".repeat(500), true);
+    const file = join(root, "partial.json");
+    const args = ["src/plugin/cli.ts", "backup", file, "--account", "work"];
+    const env = { ...process.env, HOME: root };
+    // The subprocess can write only 1 KiB per file. The database already exists.
+    const result = spawnSync(
+      "bash",
+      [
+        "-c",
+        'ulimit -f 1 && trap "" XFSZ && exec "$@"',
+        "test",
+        process.execPath,
+        ...args,
+      ],
+      { env, encoding: "utf8" },
+    );
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /BACKUP_IO/);
+    assert.equal(statSync(file, { throwIfNoEntry: false }), undefined);
+    const retry = spawnSync(process.execPath, args, { env, encoding: "utf8" });
+    assert.equal(retry.status, 0, retry.stderr);
+    assert.ok(statSync(file).size > 1024);
+    assert.deepEqual(
+      readBackupFile(file),
+      JSON.parse(JSON.stringify(p.backup("work"))),
+    );
+  },
+);

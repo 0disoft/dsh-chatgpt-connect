@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { checkUpdate } from "./update.ts";
-import { writeFileSync } from "node:fs";
-import { backupLimit, readBackupFile } from "./backup.ts";
+import { backupLimit, readBackupFile, writeBackupFile } from "./backup.ts";
 import { csv } from "./export.ts";
 import { matrix, support, inspectHarness, supported } from "./harness.ts";
 import { preferences } from "./preferences.ts";
@@ -217,7 +216,7 @@ async function main() {
         JSON.stringify(prefs.backup(accountId, usage), null, 2) + "\n";
       if (Buffer.byteLength(text) > backupLimit) throw Error("INVALID_BACKUP");
       try {
-        writeFileSync(file, text, { flag: "wx", mode: 0o600 });
+        writeBackupFile(file, text);
       } catch {
         throw Error("BACKUP_IO");
       }

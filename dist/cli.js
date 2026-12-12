@@ -8,8 +8,7 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
     return path;
 };
 import { checkUpdate } from "./update.js";
-import { writeFileSync } from "node:fs";
-import { backupLimit, readBackupFile } from "./backup.js";
+import { backupLimit, readBackupFile, writeBackupFile } from "./backup.js";
 import { csv } from "./export.js";
 import { matrix, support, inspectHarness, supported } from "./harness.js";
 import { preferences } from "./preferences.js";
@@ -211,7 +210,7 @@ async function main() {
             if (Buffer.byteLength(text) > backupLimit)
                 throw Error("INVALID_BACKUP");
             try {
-                writeFileSync(file, text, { flag: "wx", mode: 0o600 });
+                writeBackupFile(file, text);
             }
             catch {
                 throw Error("BACKUP_IO");

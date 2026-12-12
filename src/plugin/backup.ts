@@ -2,9 +2,12 @@ import {
   closeSync,
   constants,
   fstatSync,
+  fsyncSync,
   lstatSync,
   openSync,
   readSync,
+  unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { budget, presets, preset, setBudget } from "./operations.ts";
@@ -26,6 +29,26 @@ function requireValid(ok: unknown): asserts ok {
   if (!ok) throw Error("INVALID_BACKUP");
 }
 export const backupLimit = 8 * 1024 * 1024;
+
+export function writeBackupFile(file: string, text: string) {
+  // An exclusive open failure must never trigger cleanup of an existing file.
+  const fd = openSync(file, "wx", 0o600);
+  let created;
+  try {
+    try {
+      created = fstatSync(fd, { bigint: true });
+      writeFileSync(fd, text);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+  } catch (error) {
+    const current = lstatSync(file, { bigint: true, throwIfNoEntry: false });
+    if (created && current?.dev === created.dev && current.ino === created.ino)
+      unlinkSync(file);
+    throw error;
+  }
+}
 
 export function readBackupFile(file: string): unknown {
   const expected = lstatSync(file, { bigint: true });
