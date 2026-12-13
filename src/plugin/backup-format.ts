@@ -48,13 +48,13 @@ export type Backup = {
 
 function object(
   value: unknown,
-  keys: string,
+  keys: readonly string[],
 ): asserts value is Record<string, unknown> {
   requireValid(
     value &&
       typeof value === "object" &&
       !Array.isArray(value) &&
-      Object.keys(value).every((k) => keys.split(",").includes(k)),
+      Object.keys(value).every((k) => keys.includes(k)),
   );
 }
 function text(
@@ -79,7 +79,16 @@ export function validate(
   data: unknown,
   usage: boolean,
 ): asserts data is Backup {
-  object(data, "format,version,alias,favorites,models,presets,budget,usage");
+  object(data, [
+    "format",
+    "version",
+    "alias",
+    "favorites",
+    "models",
+    "presets",
+    "budget",
+    "usage",
+  ]);
   requireValid(data.format === format && data.version === backupVersion);
   text(data.alias, 48, true);
   rows(data.favorites);
@@ -93,13 +102,12 @@ export function validate(
     ["presets", data.presets],
   ] as const) {
     const seen = new Set<string>();
+    const keys =
+      kind === "models"
+        ? ["model", "context", "effort"]
+        : ["name", "model", "context", "effort", "description", "requirements"];
     for (const row of list) {
-      object(
-        row,
-        kind === "models"
-          ? "model,context,effort"
-          : "name,model,context,effort,description,requirements",
-      );
+      object(row, keys);
       text(row.model);
       if (row.requirements !== undefined)
         requireValid(validRequirements(row.requirements));
@@ -126,7 +134,7 @@ export function validate(
   if (data.usage !== undefined) validateUsage(data.usage, usage);
 }
 function validateUsage(history: unknown, usage: boolean) {
-  object(history, names.join(","));
+  object(history, names);
   const parents = new Map<string, Record<string, unknown>>();
   const distributions = new Map<string, { text: number; completion: number }>();
   const cutoff = historyStart();
@@ -136,6 +144,7 @@ function validateUsage(history: unknown, usage: boolean) {
     requireValid(Number.isSafeInteger(total));
     totals.set(key, total);
   }
+  const validDays = new Set<string>();
   const stageCounts = new Map<string, number>();
   for (const table of names) {
     const list = history[table];
@@ -147,16 +156,26 @@ function validateUsage(history: unknown, usage: boolean) {
     rows(list, 50000);
     const seen = new Set<string>();
     const keys = tables[table].split(",");
+    const numericKeys = keys.slice(
+      table === "stream_daily" || table === "workload_daily"
+        ? 4
+        : table === "latency_daily"
+          ? 3
+          : 2,
+    );
     for (const row of list) {
-      object(row, tables[table]);
+      object(row, keys);
       text(row.day, 10);
       text(row.model);
-      requireValid(
-        /^\d{4}-\d\d-\d\d$/.test(row.day) &&
-          Number.isFinite(Date.parse(row.day)) &&
-          new Date(row.day).toISOString().slice(0, 10) === row.day &&
-          row.day <= utcDay(),
-      );
+      if (!validDays.has(row.day)) {
+        requireValid(
+          /^\d{4}-\d\d-\d\d$/.test(row.day) &&
+            Number.isFinite(Date.parse(row.day)) &&
+            new Date(row.day).toISOString().slice(0, 10) === row.day &&
+            row.day <= utcDay(),
+        );
+        validDays.add(row.day);
+      }
       const base = JSON.stringify([row.day, row.model]);
       const key =
         table === "workload_daily"
@@ -173,13 +192,7 @@ function validateUsage(history: unknown, usage: boolean) {
               (v) => v === row.outcome,
             ),
         );
-      for (const k of keys.slice(
-        table === "stream_daily" || table === "workload_daily"
-          ? 4
-          : table === "latency_daily"
-            ? 3
-            : 2,
-      )) {
+      for (const k of numericKeys) {
         const n = row[k];
         requireValid(
           typeof n === "number" && Number.isSafeInteger(n) && n >= 0,

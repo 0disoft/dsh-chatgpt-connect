@@ -23,7 +23,7 @@ function object(value, keys) {
     requireValid(value &&
         typeof value === "object" &&
         !Array.isArray(value) &&
-        Object.keys(value).every((k) => keys.split(",").includes(k)));
+        Object.keys(value).every((k) => keys.includes(k)));
 }
 function text(value, max = 512, empty = false) {
     requireValid(typeof value === "string" &&
@@ -35,7 +35,16 @@ function rows(value, limit = settingsLimit) {
     requireValid(Array.isArray(value) && value.length <= limit);
 }
 export function validate(data, usage) {
-    object(data, "format,version,alias,favorites,models,presets,budget,usage");
+    object(data, [
+        "format",
+        "version",
+        "alias",
+        "favorites",
+        "models",
+        "presets",
+        "budget",
+        "usage",
+    ]);
     requireValid(data.format === format && data.version === backupVersion);
     text(data.alias, 48, true);
     rows(data.favorites);
@@ -50,10 +59,11 @@ export function validate(data, usage) {
         ["presets", data.presets],
     ]) {
         const seen = new Set();
+        const keys = kind === "models"
+            ? ["model", "context", "effort"]
+            : ["name", "model", "context", "effort", "description", "requirements"];
         for (const row of list) {
-            object(row, kind === "models"
-                ? "model,context,effort"
-                : "name,model,context,effort,description,requirements");
+            object(row, keys);
             text(row.model);
             if (row.requirements !== undefined)
                 requireValid(validRequirements(row.requirements));
@@ -78,7 +88,7 @@ export function validate(data, usage) {
         validateUsage(data.usage, usage);
 }
 function validateUsage(history, usage) {
-    object(history, names.join(","));
+    object(history, names);
     const parents = new Map();
     const distributions = new Map();
     const cutoff = historyStart();
@@ -88,6 +98,7 @@ function validateUsage(history, usage) {
         requireValid(Number.isSafeInteger(total));
         totals.set(key, total);
     }
+    const validDays = new Set();
     const stageCounts = new Map();
     for (const table of names) {
         const list = history[table];
@@ -97,14 +108,22 @@ function validateUsage(history, usage) {
         rows(list, 50000);
         const seen = new Set();
         const keys = tables[table].split(",");
+        const numericKeys = keys.slice(table === "stream_daily" || table === "workload_daily"
+            ? 4
+            : table === "latency_daily"
+                ? 3
+                : 2);
         for (const row of list) {
-            object(row, tables[table]);
+            object(row, keys);
             text(row.day, 10);
             text(row.model);
-            requireValid(/^\d{4}-\d\d-\d\d$/.test(row.day) &&
-                Number.isFinite(Date.parse(row.day)) &&
-                new Date(row.day).toISOString().slice(0, 10) === row.day &&
-                row.day <= utcDay());
+            if (!validDays.has(row.day)) {
+                requireValid(/^\d{4}-\d\d-\d\d$/.test(row.day) &&
+                    Number.isFinite(Date.parse(row.day)) &&
+                    new Date(row.day).toISOString().slice(0, 10) === row.day &&
+                    row.day <= utcDay());
+                validDays.add(row.day);
+            }
             const base = JSON.stringify([row.day, row.model]);
             const key = table === "workload_daily"
                 ? JSON.stringify([base, row.mode, row.size])
@@ -116,11 +135,7 @@ function validateUsage(history, usage) {
             if (table === "stream_daily")
                 requireValid(["headers", "first", "idle", "total"].some((v) => v === row.stage) &&
                     ["completed", "failed", "limited", "cancelled"].some((v) => v === row.outcome));
-            for (const k of keys.slice(table === "stream_daily" || table === "workload_daily"
-                ? 4
-                : table === "latency_daily"
-                    ? 3
-                    : 2)) {
+            for (const k of numericKeys) {
                 const n = row[k];
                 requireValid(typeof n === "number" && Number.isSafeInteger(n) && n >= 0);
             }
