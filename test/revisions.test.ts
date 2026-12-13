@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Catalog } from "../src/plugin/catalog.ts";
-import { RevisionFeed } from "../src/plugin/refresh.ts";
+import { RevisionFeed, watchPreferences } from "../src/plugin/refresh.ts";
 import { parseRequest, requestHeaders } from "../src/plugin/contract.ts";
 import { preferences } from "../src/plugin/preferences.ts";
 import { controls, dispatch } from "../src/plugin/panel.ts";
@@ -178,4 +178,39 @@ test("forget notifies other profiles even without prefs or model options", async
     writer.forget("work");
     assert.equal(feed.sample(), after);
   }
+});
+
+test("idle profiles back off, active waits resume polling and local changes fan out only to their account", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let reads = 0,
+    value = 0;
+  const profile = (account: string) => {
+    const c = new Catalog(async () => null);
+    const feed = new RevisionFeed(() => {
+      reads++;
+      return value;
+    }, account);
+    const stop = watchPreferences(c, feed);
+    t.after(() => {
+      stop();
+      feed.close();
+    });
+    return feed;
+  };
+  const a = profile("work"),
+    b = profile("work"),
+    other = profile("other");
+  for (let i = 0; i < 15; i++) t.mock.timers.tick(2000);
+  assert.ok(reads <= 12);
+  const signal = new AbortController().signal;
+  const next = b.wait(0, signal);
+  const before = reads;
+  value++;
+  a.changed();
+  assert.equal(reads, before + 2);
+  assert.equal(await next, 1);
+  const outside = other.wait(1, signal);
+  value++;
+  t.mock.timers.tick(2000);
+  assert.equal(await outside, 2);
 });

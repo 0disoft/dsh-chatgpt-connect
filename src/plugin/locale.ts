@@ -19,6 +19,13 @@ export function resolveLocale(value = ""): Locale {
 }
 const columns = { "zh-Hans": 0, hi: 1, es: 2, fr: 3 } as const;
 const messages = {
+  "Usage and budget totals may be incomplete. Requests not saved in this session: {n}":
+    [
+      "用量和预算统计可能不完整。本次会话未保存的请求数：{n}",
+      "उपयोग और बजट के आँकड़े अधूरे हो सकते हैं। इस सत्र में सहेजे नहीं गए अनुरोध: {n}",
+      "Los totales de uso y presupuesto pueden estar incompletos. Solicitudes sin guardar en esta sesión: {n}",
+      "Les totaux d’utilisation et de budget peuvent être incomplets. Requêtes non enregistrées pendant cette session : {n}",
+    ],
   "Admin external access settings": [
     "管理员外部访问设置",
     "व्यवस्थापक की बाहरी पहुँच सेटिंग",

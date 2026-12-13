@@ -4,7 +4,7 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [简体中文](docs/zh-Hans.md) · [हिन्दी](docs/hi.md) · [Español](docs/es.md) · [Français](docs/fr.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.27.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.28.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -22,7 +22,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.27.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.28.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
@@ -139,6 +139,8 @@ dsh-chatgpt-connect usage --format csv --days 7 > usage.csv
 
 **Compare models** sorts by tokens, requests or completion P95. Today and 7 days compare the current partial period with the preceding full UTC period. A 30-day comparison would exceed retention. Success excludes cancellations. Model downloads contain only that model's aggregate. P50 and P95 are inclusive histogram upper bounds in milliseconds for completed attempts recorded from v0.23 onward. First text needs an observed text event. Check n, especially below 20. Earlier averages cannot reconstruct percentiles. Usage backups now include optional histogram rows. Older clients may reject these backups.
 
+When a local usage write fails, the plugin retries once for SQLite lock errors only. It never resends the model request. The running profile reports potentially missing requests on the next successful usage refresh. The warning resets on profile restart or local usage deletion. CLI checks report failures on stderr. Random local receipt IDs prevent duplicate accounting and expire with their daily totals. Receipts are excluded from backups.
+
 Collapsed settings load a summary for filters and warnings. Expand for distributions, comparisons and contributors. Run `npm run benchmark:usage` for a synthetic 15,000-attempt SQLite read benchmark.
 
 **Local budgets** lets you set token and request warnings for the UTC day and the last seven UTC days including today, independently of the display period. Warnings start at 50%, 80% and 100%. The top contributor uses the budget window. Estimated crossing times use the average over seven preceding UTC days with at least three active days. Daily estimates stop at midnight. Seven-day estimates drop the oldest day each midnight and cover at most seven calendar days. No estimate appears when history is sparse or no crossing is projected. Leave a field blank to disable its warning. These thresholds never block requests, switch models or change accounts. Clearing usage keeps limits and presets. Forgetting the registration removes its limits, presets and catalog history.
@@ -153,7 +155,7 @@ The local preferences database stores daily aggregates by registration and model
 
 ### Screenshots and model settings
 
-In ChatGPT Connect settings, expand **Model settings** under a model. Enter a smaller context window in tokens or select a supported reasoning level, then choose **Apply**. The window guides Harness context management. An explicit turn effort takes precedence. **Reset** restores the account catalog defaults. Preferences follow the registration across profiles and survive sign-out. Forgetting the registration removes them. Running profiles check for external edits every two seconds. Visible settings panels share that check through a cancellable revision request. Hidden panels stop waiting and check again when visible. The registration revision is independent of the six-hour server catalog cache. Local edits reuse the loaded catalog. Sync first if a newly opened profile has no model metadata. Unsupported saved values are ignored after a catalog change.
+In ChatGPT Connect settings, expand **Model settings** under a model. Enter a smaller context window in tokens or select a supported reasoning level, then choose **Apply**. The window guides Harness context management. An explicit turn effort takes precedence. **Reset** restores the account catalog defaults. Preferences follow the registration across profiles and survive sign-out. Forgetting the registration removes them. Active settings panels check for external edits every two seconds. Idle profiles back off to 15 seconds and recheck on cached model use after two seconds. Visible settings panels share that check through a cancellable revision request. Hidden panels stop waiting and check again when visible. The registration revision is independent of the six-hour server catalog cache. Local edits reuse the loaded catalog. Sync first if a newly opened profile has no model metadata. Unsupported saved values are ignored after a catalog change.
 
 Only models explicitly listing `image` in `input_modalities` get the Images label. Attach PNG, JPEG or WebP screenshots to a user message. Harness can replace images with text on text-only routes. The adapter rejects unsupported retained images and sends no image bytes for offloaded entries. It reads normalized variants from the Harness attachment service and embeds them inline in the request. Active images in history are sent again on later turns and can consume plan allowance. There is no image generation or separate file upload.
 
@@ -205,8 +207,8 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 Windows support awaits native CI and desktop validation. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.27.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.27.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.28.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.28.0.tgz"
 ```
 
 Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
@@ -265,7 +267,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.27.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.28.0.tgz"
 dsh --profile demo --dump-config
 ```
 

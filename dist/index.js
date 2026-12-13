@@ -1,6 +1,6 @@
 import { rankModels } from "./contract.js";
 import { priceImages, target } from "./images.js";
-import { preferences } from "./preferences.js";
+import { preferences, recorder } from "./preferences.js";
 import { RevisionFeed, watchCatalog, watchPreferences } from "./refresh.js";
 import { LlmAdapter, LlmError, } from "@deepseek-ai/dsh-llm";
 import { mount } from "./web.js";
@@ -133,14 +133,14 @@ export function apply(ctx, config = {}) {
     if (config.mode === "mock" || config.mode === "disconnected")
         return;
     const prefs = preferences(undefined, true);
-    const revisions = new RevisionFeed(() => prefs.revision(binding.accountId));
+    const revisions = new RevisionFeed(() => prefs.revision(binding.accountId), binding.accountId);
     catalog.revision = () => revisions.sample();
     catalog.attachments = () => ctx.get?.("attachments");
     catalog.onDiscovery = (models) => prefs.observeCatalog(binding.accountId, models);
     catalog.options = () => prefs.options(binding.accountId);
+    const save = recorder(prefs, binding.accountId, (message) => ctx.logger.warn(message));
     catalog.onAttempt = (model, attempt) => {
-        prefs.record(binding.accountId, model, attempt);
-        if (attempt.outcome === "completed")
+        if (save(model, attempt) && attempt.outcome === "completed")
             revisions.changed();
     };
     catalog.order = () => {
@@ -148,7 +148,7 @@ export function apply(ctx, config = {}) {
         return [...p.favorites, ...p.recent];
     };
     ctx.effect?.(() => {
-        const stop = watchPreferences(catalog);
+        const stop = watchPreferences(catalog, revisions);
         return () => {
             stop();
             revisions.close();

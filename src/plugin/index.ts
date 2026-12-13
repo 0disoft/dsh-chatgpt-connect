@@ -1,6 +1,6 @@
 import { rankModels } from "./contract.ts";
 import { type Attachments, priceImages, target } from "./images.ts";
-import { preferences } from "./preferences.ts";
+import { preferences, recorder } from "./preferences.ts";
 import { RevisionFeed, watchCatalog, watchPreferences } from "./refresh.ts";
 import {
   LlmAdapter,
@@ -178,22 +178,28 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
 
   if (config.mode === "mock" || config.mode === "disconnected") return;
   const prefs = preferences(undefined, true);
-  const revisions = new RevisionFeed(() => prefs.revision(binding.accountId));
+  const revisions = new RevisionFeed(
+    () => prefs.revision(binding.accountId),
+    binding.accountId,
+  );
   catalog.revision = () => revisions.sample();
   catalog.attachments = () => ctx.get?.("attachments");
   catalog.onDiscovery = (models) =>
     prefs.observeCatalog(binding.accountId, models);
   catalog.options = () => prefs.options(binding.accountId);
+  const save = recorder(prefs, binding.accountId, (message) =>
+    ctx.logger.warn(message),
+  );
   catalog.onAttempt = (model, attempt) => {
-    prefs.record(binding.accountId, model, attempt);
-    if (attempt.outcome === "completed") revisions.changed();
+    if (save(model, attempt) && attempt.outcome === "completed")
+      revisions.changed();
   };
   catalog.order = () => {
     const p = prefs.read(binding.accountId);
     return [...p.favorites, ...p.recent];
   };
   ctx.effect?.(() => {
-    const stop = watchPreferences(catalog);
+    const stop = watchPreferences(catalog, revisions);
     return () => {
       stop();
       revisions.close();

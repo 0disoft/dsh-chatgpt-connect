@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { LlmError, } from "@deepseek-ai/dsh-llm";
 import { prepareImages } from "./images.js";
 import { request } from "./http.js";
@@ -31,6 +32,7 @@ export async function* generate(catalog, options, prepared) {
             saved = true;
             try {
                 catalog.onAttempt?.(modelId, {
+                    requestId: randomUUID(),
                     outcome,
                     tokens,
                     ...clock.snapshot(),

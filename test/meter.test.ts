@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Catalog, provider } from "../src/plugin/catalog.ts";
 import { generate } from "../src/plugin/responses.ts";
-import { preferences } from "../src/plugin/preferences.ts";
+import { preferences, recorder } from "../src/plugin/preferences.ts";
 import type { Attempt } from "../src/plugin/meter.ts";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 
@@ -183,30 +183,32 @@ test("a storage failure cannot replay or invalidate inference", async () => {
   assert.equal(calls, 1);
 });
 test("independent profiles concurrently add to the same registration", async (t) => {
-  const { p, dir } = store(t);
-  p.usage("work");
-  const url = new URL("../src/plugin/preferences.ts", import.meta.url);
-  const script = `import {preferences} from ${JSON.stringify(url.href)};
-const p=preferences(process.argv[1]);
-for(let i=0;i<20;i++)p.record("work","a",${JSON.stringify(ok)})`;
-  const writers = Array.from(
-    { length: 3 },
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const child = spawn(
-          process.execPath,
-          ["--input-type=module", "-e", script, dir],
-          { stdio: "inherit" },
-        );
-        child.on("error", reject);
-        child.on("exit", (code) =>
-          code ? reject(Error("Writer failed " + code)) : resolve(),
-        );
-      }),
-  );
-  await Promise.all(writers);
-  assert.equal(p.usage("work").totals.requests, 60);
-  assert.equal(p.usage("work").totals.total, 60 * 27);
+  for (const persistent of [false, true, false]) {
+    const { p, dir } = store(t);
+    const url = new URL("../src/plugin/preferences.ts", import.meta.url);
+    const script = `import {preferences} from ${JSON.stringify(url.href)};
+const p=preferences(process.argv[1],${persistent});
+for(let i=0;i<40;i++)p.record("work","a",{...${JSON.stringify(ok)},requestId:crypto.randomUUID()});
+p.close();`;
+    const writers = Array.from(
+      { length: 3 },
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const child = spawn(
+            process.execPath,
+            ["--input-type=module", "-e", script, dir],
+            { stdio: "inherit" },
+          );
+          child.on("error", reject);
+          child.on("exit", (code) =>
+            code === 0 ? resolve() : reject(Error("Writer failed " + code)),
+          );
+        }),
+    );
+    await Promise.all(writers);
+    assert.equal(p.usage("work").totals.requests, 120);
+    assert.equal(p.usage("work").totals.total, 120 * 27);
+  }
 });
 test("timing samples skip absent phases, share deletion and expire with usage", (t) => {
   const { p } = store(t);
@@ -266,4 +268,91 @@ test("a concurrent clear cannot split usage totals and budget counters", (t) => 
   } finally {
     writer.close();
   }
+});
+
+test("an unavailable usage writer never replays inference and reports only local missing requests", async (t) => {
+  const { dir, p } = store(t);
+  p.revision("work");
+  const writer = new DatabaseSync(join(dir, "preferences.sqlite"));
+  t.after(() => writer.close());
+  writer.exec(
+    "CREATE TRIGGER reject_usage BEFORE INSERT ON usage_daily BEGIN SELECT RAISE(ABORT,'private-detail'); END;",
+  );
+  let posts = 0;
+  const c = catalog(() => {
+    posts++;
+    return stream();
+  });
+  const warnings: string[] = [];
+  c.onAttempt = recorder(p, "work", (s) => warnings.push(s));
+  const chunks = await Array.fromAsync(generate(c, options));
+  assert.equal(chunks.at(-1)?.type, "finish");
+  assert.equal(posts, 1);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /^USAGE_WRITE_FAILED storage \d+ms missing=1$/);
+  assert.equal(
+    p.usage("work", 7, Date.now(), false).recordingIssue?.missing,
+    1,
+  );
+  assert.equal(p.usage("work").totals.requests, 0);
+  assert.equal(p.usage("other").recordingIssue, undefined);
+  assert.equal(
+    writer.prepare("SELECT count(*) AS n FROM usage_receipts").get()?.n,
+    0,
+  );
+  writer.exec("DROP TRIGGER reject_usage");
+  p.record("work", "a", ok);
+  assert.equal(p.usage("work").recordingIssue?.missing, 1);
+  p.clearUsage("work");
+  assert.equal(p.usage("work").recordingIssue, undefined);
+});
+test("a busy writer retries once, records elapsed time and deduplicates committed receipts", (t) => {
+  const { dir, p } = store(t);
+  p.revision("work");
+  const writer = new DatabaseSync(join(dir, "preferences.sqlite"));
+  t.after(() => writer.close());
+  const exec = DatabaseSync.prototype.exec;
+  let begins = 0,
+    releaseOnRetry = false;
+  t.mock.method(
+    DatabaseSync.prototype,
+    "exec",
+    function (this: DatabaseSync, sql: string) {
+      if (sql === "BEGIN IMMEDIATE") {
+        begins++;
+        if (releaseOnRetry && begins === 2) exec.call(writer, "ROLLBACK");
+        exec.call(this, "PRAGMA busy_timeout=5");
+      }
+      return exec.call(this, sql);
+    },
+  );
+  exec.call(writer, "BEGIN IMMEDIATE");
+  begins = 0;
+  const attempt = { ...ok, requestId: "retry" };
+  assert.throws(() => p.record("work", "a", attempt), /locked/);
+  assert.equal(begins, 2);
+  writer.exec("ROLLBACK");
+  assert.equal(p.recordingIssue("work")?.reason, "locked");
+  assert.ok(p.recordingIssue("work")!.elapsedMs >= 8);
+  p.clearUsage("work");
+  begins = 0;
+  releaseOnRetry = true;
+  exec.call(writer, "BEGIN IMMEDIATE");
+  p.record("work", "a", attempt, now);
+  assert.equal(begins, 2);
+  assert.equal(p.recordingIssue("work"), undefined);
+  preferences(dir).record("work", "a", attempt, now + day);
+  p.record("other", "a", attempt, now);
+  assert.equal(p.usage("work", 7, now + day).totals.requests, 1);
+  assert.equal(p.usage("other", 7, now + day).totals.requests, 1);
+  p.clearUsage("work");
+  assert.equal(
+    writer.prepare("SELECT count(*) AS n FROM usage_receipts").get()?.n,
+    1,
+  );
+  p.usage("other", 1, now + 30 * day);
+  assert.equal(
+    writer.prepare("SELECT count(*) AS n FROM usage_receipts").get()?.n,
+    0,
+  );
 });

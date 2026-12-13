@@ -63,6 +63,7 @@ export class Catalog {
     }
     applied;
     revision;
+    beforeCachedRead;
     syncPreferences(knownRevision) {
         if (!this.original || !this.revision)
             return;
@@ -151,8 +152,10 @@ export class Catalog {
         const version = this.identity.generation;
         if (localOnly && !this.cache.models)
             throw Error("STALE");
-        if (!force && this.cache.models && (localOnly || this.cache.fresh))
+        if (!force && this.cache.models && (localOnly || this.cache.fresh)) {
+            this.beforeCachedRead?.();
             return { auth, models: this.cache.models };
+        }
         const result = await this.cache.lookup((s) => this.load(auth, version, s), signal);
         signal?.throwIfAborted();
         if (version !== this.identity.generation)
@@ -162,6 +165,7 @@ export class Catalog {
     // Only metadata is reusable. generate() always reads the live account before POST.
     async prepare(id, signal) {
         signal?.throwIfAborted();
+        this.beforeCachedRead?.();
         const cached = this.cache.models?.find((m) => m.id === id);
         if (cached && this.identity.scope && this.cache.fresh && !this.stale)
             return { model: cached, scope: this.identity.scope };

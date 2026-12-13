@@ -12,7 +12,13 @@ import type { DatabaseSync } from "node:sqlite";
 import type { TokenUsage } from "@deepseek-ai/dsh-llm";
 
 import type { Phase } from "./timing.ts";
+export type RecordingIssue = {
+  missing: number;
+  reason: "locked" | "storage";
+  elapsedMs: number;
+};
 export type Attempt = {
+  requestId?: string;
   stage?: Phase;
   firstMs?: number;
   textMs?: number;
@@ -180,6 +186,7 @@ export function report(
   days: number,
   now: number,
   detail = true,
+  recordingIssue?: RecordingIssue,
 ) {
   if (!usagePeriods.includes(days)) throw Error("INVALID_REQUEST");
   prune(db, now);
@@ -279,6 +286,7 @@ export function report(
     (k) => limits[k] !== undefined && used[k] >= limits[k]!,
   );
   return {
+    ...(recordingIssue ? { recordingIssue } : {}),
     detail,
     latency: hist?.overall,
     previous: previous

@@ -59,14 +59,60 @@ export function watchCatalog(catalog: Catalog, warn: () => void) {
 
 export const catalogTtl = 6 * 60 * 60 * 1000;
 
-export function watchPreferences(catalog: Catalog) {
-  const timer = setInterval(() => {
+const localChanges = new Map<string, Set<() => void>>();
+const activeDelay = 2000;
+export function watchPreferences(catalog: Catalog, feed?: RevisionFeed) {
+  let timer: ReturnType<typeof setTimeout>,
+    idle = activeDelay,
+    last = performance.now();
+  function schedule(ms: number) {
+    clearTimeout(timer);
+    timer = setTimeout(check, ms);
+    timer.unref?.();
+  }
+  function check() {
+    last = performance.now();
     try {
-      catalog.syncPreferences();
-    } catch {} // A temporary database lock should not stop future checks.
-  }, 2000);
-  timer.unref?.();
-  return () => clearInterval(timer);
+      const revision = feed?.sample();
+      catalog.syncPreferences(revision);
+      idle = !feed || feed.waiting ? activeDelay : Math.min(idle * 2, 15000);
+    } catch {
+      idle = activeDelay;
+    }
+    schedule(idle);
+  }
+  function wake() {
+    idle = activeDelay;
+    check();
+  }
+  // An idle profile must check external changes before using cached options.
+  catalog.beforeCachedRead = () => {
+    if (performance.now() - last >= activeDelay) wake();
+  };
+  if (feed)
+    feed.onWait = () => {
+      if (idle > activeDelay) {
+        idle = activeDelay;
+        schedule(idle);
+      }
+    };
+  const key = feed?.account;
+  if (key) {
+    const group = localChanges.get(key) ?? new Set();
+    group.add(wake);
+    localChanges.set(key, group);
+  }
+  schedule(activeDelay);
+  return () => {
+    clearTimeout(timer);
+    catalog.beforeCachedRead = undefined;
+    if (feed) feed.onWait = undefined;
+    if (key) {
+      const group = localChanges.get(key);
+      group?.delete(wake);
+      if (!group?.size) localChanges.delete(key);
+    }
+  };
 }
 
 // One feed per registered profile. Waiting clients share the existing SQLite
@@ -75,7 +121,13 @@ export class RevisionFeed {
   private readonly read: () => number;
   private readonly listeners = new Set<(value: number) => void>();
   private readonly lifetime = new AbortController();
-  constructor(read: () => number) {
+  readonly account?: string;
+  onWait?: () => void;
+  get waiting() {
+    return this.listeners.size > 0;
+  }
+  constructor(read: () => number, account?: string) {
+    this.account = account;
     this.read = read;
   }
   sample() {
@@ -84,6 +136,11 @@ export class RevisionFeed {
     return value;
   }
   changed() {
+    const group = this.account && localChanges.get(this.account);
+    if (group) {
+      for (const wake of group) wake();
+      return;
+    }
     if (this.listeners.size) {
       try {
         this.sample();
@@ -113,6 +170,7 @@ export class RevisionFeed {
       }
       const listeners = this.listeners;
       listeners.add(accept);
+      this.onWait?.();
       signal.addEventListener("abort", abort, { once: true });
     });
   }

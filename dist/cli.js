@@ -14,7 +14,7 @@ import { checkUpdate } from "./update.js";
 import { backupLimit, readBackupFile, writeBackupFile } from "./backup.js";
 import { csv } from "./export.js";
 import { matrix, support, inspectHarness, supported } from "./harness.js";
-import { preferences } from "./preferences.js";
+import { preferences, recorder } from "./preferences.js";
 import { hostRoot, moduleVersion } from "./platform.js";
 import { openBrowser } from "./browser.js";
 import { registration, selection } from "./registry.js";
@@ -135,7 +135,7 @@ async function diagnostics(command, args, explicit) {
         const catalog = new Catalog(binding.session);
         catalog.onDiscovery = (models) => prefs.observeCatalog(binding.accountId, models);
         catalog.options = () => prefs.options(binding.accountId);
-        catalog.onAttempt = (model, attempt) => prefs.record(binding.accountId, model, attempt);
+        catalog.onAttempt = recorder(prefs, binding.accountId, (message) => console.error(message));
         if (command === "doctor")
             return print(await diagnose(host, binding.manager, catalog));
         if (command === "models") {

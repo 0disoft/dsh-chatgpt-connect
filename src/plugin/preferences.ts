@@ -1,10 +1,10 @@
-import { defaultUsageDays } from "./usage-period.ts";
+import { defaultUsageDays, utcDay } from "./usage-period.ts";
 import type { RestoreOptions } from "./restore.ts";
 import { snapshot, restore } from "./backup.ts";
 import * as ops from "./operations.ts";
-import { record, report, type Attempt } from "./meter.ts";
+import { record, report, type Attempt, type RecordingIssue } from "./meter.ts";
 import type { DatabaseSync } from "node:sqlite";
-import { transaction, database } from "./database.ts";
+import { lockFailure, transaction, database } from "./database.ts";
 import { slotId } from "./vault.ts";
 
 export type ModelOptions = { context?: number; effort?: string };
@@ -15,6 +15,7 @@ export type Preferences = {
 };
 export type Store = ReturnType<typeof preferences>;
 export function preferences(dir?: string, persistent = false) {
+  const issues = new Map<string, RecordingIssue>();
   const { use, close } = database(dir, persistent);
   function read(db: DatabaseSync, id: string): Preferences {
     const row = ops
@@ -143,13 +144,43 @@ export function preferences(dir?: string, persistent = false) {
             "INSERT OR REPLACE INTO model_options VALUES(?,?,?,?)",
           ).run(slotId(id), model, value.context ?? null, value.effort ?? null);
       }),
-    record: (id: string, model: string, attempt: Attempt, now = Date.now()) =>
-      use((db) => {
-        transaction(db, () => {
-          record(db, slotId(id), model, attempt, now);
-          if (attempt.outcome === "completed") change(db, id, remember(model));
-        });
-      }),
+    record(id: string, model: string, attempt: Attempt, now = Date.now()) {
+      slotId(id);
+      const started = performance.now();
+      for (let pass = 0; ; pass++) {
+        try {
+          return use(
+            (db) =>
+              transaction(db, () => {
+                if (
+                  attempt.requestId &&
+                  !ops
+                    .accountingStatement(
+                      db,
+                      "INSERT INTO usage_receipts VALUES(?,?,?,?) ON CONFLICT(id,request) DO NOTHING",
+                    )
+                    .run(id, attempt.requestId, utcDay(now), model).changes
+                )
+                  return;
+                record(db, id, model, attempt, now);
+                if (attempt.outcome === "completed")
+                  change(db, id, remember(model));
+              }),
+            pass === 1,
+          );
+        } catch (error) {
+          const locked = lockFailure(error);
+          if (locked && pass === 0) continue;
+          issues.set(id, {
+            missing: (issues.get(id)?.missing ?? 0) + 1,
+            reason: locked ? "locked" : "storage",
+            elapsedMs: Math.round(performance.now() - started),
+          });
+          throw error;
+        }
+      }
+    },
+    recordingIssue: (id: string) => issues.get(id),
     usage: (
       id: string,
       days: number = defaultUsageDays,
@@ -157,11 +188,14 @@ export function preferences(dir?: string, persistent = false) {
       detail = true,
     ) =>
       use((db) =>
-        transaction(db, () => report(db, slotId(id), days, now, detail)),
+        transaction(db, () =>
+          report(db, slotId(id), days, now, detail, issues.get(id)),
+        ),
       ),
     clearUsage: (id: string) =>
       use((db) => {
         db.prepare("DELETE FROM usage_daily WHERE id=?").run(slotId(id));
+        issues.delete(id);
       }),
     read: (id: string) => use((db) => read(db, id)),
     rename: (id: string, label: string) =>
@@ -177,7 +211,7 @@ export function preferences(dir?: string, persistent = false) {
       }),
     recent: (id: string, model: string) => edit(id, remember(model)),
     forget: (id: string) =>
-      use((db) =>
+      use((db) => {
         transaction(db, () => {
           const removedPrefs = db
             .prepare("DELETE FROM prefs WHERE id=?")
@@ -201,8 +235,9 @@ export function preferences(dir?: string, persistent = false) {
           // Only prefs and model_options have automatic revision triggers.
           if (removedOther && !removedPrefs && !removedOptions)
             ops.bump(db, id);
-        }),
-      ),
+        });
+        issues.delete(id);
+      }),
     cli: (name: string) =>
       use((db) => {
         const id = db
@@ -222,5 +257,28 @@ export function preferences(dir?: string, persistent = false) {
           slotId(id),
         );
       }),
+  };
+}
+
+// The same callback is used by the CLI and Harness. Never retry inference or
+// expose raw SQLite messages, account names or paths in diagnostics.
+export function recorder(
+  store: Store,
+  id: string,
+  warn: (message: string) => void,
+) {
+  return (model: string, attempt: Attempt) => {
+    try {
+      store.record(id, model, attempt);
+      return true;
+    } catch {
+      const issue = store.recordingIssue(id);
+      warn(
+        issue
+          ? `USAGE_WRITE_FAILED ${issue.reason} ${issue.elapsedMs}ms missing=${issue.missing}`
+          : "USAGE_WRITE_FAILED storage",
+      );
+      return false;
+    }
   };
 }

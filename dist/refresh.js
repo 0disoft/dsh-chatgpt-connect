@@ -40,15 +40,62 @@ export function watchCatalog(catalog, warn) {
     };
 }
 export const catalogTtl = 6 * 60 * 60 * 1000;
-export function watchPreferences(catalog) {
-    const timer = setInterval(() => {
+const localChanges = new Map();
+const activeDelay = 2000;
+export function watchPreferences(catalog, feed) {
+    let timer, idle = activeDelay, last = performance.now();
+    function schedule(ms) {
+        clearTimeout(timer);
+        timer = setTimeout(check, ms);
+        timer.unref?.();
+    }
+    function check() {
+        last = performance.now();
         try {
-            catalog.syncPreferences();
+            const revision = feed?.sample();
+            catalog.syncPreferences(revision);
+            idle = !feed || feed.waiting ? activeDelay : Math.min(idle * 2, 15000);
         }
-        catch { } // A temporary database lock should not stop future checks.
-    }, 2000);
-    timer.unref?.();
-    return () => clearInterval(timer);
+        catch {
+            idle = activeDelay;
+        }
+        schedule(idle);
+    }
+    function wake() {
+        idle = activeDelay;
+        check();
+    }
+    // An idle profile must check external changes before using cached options.
+    catalog.beforeCachedRead = () => {
+        if (performance.now() - last >= activeDelay)
+            wake();
+    };
+    if (feed)
+        feed.onWait = () => {
+            if (idle > activeDelay) {
+                idle = activeDelay;
+                schedule(idle);
+            }
+        };
+    const key = feed?.account;
+    if (key) {
+        const group = localChanges.get(key) ?? new Set();
+        group.add(wake);
+        localChanges.set(key, group);
+    }
+    schedule(activeDelay);
+    return () => {
+        clearTimeout(timer);
+        catalog.beforeCachedRead = undefined;
+        if (feed)
+            feed.onWait = undefined;
+        if (key) {
+            const group = localChanges.get(key);
+            group?.delete(wake);
+            if (!group?.size)
+                localChanges.delete(key);
+        }
+    };
 }
 // One feed per registered profile. Waiting clients share the existing SQLite
 // revision check and never hold a database transaction across an await.
@@ -56,7 +103,13 @@ export class RevisionFeed {
     read;
     listeners = new Set();
     lifetime = new AbortController();
-    constructor(read) {
+    account;
+    onWait;
+    get waiting() {
+        return this.listeners.size > 0;
+    }
+    constructor(read, account) {
+        this.account = account;
         this.read = read;
     }
     sample() {
@@ -66,6 +119,12 @@ export class RevisionFeed {
         return value;
     }
     changed() {
+        const group = this.account && localChanges.get(this.account);
+        if (group) {
+            for (const wake of group)
+                wake();
+            return;
+        }
         if (this.listeners.size) {
             try {
                 this.sample();
@@ -100,6 +159,7 @@ export class RevisionFeed {
             }
             const listeners = this.listeners;
             listeners.add(accept);
+            this.onWait?.();
             signal.addEventListener("abort", abort, { once: true });
         });
     }

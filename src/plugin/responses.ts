@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   LlmError,
   type GenerateOptions,
@@ -50,6 +51,7 @@ export async function* generate(
       saved = true;
       try {
         catalog.onAttempt?.(modelId, {
+          requestId: randomUUID(),
           outcome,
           tokens,
           ...clock.snapshot(),

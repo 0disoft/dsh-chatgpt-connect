@@ -6,7 +6,7 @@ import { checkUpdate } from "./update.ts";
 import { backupLimit, readBackupFile, writeBackupFile } from "./backup.ts";
 import { csv } from "./export.ts";
 import { matrix, support, inspectHarness, supported } from "./harness.ts";
-import { preferences } from "./preferences.ts";
+import { preferences, recorder } from "./preferences.ts";
 import { hostRoot, moduleVersion } from "./platform.ts";
 import { openBrowser } from "./browser.ts";
 import { registration, selection } from "./registry.ts";
@@ -143,8 +143,9 @@ async function diagnostics(command: string, args: string[], explicit?: string) {
     catalog.onDiscovery = (models) =>
       prefs.observeCatalog(binding.accountId, models);
     catalog.options = () => prefs.options(binding.accountId);
-    catalog.onAttempt = (model, attempt) =>
-      prefs.record(binding.accountId, model, attempt);
+    catalog.onAttempt = recorder(prefs, binding.accountId, (message) =>
+      console.error(message),
+    );
     if (command === "doctor")
       return print(await diagnose(host, binding.manager, catalog));
     if (command === "models") {

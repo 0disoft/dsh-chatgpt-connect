@@ -1,5 +1,11 @@
 # Changes
 
+## 0.28.0
+
+- Migrate SQLite extensions once under a write lock and retain compatibility with earlier profiles.
+- Retry local lock failures once, deduplicate usage writes and flag potentially incomplete usage and budget totals.
+- Notify profiles sharing the account immediately within the same plugin process. Reduce idle polling while keeping active revision checks at two seconds.
+
 ## 0.27.0
 
 - Add experimental DeepSeek Harness 0.3.0-rc.1 support alongside 0.3.0-alpha.1 and verified 0.2.2-rc.5.

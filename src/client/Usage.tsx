@@ -73,6 +73,15 @@ export function Usage({
   const max = Math.max(1, ...(data?.daily.map((d) => d.total) ?? []));
   return (
     <>
+      {data?.recordingIssue && (
+        <p className="cg-alert" role="status">
+          {t(
+            "이 실행에서 요청 {n}건을 저장하지 못해 사용량과 예산 집계가 불완전할 수 있어요.",
+            "Usage and budget totals may be incomplete. Requests not saved in this session: {n}",
+            format(data.recordingIssue.missing),
+          )}
+        </p>
+      )}
       {!!data?.alerts.length && (
         <p className="cg-alert" role="status">
           {t("로컬 예산 도달", "Local budget reached")} ·{" "}

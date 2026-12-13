@@ -1,10 +1,11 @@
-import { defaultUsageDays } from "./usage-period.js";
+import { defaultUsageDays, utcDay } from "./usage-period.js";
 import { snapshot, restore } from "./backup.js";
 import * as ops from "./operations.js";
 import { record, report } from "./meter.js";
-import { transaction, database } from "./database.js";
+import { lockFailure, transaction, database } from "./database.js";
 import { slotId } from "./vault.js";
 export function preferences(dir, persistent = false) {
+    const issues = new Map();
     const { use, close } = database(dir, persistent);
     function read(db, id) {
         const row = ops
@@ -68,16 +69,40 @@ export function preferences(dir, persistent = false) {
             else
                 db.prepare("INSERT OR REPLACE INTO model_options VALUES(?,?,?,?)").run(slotId(id), model, value.context ?? null, value.effort ?? null);
         }),
-        record: (id, model, attempt, now = Date.now()) => use((db) => {
-            transaction(db, () => {
-                record(db, slotId(id), model, attempt, now);
-                if (attempt.outcome === "completed")
-                    change(db, id, remember(model));
-            });
-        }),
-        usage: (id, days = defaultUsageDays, now = Date.now(), detail = true) => use((db) => transaction(db, () => report(db, slotId(id), days, now, detail))),
+        record(id, model, attempt, now = Date.now()) {
+            slotId(id);
+            const started = performance.now();
+            for (let pass = 0;; pass++) {
+                try {
+                    return use((db) => transaction(db, () => {
+                        if (attempt.requestId &&
+                            !ops
+                                .accountingStatement(db, "INSERT INTO usage_receipts VALUES(?,?,?,?) ON CONFLICT(id,request) DO NOTHING")
+                                .run(id, attempt.requestId, utcDay(now), model).changes)
+                            return;
+                        record(db, id, model, attempt, now);
+                        if (attempt.outcome === "completed")
+                            change(db, id, remember(model));
+                    }), pass === 1);
+                }
+                catch (error) {
+                    const locked = lockFailure(error);
+                    if (locked && pass === 0)
+                        continue;
+                    issues.set(id, {
+                        missing: (issues.get(id)?.missing ?? 0) + 1,
+                        reason: locked ? "locked" : "storage",
+                        elapsedMs: Math.round(performance.now() - started),
+                    });
+                    throw error;
+                }
+            }
+        },
+        recordingIssue: (id) => issues.get(id),
+        usage: (id, days = defaultUsageDays, now = Date.now(), detail = true) => use((db) => transaction(db, () => report(db, slotId(id), days, now, detail, issues.get(id)))),
         clearUsage: (id) => use((db) => {
             db.prepare("DELETE FROM usage_daily WHERE id=?").run(slotId(id));
+            issues.delete(id);
         }),
         read: (id) => use((db) => read(db, id)),
         rename: (id, label) => edit(id, (p) => {
@@ -91,28 +116,31 @@ export function preferences(dir, persistent = false) {
                 p.favorites.unshift(model);
         }),
         recent: (id, model) => edit(id, remember(model)),
-        forget: (id) => use((db) => transaction(db, () => {
-            const removedPrefs = db
-                .prepare("DELETE FROM prefs WHERE id=?")
-                .run(slotId(id)).changes;
-            let removedOther = false;
-            for (const table of [
-                "local_limits",
-                "model_presets",
-                "catalog_history",
-                "usage_daily",
-            ])
-                if (db.prepare("DELETE FROM " + table + " WHERE id=?").run(id).changes)
-                    removedOther = true;
-            // A deleted override must never fall through to a different, billable account.
-            db.prepare("UPDATE cli SET account='' WHERE account=?").run(id);
-            const removedOptions = db
-                .prepare("DELETE FROM model_options WHERE id=?")
-                .run(id).changes;
-            // Only prefs and model_options have automatic revision triggers.
-            if (removedOther && !removedPrefs && !removedOptions)
-                ops.bump(db, id);
-        })),
+        forget: (id) => use((db) => {
+            transaction(db, () => {
+                const removedPrefs = db
+                    .prepare("DELETE FROM prefs WHERE id=?")
+                    .run(slotId(id)).changes;
+                let removedOther = false;
+                for (const table of [
+                    "local_limits",
+                    "model_presets",
+                    "catalog_history",
+                    "usage_daily",
+                ])
+                    if (db.prepare("DELETE FROM " + table + " WHERE id=?").run(id).changes)
+                        removedOther = true;
+                // A deleted override must never fall through to a different, billable account.
+                db.prepare("UPDATE cli SET account='' WHERE account=?").run(id);
+                const removedOptions = db
+                    .prepare("DELETE FROM model_options WHERE id=?")
+                    .run(id).changes;
+                // Only prefs and model_options have automatic revision triggers.
+                if (removedOther && !removedPrefs && !removedOptions)
+                    ops.bump(db, id);
+            });
+            issues.delete(id);
+        }),
         cli: (name) => use((db) => {
             const id = db
                 .prepare("SELECT account FROM cli WHERE name=?")
@@ -127,5 +155,22 @@ export function preferences(dir, persistent = false) {
         selectCli: (name, id) => use((db) => {
             db.prepare("INSERT OR REPLACE INTO cli(name,account) VALUES(?,?)").run(name, slotId(id));
         }),
+    };
+}
+// The same callback is used by the CLI and Harness. Never retry inference or
+// expose raw SQLite messages, account names or paths in diagnostics.
+export function recorder(store, id, warn) {
+    return (model, attempt) => {
+        try {
+            store.record(id, model, attempt);
+            return true;
+        }
+        catch {
+            const issue = store.recordingIssue(id);
+            warn(issue
+                ? `USAGE_WRITE_FAILED ${issue.reason} ${issue.elapsedMs}ms missing=${issue.missing}`
+                : "USAGE_WRITE_FAILED storage");
+            return false;
+        }
     };
 }

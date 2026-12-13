@@ -96,7 +96,7 @@ function aggregate(db, id, from, through) {
     }
     return { models, totals };
 }
-export function report(db, id, days, now, detail = true) {
+export function report(db, id, days, now, detail = true, recordingIssue) {
     if (!usagePeriods.includes(days))
         throw Error("INVALID_REQUEST");
     prune(db, now);
@@ -174,6 +174,7 @@ export function report(db, id, days, now, detail = true) {
         : [];
     const alerts = fields.filter((k) => limits[k] !== undefined && used[k] >= limits[k]);
     return {
+        ...(recordingIssue ? { recordingIssue } : {}),
         detail,
         latency: hist?.overall,
         previous: previous
