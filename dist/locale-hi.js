@@ -1,4 +1,5 @@
 export default {
+    "transfer.reloadList": "खाते और बहाली इतिहास फिर से लोड करें",
     "transfer.title": "सेटिंग बैकअप और बहाली",
     "transfer.download": "बैकअप डाउनलोड करें",
     "transfer.file": "बैकअप खोलें",

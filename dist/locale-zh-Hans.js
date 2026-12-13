@@ -1,4 +1,5 @@
 export default {
+    "transfer.reloadList": "重新加载账户和恢复历史",
     "transfer.title": "设置备份与恢复",
     "transfer.download": "下载备份",
     "transfer.file": "载入备份",

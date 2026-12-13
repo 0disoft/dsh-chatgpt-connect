@@ -1,4 +1,5 @@
 export default {
+    "transfer.reloadList": "계정 목록과 복원 이력 다시 불러오기",
     "transfer.title": "설정 백업 및 복원",
     "transfer.download": "백업 다운로드",
     "transfer.file": "백업 불러오기",

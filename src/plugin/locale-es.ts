@@ -1,4 +1,5 @@
 export default {
+  "transfer.reloadList": "Volver a cargar cuentas e historial de restauración",
   "transfer.title": "Copia y restauración de ajustes",
   "transfer.download": "Descargar copia",
   "transfer.file": "Abrir copia",

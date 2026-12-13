@@ -1,4 +1,6 @@
 export default {
+  "transfer.reloadList":
+    "Recharger les comptes et l’historique des restaurations",
   "transfer.title": "Sauvegarde et restauration des réglages",
   "transfer.download": "Télécharger la sauvegarde",
   "transfer.file": "Charger une sauvegarde",

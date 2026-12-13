@@ -496,9 +496,37 @@ try {
   await transfer.getByText("Settings applied.").waitFor();
   assert.ok(external.read("work").favorites.includes("missing-example"));
   await transferButton("Preview undo of last restore");
-  await transferButton("Apply");
-  await transfer.getByText("Settings applied.").waitFor();
-  assert.deepEqual(external.read("work").favorites, saved.favorites);
+  const transferPattern = "**/chatgpt-connect/settings";
+  const transferOps = [];
+  const failFirstList = async (route) => {
+    if (route.request().headers()["x-connect-action"] !== "transfer")
+      return route.fallback();
+    const { op } = route.request().postDataJSON();
+    transferOps.push(op);
+    if (op === "list" && transferOps.length === 2)
+      return route.fulfill({ status: 503, json: { error: "TIMEOUT" } });
+    return route.fallback();
+  };
+  await page.route(transferPattern, failFirstList);
+  try {
+    await transferButton("Apply");
+    const reload = "Reload accounts and restore history";
+    await transfer.getByRole("button", { name: reload }).waitFor();
+    await transfer.getByText("Settings applied.").waitFor();
+    assert.deepEqual(external.read("work").favorites, saved.favorites);
+    assert.equal(
+      await transfer.getByText("Preview undo of last restore").count(),
+      0,
+    );
+    await transferButton(reload);
+    await transfer
+      .getByRole("button", { name: reload })
+      .waitFor({ state: "hidden" });
+    assert.deepEqual(transferOps, ["undo", "list", "list"]);
+    await transfer.getByText("Settings applied.").waitFor();
+  } finally {
+    await page.unroute(transferPattern, failFirstList);
+  }
   await transfer.locator("button").first().click();
   console.log("Backup download, merge preview, apply and undo passed");
   external.favorite("default", "copy-example", true);

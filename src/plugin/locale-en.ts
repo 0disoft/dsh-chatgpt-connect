@@ -1,4 +1,5 @@
 export default {
+  "transfer.reloadList": "Reload accounts and restore history",
   "transfer.title": "Settings backup and restore",
   "transfer.download": "Download backup",
   "transfer.file": "Load backup",

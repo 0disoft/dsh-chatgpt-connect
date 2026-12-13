@@ -39,6 +39,7 @@ function Form({ account, t, run, disabled, pending }: Props) {
     [merge, setMerge] = useState(true);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
+  const [listError, setListError] = useState<ReturnType<typeof publicCode>>();
   const [preview, setPreview] = useState<Preview>();
   const [controller] = useState(() => new AbortController());
   const only = selected
@@ -64,6 +65,16 @@ function Form({ account, t, run, disabled, pending }: Props) {
       return data;
     });
   }
+  async function refreshList() {
+    try {
+      setList(await send({ op: "list" }));
+      setListError(undefined);
+    } catch (error) {
+      setList({ sources: [], history: [] });
+      setSource("");
+      setListError(publicCode(error));
+    }
+  }
   function reset() {
     setPreview(undefined);
     setMessage("");
@@ -72,10 +83,10 @@ function Form({ account, t, run, disabled, pending }: Props) {
     action: "list" | "export" | "preview" | "undo" | "apply",
   ) {
     setBusy(true);
-    reset();
+    if (action !== "list") reset();
     try {
       if (action === "list") {
-        setList(await send({ op: "list" }));
+        await refreshList();
         return;
       }
       if (action === "export") {
@@ -115,16 +126,11 @@ function Form({ account, t, run, disabled, pending }: Props) {
       }
       setMessage(t("transfer.done"));
       void run("local");
-      setList(await send({ op: "list" }));
+      await refreshList();
     } catch (e) {
       const code = publicCode(e);
       setMessage(t(hints[code]));
-      if (code === "RESTORE_CHANGED")
-        try {
-          setList(await send({ op: "list" }));
-        } catch {
-          setList({ sources: [], history: [] });
-        }
+      if (code === "RESTORE_CHANGED") await refreshList();
     } finally {
       setBusy(false);
     }
@@ -288,6 +294,17 @@ function Form({ account, t, run, disabled, pending }: Props) {
         )}
       </fieldset>
       {message && <p role="status">{message}</p>}
+      {listError && (
+        <div role="alert">
+          <p>{t(hints[listError])}</p>
+          <button
+            disabled={busy || disabled || pending}
+            onClick={() => perform("list")}
+          >
+            {t("transfer.reloadList")}
+          </button>
+        </div>
+      )}
     </>
   );
 }
