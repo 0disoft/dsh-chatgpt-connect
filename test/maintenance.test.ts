@@ -250,6 +250,30 @@ test("restore bounds timing and speed samples by the matching daily attempts", (
   assert.equal(model.speedSamples, 1);
 });
 
+test("CLI restore rejects malformed UTF-8 before decoding or writing settings", (t) => {
+  const { root, p } = setup(t);
+  const path = join(root, "settings.json");
+  const data = { ...p.backup("work"), alias: "개발�" };
+  const bytes = Buffer.from(JSON.stringify(data));
+  writeFileSync(path, bytes);
+  assert.deepEqual(readBackupFile(path), JSON.parse(JSON.stringify(data)));
+  bytes[bytes.indexOf("개발")] = 0xff;
+  writeFileSync(path, bytes);
+  assert.throws(() => readBackupFile(path), /INVALID_BACKUP/);
+  const result = spawnSync(
+    process.execPath,
+    ["src/plugin/cli.ts", "restore", path, "--account", "dest", "--apply"],
+    {
+      env: { ...process.env, HOME: root, USERPROFILE: root },
+      encoding: "utf8",
+    },
+  );
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /INVALID_BACKUP/);
+  assert.equal(p.revision("dest"), 0);
+  assert.deepEqual(p.history("dest"), []);
+});
+
 test("restore enforces the byte limit on a regular file and rejects links", (t) => {
   const { root, p } = setup(t);
   const path = join(root, "settings.json");

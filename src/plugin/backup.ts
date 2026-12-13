@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { historyStart, utcDay } from "./usage-period.ts";
 import { planRestore, type RestoreOptions } from "./restore.ts";
 import {
@@ -76,6 +77,7 @@ export function readBackupFile(file: string): unknown {
     requireValid(
       final.size === opened.size && final.mtimeNs === opened.mtimeNs,
     );
+    requireValid(isUtf8(data));
     return JSON.parse(data.toString("utf8"));
   } finally {
     closeSync(fd);

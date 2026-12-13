@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { historyStart, utcDay } from "./usage-period.js";
 import { planRestore } from "./restore.js";
 import { format, backupVersion, tables, names, backupLimit, requireValid, validate, } from "./backup-format.js";
@@ -49,6 +50,7 @@ export function readBackupFile(file) {
         }
         const final = fstatSync(fd, { bigint: true });
         requireValid(final.size === opened.size && final.mtimeNs === opened.mtimeNs);
+        requireValid(isUtf8(data));
         return JSON.parse(data.toString("utf8"));
     }
     finally {
