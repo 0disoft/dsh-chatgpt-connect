@@ -1,6 +1,6 @@
 import { matrix } from "../src/plugin/harness.ts";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 
@@ -31,18 +31,13 @@ if (
     assert.ok(
       version && valid.test(version) && !Object.hasOwn(matrix, version),
     );
-    const pkg = JSON.parse(readFileSync("package.json"));
-    pkg.engines.dsh += " || " + version;
-    pkg.peerDependencies["@deepseek-ai/dsh-llm"] = pkg.engines.dsh;
-    writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
-    const file = "src/plugin/harness.ts",
-      source = readFileSync(file, "utf8");
-    const patched = source.replace(
-      "export const matrix = {",
-      'export const matrix = {\n  "' + version + '": "experimental",',
+    writeFileSync(
+      "src/plugin/hosts.json",
+      JSON.stringify({ ...matrix, [version]: "experimental" }, null, 2) + "\n",
     );
-    assert.notEqual(source, patched);
-    writeFileSync(file, patched);
+    execFileSync(process.execPath, ["scripts/matrix.mjs", "--write"], {
+      stdio: "inherit",
+    });
   } else {
     const data = JSON.parse(
       execFileSync(

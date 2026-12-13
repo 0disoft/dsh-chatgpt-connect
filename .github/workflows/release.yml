@@ -37,7 +37,8 @@ jobs:
           npm ci --ignore-scripts
           npm install --global --allow-scripts=pnpm pnpm@12.29.0
           pnpm --version
-          npm install --global --ignore-scripts @deepseek-ai/dsh@0.2.2-rc.5
+          dsh_version="$(node -p "require('./package.json').devDependencies['@deepseek-ai/dsh-llm']")"
+          npm install --global --ignore-scripts "@deepseek-ai/dsh@$dsh_version"
           npm run bundle
           git diff --exit-code -- dist
           node scripts/release.mjs "$GITHUB_REF_NAME"

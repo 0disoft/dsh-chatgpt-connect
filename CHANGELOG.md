@@ -1,5 +1,12 @@
 # Changes
 
+## 0.27.0
+
+- Add experimental DeepSeek Harness 0.3.0-rc.1 support alongside 0.3.0-alpha.1 and verified 0.2.2-rc.5.
+- Show browser sign-in, image input and profile switching availability in settings diagnostics in six languages.
+- Keep text models usable when the host attachment reader is unavailable and restore image support when it returns.
+- Generate npm compatibility ranges and CI test versions from the same host list. Probe new hosts in isolated copies.
+
 ## 0.26.0
 
 - Separate account access, plan sharing, catalog discovery and optional text and tool checks in setup.

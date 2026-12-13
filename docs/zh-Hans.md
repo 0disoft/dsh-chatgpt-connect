@@ -4,7 +4,7 @@
 
 ## 安装与连接
 
-ChatGPT Connect 为 DeepSeek Harness 添加独立的 ChatGPT 提供商。建议使用 DSH 0.2.2-rc.5，0.3.0-alpha.1 为实验支持。先解锁系统密钥环，再将插件安装到测试配置中。
+ChatGPT Connect 为 DeepSeek Harness 添加独立的 ChatGPT 提供商。建议使用 DSH 0.2.2-rc.5，0.3.0-alpha.1 和 0.3.0-rc.1 为实验支持。先解锁系统密钥环，再将插件安装到测试配置中。
 
 ```sh
 dsh plugin --profile demo add @0disoft/dsh-chatgpt-connect

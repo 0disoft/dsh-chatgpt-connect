@@ -45,6 +45,11 @@ export function Diagnostics({
 }: ConnectionState) {
   const [copy, setCopy] = useState("");
   const { labels, statuses, support } = diagnosticLabels(t);
+  const features = {
+    login: t("ChatGPT 로그인", "ChatGPT sign-in"),
+    images: t("이미지", "Images"),
+    switching: t("프로필 계정 전환", "Profile account switching"),
+  };
   async function copyReport() {
     try {
       await navigator.clipboard.writeText(
@@ -111,6 +116,23 @@ export function Diagnostics({
               </span>
             </div>
           ))}
+          {report.features && (
+            <>
+              <strong>{t("하네스 기능", "Host features")}</strong>
+              {(Object.keys(features) as (keyof typeof features)[]).map(
+                (key) => (
+                  <div className="cg-row cg-feature" key={key}>
+                    <span>{features[key]}</span>
+                    <span>
+                      {report.features?.[key]
+                        ? t("사용 가능", "Available")
+                        : t("사용 불가", "Unavailable")}
+                    </span>
+                  </div>
+                ),
+              )}
+            </>
+          )}
           {report.error && (
             <p className="cg-alert">
               <b>{report.error}</b> ·{" "}

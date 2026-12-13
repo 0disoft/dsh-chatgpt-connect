@@ -48,7 +48,9 @@ export class ConnectAdapter extends LlmAdapter {
                 },
             ];
         try {
-            const models = structuredClone((await this.catalog.snapshot()).models);
+            const snapshot = await this.catalog.snapshot();
+            const images = this.catalog.imageInputAvailable;
+            const models = snapshot.models.map((m) => this.catalog.hostModel(m, images));
             try {
                 const order = this.catalog.order?.() ?? [];
                 rankModels(models, order);
@@ -67,7 +69,7 @@ export class ConnectAdapter extends LlmAdapter {
         if (provider !== route)
             throw new LlmError("Unexpected provider route", "INVALID_REQUEST");
         if (!this.mock)
-            return structuredClone((await this.catalog.resolve(id, signal)).model);
+            return this.catalog.hostModel((await this.catalog.resolve(id, signal)).model);
         if (id !== mockId)
             throw new LlmError("Unknown mock model", "UNKNOWN_MODEL");
         return { provider, id, name: "Mock only · No OpenAI connection" };
@@ -77,7 +79,7 @@ export class ConnectAdapter extends LlmAdapter {
             return super.prepareCall(provider, id, signal);
         const { scope, model } = await this.catalog.prepare(id, signal);
         return {
-            model: structuredClone(model),
+            model: this.catalog.hostModel(model),
             stream: (options) => generate(this.catalog, options, { scope, model }),
         };
     }

@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "module": "NodeNext",
+    "resolveJsonModule": true,
     "target": "es2023",
     "jsx":"react-jsx",
     "lib": ["esnext", "dom", "dom.iterable", "dom.asynciterable"],

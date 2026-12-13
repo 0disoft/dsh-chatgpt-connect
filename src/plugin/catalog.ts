@@ -5,7 +5,7 @@ import type { ModelOptions } from "./preferences.ts";
 export { request } from "./http.ts";
 import { registration } from "./registry.ts";
 
-import { provider } from "./harness.ts";
+import { attachmentService, provider } from "./harness.ts";
 export { provider };
 
 import {
@@ -40,7 +40,17 @@ export class Catalog {
   onDiscovery?: (models: LlmResolvedModelInfo[]) => void;
   private original?: LlmResolvedModelInfo[];
   private byId = new Map<string, LlmResolvedModelInfo>();
+  get imageInputAvailable() {
+    return !!attachmentService(this.attachments);
+  }
+  hostModel(model: LlmResolvedModelInfo, images = this.imageInputAvailable) {
+    const copy = structuredClone(model);
+    if (!images && copy.inputModalities)
+      copy.inputModalities = copy.inputModalities.filter((m) => m !== "image");
+    return copy;
+  }
   supportsImages(id: string) {
+    if (!this.imageInputAvailable) return false;
     return (
       this.cache.models?.some(
         (m) => m.id === id && m.inputModalities?.includes("image"),

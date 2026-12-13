@@ -488,6 +488,13 @@ try {
   await click("Run diagnostics");
   await visible("Copy diagnostics");
   assert.equal(await page.locator(".cg-check .cg-good").count(), 6);
+  assert.equal(
+    await page
+      .locator(".cg-feature")
+      .getByText("Available", { exact: true })
+      .count(),
+    3,
+  );
   await page.bringToFront();
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await click("Copy diagnostics");

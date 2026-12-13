@@ -4,7 +4,7 @@
 
 ## Installation et connexion
 
-ChatGPT Connect ajoute un fournisseur indépendant à DeepSeek Harness. La version vérifiée est DSH 0.2.2-rc.5. La prise en charge de 0.3.0-alpha.1 reste expérimentale. Déverrouillez le trousseau du système et installez l’extension dans un profil de test.
+ChatGPT Connect ajoute un fournisseur indépendant à DeepSeek Harness. La version vérifiée est DSH 0.2.2-rc.5. La prise en charge de 0.3.0-alpha.1 et de 0.3.0-rc.1 reste expérimentale. Déverrouillez le trousseau du système et installez l’extension dans un profil de test.
 
 ```sh
 dsh plugin --profile demo add @0disoft/dsh-chatgpt-connect

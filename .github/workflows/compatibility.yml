@@ -35,14 +35,28 @@ jobs:
         env:
           TEST_KEYRING: '1'
 
+  hosts:
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.matrix.outputs.versions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26
+      - id: matrix
+        run: node scripts/matrix.mjs --ci
   harness:
+    needs: hosts
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        dsh: ['0.2.2-rc.5', '0.3.0-alpha.1']
+        dsh: ${{ fromJSON(needs.hosts.outputs.versions) }}
     steps:
       - if: runner.os == 'Windows'
         run: git config --global core.autocrlf false

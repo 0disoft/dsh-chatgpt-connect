@@ -6,7 +6,7 @@ import { signIn } from "./signin.js";
 import { accountActions, modelView, updateModel, usageAction, } from "./settings.js";
 import { preferences } from "./preferences.js";
 import { inventory, slotId } from "./vault.js";
-import { assertIdle } from "./switch.js";
+import { assertIdle, canSwitch } from "./switch.js";
 import { registration } from "./registry.js";
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import { checkModel } from "./check.js";
@@ -65,7 +65,16 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
             connected: report.checks.login === "ok",
             pending: flow.pending,
             models: [],
-            report: { ...report, harness: info },
+            report: {
+                ...report,
+                harness: info,
+                features: {
+                    login: typeof auth?.begin === "function" &&
+                        typeof auth?.cancel === "function",
+                    images: catalog.imageInputAvailable,
+                    switching: canSwitch(panel?.editor, panel?.agents),
+                },
+            },
         };
     }
     async function signOut(op) {

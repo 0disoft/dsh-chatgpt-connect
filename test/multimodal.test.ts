@@ -325,3 +325,43 @@ test("two image workers respect view boundaries and preserve message order", asy
     },
   ]);
 });
+test("optional attachment service can disappear and recover without changing the cached catalog", async () => {
+  let requests = 0;
+  const c = new Catalog(
+    async () => ({ scope: "one", access: "fake" }),
+    async () => {
+      requests++;
+      return Response.json({ models: [row] });
+    },
+  );
+  const adapter = new ConnectAdapter(false, c);
+  for (const available of [false, true, false, true]) {
+    c.attachments = available
+      ? () => fixture()
+      : () => {
+          throw Error("offline");
+        };
+    const listed = (await adapter.listModels())[0];
+    const resolved = await adapter.resolveModel(provider, model.id);
+    const prepared = await adapter.prepareCall(provider, model.id);
+    for (const entry of [listed, resolved, prepared.model]) {
+      assert.deepEqual(
+        entry.inputModalities,
+        available ? ["text", "image"] : ["text"],
+      );
+    }
+    assert.equal(c.supportsImages(model.id), available);
+    assert.ok(c.advertised(model.id)?.inputModalities?.includes("image"));
+    if (!available) {
+      await prepareImages(options(), model, c.attachments, signal);
+      await assert.rejects(
+        async () => {
+          for await (const chunk of prepared.stream(options(image)))
+            assert.fail(JSON.stringify(chunk));
+        },
+        { code: "UNSUPPORTED_CONTENT" },
+      );
+    }
+  }
+  assert.equal(requests, 1);
+});

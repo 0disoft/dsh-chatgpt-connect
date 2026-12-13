@@ -3,11 +3,11 @@
 | Classification | Harness | Behavior |
 | --- | --- | --- |
 | Verified | 0.2.2-rc.5 | Browser admission through the connection service and the original image byte target |
-| Experimental | 0.3.0-alpha.1 | Authenticated owner peer, separate image target and hard limit |
+| Experimental | 0.3.0-alpha.1, 0.3.0-rc.1 | Authenticated owner peer, separate image target and hard limit |
 | Unverified | Any other version | CLI reports the version and exits with status 1. The manifest excludes installation |
 | Unsupported | Missing mandatory interfaces | Diagnostic fails or the adapter refuses registration |
 
-The matrix refers to Ubuntu x64 local testing with simulated identity and inference services. The alpha contract can change. Both versions use the current tool projection. Run `npm run inspect:dsh` to exercise the installed PTC transport. Check an arbitrary version without importing its code with `node src/plugin/cli.ts compatibility 0.3.0-alpha.1`.
+The matrix refers to Ubuntu x64 local testing with simulated identity and inference services. Experimental contracts can change. All listed versions use the current tool projection. Run `npm run inspect:dsh` to exercise the installed PTC transport. Check an arbitrary version without importing its code with `node src/plugin/cli.ts compatibility 0.3.0-alpha.1`.
 
 | Platform | Local qualification | CI gate |
 | --- | --- | --- |
@@ -16,6 +16,14 @@ The matrix refers to Ubuntu x64 local testing with simulated identity and infere
 | macOS | Pending | Native Keychain round trip, rotation, Chrome, Native/PTC and upgrades |
 
 A runner pass covers that runner only. Check the desktop session and keyring prompts before recommending an OS to users. Live Business authorization and model availability require separate consent.
+
+When moving to DSH 0.3.0-rc.1, upgrade ChatGPT Connect to 0.27.0 on the previous host first. To roll back to 0.25.0 or 0.26.0, return to a compatible host first. DSH 0.3.0-rc.1 rejects those older plugin manifests.
+
+## Host services
+
+Settings diagnostics inspect the running browser authorization service, attachment reader and profile editor with agent inventory. The standalone CLI cannot see these services. A missing attachment reader leaves text available. The adapter checks the reader again when listing or resolving models and before loading image data. Model permissions and plan access are separate.
+
+On Linux, install DSH outside the temporary directory for PTC tests. A worker with a private temporary directory may fail to load the runtime installed under `/tmp`.
 
 ## Recovery
 

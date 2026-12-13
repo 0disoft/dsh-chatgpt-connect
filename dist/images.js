@@ -1,4 +1,4 @@
-import { imageLimits } from "./harness.js";
+import { attachmentService, imageLimits } from "./harness.js";
 import { LlmError, IMAGE_OFFLOAD_REQUIRED_CODE, offloadedImageText, requiredImageOffload, } from "@deepseek-ai/dsh-llm";
 export const budget = {
     representation: "base64",
@@ -55,7 +55,7 @@ export async function prepareImages(options, model, store, signal) {
     if (!refs.size)
         return urls;
     overflow(requiredImageOffload(options.messages, budget, () => 0));
-    const service = store?.();
+    const service = attachmentService(store);
     if (!service)
         unsupported();
     const sizes = new Map();

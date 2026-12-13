@@ -176,6 +176,11 @@ test("doctor checks discovery without including account details or inference", a
   assert.equal(fetches(), 1);
   assert.equal(report?.count, 1);
   assert.deepEqual(Object.values(report!.checks), Array(6).fill("ok"));
+  assert.deepEqual(report?.features, {
+    login: true,
+    images: false,
+    switching: false,
+  });
   assert.doesNotMatch(
     JSON.stringify(report),
     /private|fixture|@|example|https?:/,

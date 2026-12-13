@@ -117,6 +117,19 @@ const messages = {
   ],
   Connected: ["已连接", "कनेक्ट है", "Conectado", "Connecté"],
   Disconnected: ["未连接", "डिस्कनेक्ट है", "Desconectado", "Déconnecté"],
+  Available: ["可用", "उपलब्ध", "Disponible", "Disponible"],
+  "Host features": [
+    "宿主功能",
+    "होस्ट सुविधाएँ",
+    "Funciones del host",
+    "Fonctionnalités de l’hôte",
+  ],
+  "Profile account switching": [
+    "切换配置文件账户",
+    "प्रोफ़ाइल खाता बदलना",
+    "Cambio de cuenta del perfil",
+    "Changement de compte du profil",
+  ],
   Unavailable: ["不可用", "उपलब्ध नहीं", "No disponible", "Indisponible"],
   Checking: ["检查中", "जाँच जारी", "Comprobando", "Vérification"],
   "Refresh status": [

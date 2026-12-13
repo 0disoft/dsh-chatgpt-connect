@@ -20,6 +20,7 @@ export function environment() {
 export type Report = {
   environment?: ReturnType<typeof environment>;
   harness?: import("./harness.ts").HarnessReport;
+  features?: { login: boolean; images: boolean; switching: boolean };
   checks: Checks;
   error?: PublicCode;
   count?: number;

@@ -1,11 +1,18 @@
 import type { IncomingMessage } from "node:http";
 import type { LlmRuntime } from "@deepseek-ai/dsh-llm";
+import type { Attachments } from "./images.ts";
+import hosts from "./hosts.json" with { type: "json" };
 
 export const provider = "chatgpt-connect";
-export const matrix = {
-  "0.2.2-rc.5": "verified",
-  "0.3.0-alpha.1": "experimental",
-} as const;
+export function attachmentService(source?: () => Attachments | undefined) {
+  try {
+    const service = source?.();
+    if (typeof service?.readImageRequest === "function") return service;
+  } catch {
+    // Optional services may be unavailable while the host reloads.
+  }
+}
+export const matrix = hosts;
 export function support(version: string, interfacesAvailable = true) {
   if (!interfacesAvailable) return "unsupported";
   return Object.hasOwn(matrix, version)

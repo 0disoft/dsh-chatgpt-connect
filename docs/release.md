@@ -1,5 +1,7 @@
 # Release procedure
 
+Edit `src/plugin/hosts.json` only after qualifying a new host. Run `npm run sync:hosts`, then `npm run check` and `npm run bundle`. Commit the manifests and generated `dist/hosts.json` together. The compatibility workflow reads the same version list. The discovery workflow adds candidates only to a disposable checkout.
+
 ## Local qualification
 
 Require two consecutive browser passes per host. The fixture signs synthetic grants and uses loopback responses. A failed pass logs only recent account operation names, timestamps and response status. Keep failures visible even when a later run passes. Record live sign-in and model access separately as unverified until explicitly tested with an authorized account.
@@ -10,15 +12,15 @@ Keep the full Git history. Install the exact Harness CLI and pnpm, use an unlock
 npm ci --ignore-scripts
 TEST_KEYRING=1 npm run verify:release
 TEST_KEYRING=1 npm run upgrades
-npm run release:check -- v0.26.0
-npm run release:check -- v0.26.0 --verify
+npm run release:check -- v0.27.0
+npm run release:check -- v0.27.0 --verify
 node scripts/market.mjs --candidate
 ```
 
 Review the allowlist, lockfile, git diff and release notes. Commit source and generated dist together. The release tag must point at this source commit. A separate local index commit is optional. To prepare it, run the following from the clean source commit.
 
 ```sh
-npm run release:check -- v0.26.0 --stage
+npm run release:check -- v0.27.0 --stage
 node scripts/market.mjs --head
 git diff -- market/index.json
 ```

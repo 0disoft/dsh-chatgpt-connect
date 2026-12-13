@@ -72,13 +72,14 @@ export function modelView(
   models: LlmResolvedModelInfo[],
 ) {
   const values = panel ? prefs.options(panel.id) : undefined;
+  const images = catalog.imageInputAvailable;
   const rows = models.map((m) => {
     const raw = catalog.advertised(m.id);
     const opt = values?.get(m.id);
     return {
       checks: catalog.checks.get(m.id),
       limit: raw?.context?.contextWindow,
-      image: m.inputModalities?.includes("image") ?? false,
+      image: images && !!m.inputModalities?.includes("image"),
       defaultEffort: raw?.reasoning?.defaultEffort,
       cap: opt?.context === m.context?.contextWindow ? opt?.context : undefined,
       effort:

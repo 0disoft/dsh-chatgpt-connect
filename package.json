@@ -1,13 +1,14 @@
 {
   "name": "@0disoft/dsh-chatgpt-connect",
-  "version": "0.26.0",
+  "version": "0.27.0",
   "type": "module",
   "engines": {
     "node": ">=22.18",
-    "dsh": "0.2.2-rc.5 || 0.3.0-alpha.1"
+    "dsh": "0.2.2-rc.5 || 0.3.0-alpha.1 || 0.3.0-rc.1"
   },
   "scripts": {
     "test": "node --test test/*.test.ts",
+    "sync:hosts": "node scripts/matrix.mjs --write",
     "check": "tsc --noEmit && node scripts/matrix.mjs",
     "upgrades": "node scripts/upgrades.mjs",
     "release:check": "node scripts/release.mjs",
@@ -49,6 +50,7 @@
     "docs/ko.md",
     "docs/zh-Hans.md",
     "dist/*.js",
+    "dist/hosts.json",
     "cordis.patch.yml"
   ],
   "dsh": {
@@ -64,7 +66,7 @@
     }
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-llm": "0.2.2-rc.5 || 0.3.0-alpha.1"
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5 || 0.3.0-alpha.1 || 0.3.0-rc.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-llm": {

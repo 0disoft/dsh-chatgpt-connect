@@ -11,7 +11,9 @@ npm ci --ignore-scripts
 npm run check
 npm test
 node scripts/discover.mjs --prepare
-npm install --global --ignore-scripts pnpm@12.29.0 "@deepseek-ai/dsh@$CANDIDATE"
+npm run check
+npm install --global --allow-scripts=pnpm pnpm@12.29.0
+npm install --global --ignore-scripts "@deepseek-ai/dsh@$CANDIDATE"
 test "$(dsh --version)" = "$CANDIDATE"
 printf '%s' "$(openssl rand -hex 16)" | gnome-keyring-daemon --unlock --components=secrets
 export TEST_KEYRING=1

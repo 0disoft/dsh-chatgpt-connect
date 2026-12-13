@@ -1,8 +1,16 @@
+import hosts from "./hosts.json" with { type: "json" };
 export const provider = "chatgpt-connect";
-export const matrix = {
-    "0.2.2-rc.5": "verified",
-    "0.3.0-alpha.1": "experimental",
-};
+export function attachmentService(source) {
+    try {
+        const service = source?.();
+        if (typeof service?.readImageRequest === "function")
+            return service;
+    }
+    catch {
+        // Optional services may be unavailable while the host reloads.
+    }
+}
+export const matrix = hosts;
 export function support(version, interfacesAvailable = true) {
     if (!interfacesAvailable)
         return "unsupported";

@@ -2,7 +2,7 @@ import { ModelChecks } from "./model-checks.js";
 import { LlmError } from "@deepseek-ai/dsh-llm";
 export { request } from "./http.js";
 import { registration } from "./registry.js";
-import { provider } from "./harness.js";
+import { attachmentService, provider } from "./harness.js";
 export { provider };
 import { CatalogSession, observe, } from "./catalog-session.js";
 import { CatalogCache } from "./catalog-cache.js";
@@ -29,7 +29,18 @@ export class Catalog {
     onDiscovery;
     original;
     byId = new Map();
+    get imageInputAvailable() {
+        return !!attachmentService(this.attachments);
+    }
+    hostModel(model, images = this.imageInputAvailable) {
+        const copy = structuredClone(model);
+        if (!images && copy.inputModalities)
+            copy.inputModalities = copy.inputModalities.filter((m) => m !== "image");
+        return copy;
+    }
     supportsImages(id) {
+        if (!this.imageInputAvailable)
+            return false;
         return (this.cache.models?.some((m) => m.id === id && m.inputModalities?.includes("image")) ?? false);
     }
     advertised(id) {

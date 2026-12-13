@@ -22,7 +22,7 @@ import {
 } from "./settings.ts";
 import { preferences, type Store } from "./preferences.ts";
 import { inventory, slotId } from "./vault.ts";
-import { assertIdle } from "./switch.ts";
+import { assertIdle, canSwitch } from "./switch.ts";
 
 import type { AuthorizationService } from "@deepseek-ai/dsh-authorization";
 import { registration } from "./registry.ts";
@@ -107,7 +107,17 @@ export function controls(
       connected: report.checks.login === "ok",
       pending: flow.pending,
       models: [],
-      report: { ...report, harness: info },
+      report: {
+        ...report,
+        harness: info,
+        features: {
+          login:
+            typeof auth?.begin === "function" &&
+            typeof auth?.cancel === "function",
+          images: catalog.imageInputAvailable,
+          switching: canSwitch(panel?.editor, panel?.agents),
+        },
+      },
     };
   }
   async function signOut(op: "logout" | "forget"): Promise<View> {

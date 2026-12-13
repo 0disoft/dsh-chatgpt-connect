@@ -1,4 +1,4 @@
-import { imageLimits } from "./harness.ts";
+import { attachmentService, imageLimits } from "./harness.ts";
 import {
   LlmError,
   IMAGE_OFFLOAD_REQUIRED_CODE,
@@ -89,7 +89,7 @@ export async function prepareImages(
   const urls = new Map<string, string>();
   if (!refs.size) return urls;
   overflow(requiredImageOffload(options.messages, budget, () => 0));
-  const service = store?.();
+  const service = attachmentService(store);
   if (!service) unsupported();
   const sizes = new Map<string, number>();
   const pending = refs.entries();

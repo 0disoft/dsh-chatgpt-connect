@@ -30,6 +30,7 @@ export function checkArchive(archive) {
     "package/dist/errors.js",
     "package/dist/export.js",
     "package/dist/harness.js",
+    "package/dist/hosts.json",
     "package/dist/http.js",
     "package/dist/images.js",
     "package/dist/index.js",

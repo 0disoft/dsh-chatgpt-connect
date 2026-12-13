@@ -57,6 +57,7 @@ for (const target of [archive, source]) {
     for (const file of [
       "cordis.patch.yml",
       "icon.svg",
+      "dist/hosts.json",
       ...readdirSync("dist")
         .filter((f) => f.endsWith(".js"))
         .map((f) => "dist/" + f),

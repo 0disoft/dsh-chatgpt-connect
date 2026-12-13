@@ -11,12 +11,25 @@ export function assertIdle(agents) {
     }))
         throw Error("TASK_ACTIVE");
 }
+function profileEntry(editor) {
+    if (typeof editor?.edit !== "function")
+        return;
+    try {
+        return editor
+            ?.entries()
+            .find((e) => e.options.id === "chatgpt-connect" &&
+            e.options.name === "@0disoft/dsh-chatgpt-connect");
+    }
+    catch {
+        return;
+    }
+}
+export function canSwitch(editor, agents) {
+    return typeof agents?.list === "function" && !!profileEntry(editor);
+}
 export async function switchProfile(editor, agents, catalog, from, to) {
     slotId(to);
-    const entry = editor
-        ?.entries()
-        .find((e) => e.options.id === "chatgpt-connect" &&
-        e.options.name === "@0disoft/dsh-chatgpt-connect");
+    const entry = profileEntry(editor);
     if (!editor || !entry)
         throw Error("SWITCH_UNAVAILABLE");
     assertIdle(agents);

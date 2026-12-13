@@ -79,10 +79,16 @@ try {
   );
   assert.equal(old.name, manifest.name);
   if (previous) assert.notEqual(old.version, manifest.version);
-  plugin("add", start);
+  const host = run("--version").trim();
+  // Historical manifests list exact versions. A new host must refuse an
+  // incompatible downgrade and leave the installed plugin intact.
+  const acceptsHost = (pkg) => pkg.engines.dsh.split(" || ").includes(host);
+  assert.ok(acceptsHost(manifest));
+  const upgrade = previous && acceptsHost(old);
+  plugin("add", upgrade ? start : archive);
   const before = fingerprint();
   writeFileSync(patch, sentinel);
-  check(before, old.version);
+  check(before, upgrade ? old.version : manifest.version);
   if (process.env.TEST_KEYRING === "1") {
     const dir = join(root, ".config", "dsh-chatgpt-connect");
     store = await keyring(dir);
@@ -99,7 +105,7 @@ try {
       },
     });
   }
-  if (previous) {
+  if (upgrade) {
     if (store && /^0\.(1[1-9]|2[0-3])\./.test(old.version)) {
       cli("account", "alias", "default", "before");
       assert.equal(prefs.read("default").alias, "before");
@@ -139,7 +145,13 @@ try {
       assert.equal(readFileSync(patch, "utf8"), selected);
       assert.equal((await store.read()).revision, "original");
     }
-    plugin("add", start);
+    const host = run("--version").trim();
+    // Historical manifests list exact versions. A new host must refuse an
+    // incompatible downgrade and leave the installed plugin intact.
+    const acceptsHost = (pkg) => pkg.engines.dsh.split(" || ").includes(host);
+    assert.ok(acceptsHost(manifest));
+    const upgrade = previous && acceptsHost(old);
+    plugin("add", upgrade ? start : archive);
     if (store) {
       assert.equal(readFileSync(patch, "utf8"), selected);
       assert.match(run("--profile", "web", "--dump-config"), /mode: profile/);
@@ -198,11 +210,27 @@ export function apply(ctx){
       manifest.version,
     );
   }
+  if (previous && !upgrade) {
+    assert.throws(
+      () => plugin("add", start),
+      (error) =>
+        error.stderr?.includes(
+          old.name + "@" + old.version + " is incompatible with dsh " + host,
+        ) === true,
+    );
+    check(before, manifest.version);
+    if (store) assert.equal(cli("status").connected, true);
+    console.log(
+      "Incompatible downgrade refused and current profile preserved",
+      old.version,
+      host,
+    );
+  }
   plugin("remove", manifest.name);
   check(before, null);
   plugin("add", archive);
   check(before, manifest.version);
-  if (previous) {
+  if (upgrade) {
     assert.equal(prefs.usage("default").totals.requests, 1);
     assert.equal(prefs.usage("default").latency?.completion.n, 1);
     assert.deepEqual(prefs.usage("default").alerts, ["dayRequests"]);
