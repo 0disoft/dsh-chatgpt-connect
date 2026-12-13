@@ -17,21 +17,21 @@ export function Feedback({
     <div aria-live="polite">
       {code ? (
         <p className="cg-alert">
-          <b>{code}</b> · {t(hints[code][0], hints[code][1])}
+          <b>{code}</b> · {t(hints[code])}
           {retrySeconds && (code === "RATE_LIMIT" || code === "SERVER")
-            ? t(" 권장 대기 시간 {n}초", " Suggested wait {n} s", retrySeconds)
+            ? t("diagnostics.retry", retrySeconds)
             : null}
         </p>
       ) : notice ? (
         <p className="cg-good">
           {notice === "tool-verified"
-            ? t("도구 호출 검사 통과", "Tool round trip verified")
+            ? t("diagnostics.toolPassed")
             : notice === "verified"
-              ? t("응답 테스트 통과", "Response verified")
-              : t("모델 목록을 동기화했어요.", "Models synced.")}
+              ? t("diagnostics.responsePassed")
+              : t("diagnostics.synced")}
         </p>
       ) : busy ? (
-        <p>{t("처리 중…", "Working…")}</p>
+        <p>{t("diagnostics.working")}</p>
       ) : null}
     </div>
   );
@@ -46,9 +46,9 @@ export function Diagnostics({
   const [copy, setCopy] = useState("");
   const { labels, statuses, support } = diagnosticLabels(t);
   const features = {
-    login: t("ChatGPT 로그인", "ChatGPT sign-in"),
-    images: t("이미지", "Images"),
-    switching: t("프로필 계정 전환", "Profile account switching"),
+    login: t("diagnostics.signIn"),
+    images: t("diagnostics.images"),
+    switching: t("diagnostics.switching"),
   };
   async function copyReport() {
     try {
@@ -63,7 +63,7 @@ export function Diagnostics({
   return (
     <div className="cg-card">
       <div className="cg-row">
-        <strong>{t("연결 진단", "Diagnostics")}</strong>
+        <strong>{t("diagnostics.title")}</strong>
         <button
           data-step="doctor"
           disabled={disabled || pending}
@@ -72,15 +72,10 @@ export function Diagnostics({
             void run("doctor");
           }}
         >
-          {t("진단 실행", "Run diagnostics")}
+          {t("diagnostics.run")}
         </button>
       </div>
-      <p className="cg-muted">
-        {t(
-          "추론 요청 없이 연결 상태와 모델 목록을 확인해요.",
-          "Checks connectivity and model discovery without inference.",
-        )}
-      </p>
+      <p className="cg-muted">{t("diagnostics.description")}</p>
       {report && (
         <div aria-live="polite">
           {report.environment && (
@@ -118,15 +113,15 @@ export function Diagnostics({
           ))}
           {report.features && (
             <>
-              <strong>{t("하네스 기능", "Host features")}</strong>
+              <strong>{t("diagnostics.features")}</strong>
               {(Object.keys(features) as (keyof typeof features)[]).map(
                 (key) => (
                   <div className="cg-row cg-feature" key={key}>
                     <span>{features[key]}</span>
                     <span>
                       {report.features?.[key]
-                        ? t("사용 가능", "Available")
-                        : t("사용 불가", "Unavailable")}
+                        ? t("diagnostics.available")
+                        : t("diagnostics.unavailable")}
                     </span>
                   </div>
                 ),
@@ -135,22 +130,16 @@ export function Diagnostics({
           )}
           {report.error && (
             <p className="cg-alert">
-              <b>{report.error}</b> ·{" "}
-              {t(hints[report.error][0], hints[report.error][1])}
+              <b>{report.error}</b> · {t(hints[report.error])}
             </p>
           )}
           <div className="cg-actions">
-            <button onClick={copyReport}>
-              {t("진단 결과 복사", "Copy diagnostics")}
-            </button>
+            <button onClick={copyReport}>{t("diagnostics.copy")}</button>
             <span role="status">
               {copy === "ok"
-                ? t("복사했어요.", "Copied.")
+                ? t("diagnostics.copied")
                 : copy === "failed"
-                  ? t(
-                      "클립보드 권한을 확인하세요.",
-                      "Check clipboard permission.",
-                    )
+                  ? t("diagnostics.clipboard")
                   : null}
             </span>
           </div>

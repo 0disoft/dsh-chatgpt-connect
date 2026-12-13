@@ -73,9 +73,7 @@ function Panel({
             aria-expanded={expanded}
             onClick={() => expand(!expanded)}
           >
-            {expanded
-              ? t("접기", "Collapse")
-              : t("계정 관리", "Manage account")}
+            {expanded ? t("ui.collapse") : t("ui.manage")}
           </button>
         ) : (
           <div className="cg-lang">
@@ -83,7 +81,7 @@ function Panel({
               aria-pressed={!preference}
               onClick={() => language(undefined)}
             >
-              {t("자동", "Auto")}
+              {t("ui.auto")}
             </button>
             {Object.entries(languages).map(([id, v]) => (
               <button

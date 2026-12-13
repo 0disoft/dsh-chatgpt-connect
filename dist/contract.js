@@ -131,8 +131,7 @@ export function rankModels(models, order) {
     const ranks = new Map([...new Set(order)].map((id, index) => [id, index]));
     return models.sort((a, b) => (ranks.get(a.id) ?? Infinity) - (ranks.get(b.id) ?? Infinity));
 }
-export function filterModels(list, stats, image, min, mode) {
-    const samples = new Map(stats?.models.map((m) => [m.model, m]));
+export function filterModels(list, stats, image, min, mode, samples = new Map(stats?.models.map((m) => [m.model, m]))) {
     const visible = list.filter((m) => {
         if ((image && !m.image) || (min > 0 && (m.context ?? 0) < min))
             return false;
@@ -168,4 +167,69 @@ export function compatibleOptions(model, saved) {
             effort: effortConflict ? undefined : saved.effort,
         },
     };
+}
+// The wire fields are kept at this boundary for older Harness panels.
+export function domainCommand({ op, model, target, label, settings, since, }) {
+    switch (op) {
+        case "revision":
+            return { domain: "catalog", op, since };
+        case "local":
+        case "sync":
+            return { domain: "catalog", op };
+        case "usage":
+        case "usage-summary":
+        case "clear-usage":
+            return { domain: "usage", op, days: Number(target) };
+        case "budget":
+            return {
+                domain: "usage",
+                op,
+                days: Number(target),
+                budget: label,
+            };
+        case "rename":
+            return {
+                domain: "account",
+                op,
+                accountId: target,
+                alias: label,
+            };
+        case "add":
+        case "reconnect":
+        case "switch":
+        case "remove":
+            return { domain: "account", op, accountId: target };
+        case "status":
+        case "accounts":
+        case "login":
+        case "cancel":
+        case "logout":
+        case "forget":
+            return { domain: "account", op };
+        case "configure":
+            return {
+                domain: "modelSettings",
+                op,
+                modelId: model,
+                options: settings,
+            };
+        case "favorite":
+        case "unfavorite":
+        case "recent":
+        case "repair":
+            return { domain: "modelSettings", op, modelId: model };
+        case "delete-preset":
+            return { domain: "presets", op, modelId: model, name: label };
+        case "preset":
+        case "edit-preset":
+            return { domain: "presets", op, modelId: model, preset: label };
+        case "test":
+        case "test-tool":
+            return { domain: "diagnostics", op, modelId: model };
+        case "doctor":
+            return { domain: "diagnostics", op };
+        default:
+            op;
+            return invalid();
+    }
 }

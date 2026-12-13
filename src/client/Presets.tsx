@@ -30,7 +30,7 @@ function PresetRow({
       <Conflict model={model} saved={preset} t={t} />
       {model && valid && (
         <small className="cg-muted">
-          {t("현재 → 적용 후", "Current → after apply")} ·{" "}
+          {t("presets.preview")} ·{" "}
           {describe({ context: model.cap, effort: model.effort }, t)} →{" "}
           {describe(preset, t)}
         </small>
@@ -50,25 +50,25 @@ function PresetRow({
             )
           }
         >
-          {t("프리셋 적용", "Apply preset")}
+          {t("presets.apply")}
         </button>
         <button disabled={disabled} onClick={() => open("edit")}>
-          {t("편집", "Edit preset")}
+          {t("presets.edit")}
         </button>
         <button
           disabled={disabled || state.presets?.length === presetLimits.count}
           onClick={() => open("copy")}
         >
-          {t("복제", "Duplicate preset")}
+          {t("presets.duplicate")}
         </button>
         <button
           disabled={disabled}
           onClick={() => {
-            if (confirm(t("프리셋을 삭제할까요?", "Delete preset?")))
+            if (confirm(t("presets.confirmDelete")))
               void run("delete-preset", false, preset.model, preset.name);
           }}
         >
-          {t("삭제", "Delete preset")}
+          {t("presets.delete")}
         </button>
       </div>
       {mode && (
@@ -80,16 +80,7 @@ function PresetRow({
             const data = new FormData(e.currentTarget);
             const name = String(data.get("name")).trim();
             if (!name) return;
-            if (
-              !plan.valid &&
-              !confirm(
-                t(
-                  "지원하지 않는 옵션은 기본값으로 바뀝니다. 저장할까요?",
-                  "Unsupported options will use defaults. Save?",
-                ),
-              )
-            )
-              return;
+            if (!plan.valid && !confirm(t("presets.confirmDefaults"))) return;
             void run(
               "edit-preset",
               false,
@@ -109,7 +100,7 @@ function PresetRow({
           }}
         >
           <label>
-            {t("저장할 이름", "Save as")}
+            {t("presets.saveAs")}
             <input
               name="name"
               required
@@ -119,7 +110,7 @@ function PresetRow({
             />
           </label>
           <label className="cg-description">
-            {t("작업 설명", "Task description")}
+            {t("presets.description")}
             <input
               name="description"
               maxLength={presetLimits.descriptionLength}
@@ -127,7 +118,7 @@ function PresetRow({
             />
           </label>
           <label>
-            {t("대상 모델", "Target model")}
+            {t("presets.target")}
             <select value={target} onChange={(e) => choose(e.target.value)}>
               {!model && (
                 <option disabled value={preset.model}>
@@ -143,7 +134,7 @@ function PresetRow({
           </label>
           {dest?.limit && (
             <label>
-              {t("저장할 한도", "Preset limit")}
+              {t("presets.limit")}
               <input
                 key={target}
                 type="number"
@@ -157,13 +148,13 @@ function PresetRow({
           )}
           {!!dest?.efforts.length && (
             <label>
-              {t("저장할 추론 수준", "Preset effort")}
+              {t("presets.effort")}
               <select
                 key={target}
                 name="effort"
                 defaultValue={plan.options.effort ?? ""}
               >
-                <option value="">{t("기본값", "Default")}</option>
+                <option value="">{t("presets.default")}</option>
                 {dest.efforts.map((v) => (
                   <option key={v}>{v}</option>
                 ))}
@@ -174,16 +165,14 @@ function PresetRow({
             <Conflict model={dest} saved={preset} t={t} />
           )}
           <button disabled={disabled || !dest} type="submit">
-            {mode === "copy"
-              ? t("사본 저장", "Save copy")
-              : t("변경 저장", "Save changes")}
+            {mode === "copy" ? t("presets.saveCopy") : t("presets.saveChanges")}
           </button>
           <button
             type="button"
             disabled={disabled}
             onClick={() => setMode(undefined)}
           >
-            {t("닫기", "Close")}
+            {t("presets.close")}
           </button>
         </form>
       )}
@@ -203,16 +192,10 @@ export function Presets(props: ModelProps) {
   return (
     <details className="cg-tune">
       <summary>
-        {t("작업 프리셋", "Task presets")} · {state.presets.length}/
-        {presetLimits.count}
-        {affected > 0 && " · " + t("검토 필요 ", "Review ") + affected}
+        {t("presets.title")} · {state.presets.length}/{presetLimits.count}
+        {affected > 0 && " · " + t("presets.review") + affected}
       </summary>
-      <p className="cg-muted">
-        {t(
-          "적용하면 모델 기본 설정과 테스트 대상이 바뀝니다. 채팅에서는 모델을 직접 선택하세요.",
-          "Applying changes model defaults and the test selection. Select the model in chat yourself.",
-        )}
-      </p>
+      <p className="cg-muted">{t("presets.warning")}</p>
       {state.presets.map((p) => (
         <PresetRow key={JSON.stringify(p)} preset={p} {...props} />
       ))}

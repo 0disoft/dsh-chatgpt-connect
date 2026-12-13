@@ -22,18 +22,18 @@ export function Setup({
   const issue =
     failed || !state || errorCode === "KEYRING" || errorCode === "UNAVAILABLE";
   const [target, action] = issue
-    ? ["doctor", t("진단으로 이동", "Review diagnostics")]
+    ? ["doctor", t("setup.review")]
     : !state.connected
-      ? ["login", t("로그인으로 이동", "Go to sign-in")]
+      ? ["login", t("setup.signIn")]
       : !ready
-        ? ["sync", t("모델 동기화로 이동", "Go to model sync")]
-        : ["test", t("응답 테스트로 이동", "Go to response test")];
+        ? ["sync", t("setup.sync")]
+        : ["test", t("setup.test")];
   const signedIn = !!state?.connected;
   const verifying = pending && !state?.adding;
   const probe = (kind: "text" | "tool") => {
     const result = selected?.checks?.[kind];
-    if (!result) return t("미검사", "Not tested");
-    return result.passed ? t("통과", "Passed") : t("실패", "Failed");
+    if (!result) return t("catalog.untested");
+    return result.passed ? t("catalog.passed") : t("setup.failed");
   };
   const complete = ready && !issue && !pending && !report?.error;
   return (
@@ -41,75 +41,62 @@ export function Setup({
       <summary>
         {complete ? (
           <>
-            {t(
-              "채팅에서 chatgpt-connect 모델을 선택하세요",
-              "Choose a chatgpt-connect model in chat",
-            )}{" "}
+            {t("setup.choose")}{" "}
             {selected && (
               <small className="cg-probe-summary">
-                {selected.id} · {t("응답 확인", "Response check")}{" "}
-                {probe("text")} · {t("도구", "Tool")} {probe("tool")}
+                {selected.id} · {t("setup.response")} {probe("text")} ·{" "}
+                {t("catalog.tool")} {probe("tool")}
               </small>
             )}
           </>
         ) : (
-          t("ChatGPT 연결 가이드", "ChatGPT setup")
+          t("setup.title")
         )}
       </summary>
-      <p>
-        {t(
-          "기본 openai-codex와 로그인 설정이 달라요. 채팅에서는 chatgpt-connect 경로를 사용하세요.",
-          "Use chatgpt-connect in chat. The built-in openai-codex route has separate credentials.",
-        )}
-      </p>
+      <p>{t("setup.route")}</p>
       <ol>
         <li>
-          {t("하네스 · 공급자 · 키링", "Harness · provider · keyring")} —{" "}
+          {t("setup.providers")} —{" "}
           {failed
-            ? t("진단 결과 확인 필요", "Review failed checks")
+            ? t("setup.failures")
             : environment?.every((x) => x === "ok")
-              ? t("진단 통과", "Checks passed")
-              : t("진단에서 확인 가능", "Run diagnostics to verify")}
+              ? t("setup.passed")
+              : t("setup.run")}
         </li>
         <li>
-          {t("ChatGPT 로그인", "ChatGPT sign-in")} —{" "}
+          {t("diagnostics.signIn")} —{" "}
           {verifying
-            ? t("브라우저 확인 중", "Waiting for browser")
+            ? t("setup.waiting")
             : signedIn
-              ? t("완료", "Approved")
-              : t("로그인 필요", "Sign in required")}
+              ? t("setup.approved")
+              : t("setup.loginRequired")}
         </li>
         <li>
-          {t("플랜 공유", "Plan sharing")} —{" "}
+          {t("setup.sharing")} —{" "}
           {signedIn
-            ? t("완료", "Approved")
+            ? t("setup.approved")
             : errorCode === "PLAN_RESIDENCY_RESTRICTED" ||
                 errorCode === "PLAN_NOT_GRANTED"
-              ? t("승인되지 않음", "Not granted")
-              : t("미확인", "Unknown")}
+              ? t("setup.denied")
+              : t("setup.unknown")}
         </li>
         <li>
-          {t("모델 탐색", "Model discovery")} — {state?.models.length ?? 0}
-          {state?.error === "STALE" && t(" (이전 목록)", " (cached)")}
+          {t("setup.discovery")} — {state?.models.length ?? 0}
+          {state?.error === "STALE" && t("setup.cached")}
         </li>
         <li>
-          {t("응답 확인", "Response check")} — {probe("text")}
+          {t("setup.response")} — {probe("text")}
         </li>
         <li>
-          {t("도구 호출 검사", "Test tool call")} — {probe("tool")}
+          {t("models.testTool")} — {probe("tool")}
         </li>
       </ol>
       {selected && (
         <p>
-          {t("테스트 모델", "Test model")} · <b>{selected.id}</b>
+          {t("models.testModel")} · <b>{selected.id}</b>
         </p>
       )}
-      <p>
-        {t(
-          "검사는 선택 사항입니다. 응답은 플랜 요청 1회, 도구는 최대 2회를 사용해요.",
-          "Optional checks use one plan request for text or up to two for tools.",
-        )}
-      </p>
+      <p>{t("setup.cost")}</p>
       {!pending && (
         <button
           type="button"

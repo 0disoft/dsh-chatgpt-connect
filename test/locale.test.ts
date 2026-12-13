@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { translations, languages } from "../src/plugin/locale.ts";
 import { listen } from "../src/plugin/auth.ts";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
@@ -18,13 +20,14 @@ test("regional locales and translated diagnostic hints", () => {
   for (const [regional, lang, login] of examples) {
     assert.equal(resolveLocale(regional), lang);
     const t = translator(lang);
-    assert.equal(t(...hints.LOGIN_REQUIRED), login);
-    for (const [ko, en] of Object.values(hints)) {
-      const value = t(ko, en);
+    assert.equal(t(hints.LOGIN_REQUIRED), login);
+    for (const key of Object.values(hints)) {
+      const value = t(key),
+        en = translator("en")(key);
       assert.ok(value.trim());
       if (lang !== "en") assert.notEqual(value, en);
     }
-    const days = t("{n}일", "{n} days", 30);
+    const days = t("usage.days", 30);
     assert.match(days, /30/);
     assert.doesNotMatch(days, /\{n\}/);
   }
@@ -77,4 +80,46 @@ test("the sign-in callback follows the browser language without echoing credenti
     await response.text(),
     "Réponse reçue. Revenez dans l’application pour confirmer la connexion.",
   );
+});
+
+test("all six catalogs contain exactly the referenced keys and matching placeholders", () => {
+  const english:Record<string,string>=translations.en;
+  const keys = Object.keys(english).sort();
+  const used = new Set<string>();
+  for (const dir of ["src/plugin", "src/client"]) {
+    for (const file of readdirSync(dir)) {
+      if (!/\.tsx?$/.test(file) || file.startsWith("locale-")) continue;
+      for (const match of readFileSync(dir + "/" + file, "utf8").matchAll(
+        /"([a-zA-Z]+\.[\w.]+)"/g,
+      ))
+        if (keys.includes(match[1])) used.add(match[1]);
+    }
+  }
+  assert.deepEqual([...used].sort(), keys);
+  assert.deepEqual(Object.keys(translations), Object.keys(languages));
+  const variables = (value: string) => value.match(/\{\w+\}/g)?.sort() ?? [];
+  for (const [lang, dict] of Object.entries(translations)) {
+    assert.deepEqual(Object.keys(dict).sort(), keys, lang);
+    for (const [key, text] of Object.entries(dict)) {
+      assert.ok(text.trim(), lang + " " + key);
+      assert.deepEqual(
+        variables(text),
+        variables(english[key]),
+        lang + " " + key,
+      );
+    }
+  }
+});
+test("counts follow local plural rules, separators and repeat substitutions", () => {
+  for (const [, locale] of examples) {
+    const t = translator(locale);
+    for (const n of [0, 1, 2, 1234567]) {
+      assert.ok(t("models.tokens", n).includes(n.toLocaleString(locale)));
+      assert.doesNotMatch(t("statistics.retention", n, 30), /\{\w+\}/);
+    }
+  }
+  assert.equal(translator("en")("usage.days", 1), "1 day");
+  assert.equal(translator("es")("usage.days", 2), "2 días");
+  assert.equal(translator("fr")("usage.days", 0), "0 jour");
+  assert.equal(translator("en")("statistics.export", "$&"), "Export $&");
 });

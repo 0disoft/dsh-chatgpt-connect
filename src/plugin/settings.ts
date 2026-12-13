@@ -99,17 +99,19 @@ export function modelView(
   return { models: rows, incompatible };
 }
 export async function updateModel(
-  op: string,
-  model: string | undefined,
-  settings: string | undefined,
+  command: Extract<
+    import("./contract.ts").DomainCommand,
+    { domain: "presets" | "modelSettings" }
+  >,
   panel: Panel,
   prefs: Store,
   catalog: Catalog,
   signal?: AbortSignal,
 ) {
+  const { op, modelId: model } = command;
   if (!model) throw Error("UNKNOWN_MODEL");
   if (op === "delete-preset") {
-    prefs.preset(panel.id, settings ?? "", model);
+    prefs.preset(panel.id, command.name, model);
     return;
   }
   if (op === "repair") {
@@ -136,7 +138,7 @@ export async function updateModel(
     const raw = catalog.advertised(model);
     let value;
     try {
-      value = JSON.parse(settings ?? "");
+      value = JSON.parse(op === "configure" ? command.options : command.preset);
     } catch {
       throw Error("INVALID_MODEL_OPTIONS");
     }

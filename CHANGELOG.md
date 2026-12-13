@@ -1,5 +1,11 @@
 # Changes
 
+## 0.29.0
+
+- Route existing settings requests through account, catalog, model settings, preset, usage and diagnostic commands. Older panels keep the same headers.
+- Separate panel actions, subscriptions and language preferences. Reuse model ordering, filters and rendered rows while unrelated panel state changes.
+- Move six languages into independent catalogs with stable keys, locale-aware counts and automated translation checks.
+
 ## 0.28.0
 
 - Migrate SQLite extensions once under a write lock and retain compatibility with earlier profiles.

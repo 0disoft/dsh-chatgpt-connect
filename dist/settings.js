@@ -68,11 +68,12 @@ export function modelView(catalog, prefs, panel, models) {
         : [{ model, ...saved }]);
     return { models: rows, incompatible };
 }
-export async function updateModel(op, model, settings, panel, prefs, catalog, signal) {
+export async function updateModel(command, panel, prefs, catalog, signal) {
+    const { op, modelId: model } = command;
     if (!model)
         throw Error("UNKNOWN_MODEL");
     if (op === "delete-preset") {
-        prefs.preset(panel.id, settings ?? "", model);
+        prefs.preset(panel.id, command.name, model);
         return;
     }
     if (op === "repair") {
@@ -93,7 +94,7 @@ export async function updateModel(op, model, settings, panel, prefs, catalog, si
         const raw = catalog.advertised(model);
         let value;
         try {
-            value = JSON.parse(settings ?? "");
+            value = JSON.parse(op === "configure" ? command.options : command.preset);
         }
         catch {
             throw Error("INVALID_MODEL_OPTIONS");

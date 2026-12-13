@@ -1,12 +1,11 @@
+import { panelViews, completeView } from "./panel-views.ts";
+import { publicCode } from "./errors.ts";
 import type { RevisionFeed } from "./refresh.ts";
-import * as runtime from "@deepseek-ai/dsh-llm";
-import { inspectHarness, supported } from "./harness.ts";
-import { moduleVersion } from "./platform.ts";
 import {
   isUsageAction,
-  valueChannel,
+  domainCommand,
   isAction,
-  type PanelAction,
+  type PanelCommand,
   type Command,
   type Reply,
   type Action,
@@ -15,23 +14,19 @@ import {
 import { signIn } from "./signin.ts";
 import {
   accountActions,
-  modelView,
   updateModel,
   usageAction,
   type Panel,
 } from "./settings.ts";
 import { preferences, type Store } from "./preferences.ts";
-import { inventory, slotId } from "./vault.ts";
-import { assertIdle, canSwitch } from "./switch.ts";
+import { slotId } from "./vault.ts";
+import { assertIdle } from "./switch.ts";
 
 import type { AuthorizationService } from "@deepseek-ai/dsh-authorization";
 import { registration } from "./registry.ts";
 import { LlmError } from "@deepseek-ai/dsh-llm";
 
 import type { Catalog } from "./catalog.ts";
-import { checkModel } from "./check.ts";
-import { publicCode, retrySeconds } from "./errors.ts";
-import { diagnose } from "./doctor.ts";
 
 const defaultBinding = registration("default");
 export const credential = defaultBinding.credential;
@@ -45,81 +40,19 @@ export function controls(
   prefs = preferences(panel?.dir),
 ) {
   const flow = signIn(auth, key, panel);
+  const { view, diagnostic, probe } = panelViews(
+    auth,
+    catalog,
+    manager,
+    registered,
+    flow,
+    prefs,
+    panel,
+  );
   const accounts = panel
     ? accountActions(panel, catalog, prefs, view)
     : undefined;
   let busy = false;
-  async function view(
-    force = false,
-    signal?: AbortSignal,
-    local = false,
-  ): Promise<View> {
-    const { pending, adding, error: lastError } = flow;
-    const revision = panel ? prefs.revision(panel.id) : undefined;
-    catalog.syncPreferences(revision);
-    const session = await manager();
-    const status = await session.status();
-    const base: View = {
-      revision,
-      connected: status.connected,
-      pending,
-      models: [],
-      error: lastError,
-      ...(adding ? { adding } : {}),
-    };
-    if (!status.connected)
-      return { ...base, registered: await session.registered() };
-    base.business = status.business;
-    base.expires = status.expires;
-    base.account = status.account;
-    try {
-      const result = await catalog.snapshot(force, signal, local);
-      if (!result.auth) return { connected: false, pending, models: [] };
-      Object.assign(base, modelView(catalog, prefs, panel, result.models));
-      base.updated = catalog.updated;
-      if (catalog.stale) base.error = "STALE";
-    } catch (error) {
-      base.error = publicCode(error);
-      base.retrySeconds = retrySeconds(error);
-    }
-    return base;
-  }
-
-  async function diagnostic(signal?: AbortSignal): Promise<View> {
-    const info = inspectHarness(
-      moduleVersion(
-        import.meta.resolve("@deepseek-ai/dsh-llm"),
-        "@deepseek-ai/dsh-llm",
-      ),
-      runtime,
-    );
-    const report = await diagnose(
-      {
-        installation: "ok",
-        compatibility: supported(info) ? "ok" : "failed",
-        provider: registered() ? "ok" : "failed",
-      },
-      manager,
-      catalog,
-      signal,
-    );
-    return {
-      connected: report.checks.login === "ok",
-      pending: flow.pending,
-      models: [],
-      report: {
-        ...report,
-        harness: info,
-        features: {
-          login:
-            typeof auth?.begin === "function" &&
-            typeof auth?.cancel === "function",
-          images: catalog.imageInputAvailable,
-          switching: canSwitch(panel?.editor, panel?.agents),
-        },
-      },
-    };
-  }
   async function signOut(op: "logout" | "forget"): Promise<View> {
     let result;
     if (panel) {
@@ -150,25 +83,27 @@ export function controls(
   ): Promise<View> {
     if (!isAction(op) || isUsageAction(op) || op === "revision")
       return invalid();
-    return execute({ op, model, target, label, settings }, signal);
+    const command = domainCommand({
+      op,
+      model: model ?? "",
+      target: target ?? "",
+      label: label ?? "",
+      settings: settings ?? "",
+    });
+    if (command.domain === "usage" || command.op === "revision")
+      return invalid();
+    return execute(command, signal);
   }
   function invalid(): never {
     throw new LlmError("Unexpected action", "INVALID_REQUEST");
   }
   async function execute(
-    {
-      op,
-      model,
-      target,
-      label,
-      settings,
-    }: { op: PanelAction } & Partial<
-      Pick<Command, "model" | "target" | "label" | "settings">
-    >,
+    command: PanelCommand,
     signal?: AbortSignal,
   ): Promise<View> {
-    if (op === "local") return view(false, signal, true);
-    if (op === "status" || op === "accounts") {
+    const { op } = command;
+    if (command.op === "local") return view(false, signal, true);
+    if (command.op === "status" || command.op === "accounts") {
       try {
         return await view(false, signal);
       } catch (e) {
@@ -181,7 +116,7 @@ export function controls(
         };
       }
     }
-    if (op === "cancel") {
+    if (command.op === "cancel") {
       flow.cancel();
       return view();
     }
@@ -190,7 +125,12 @@ export function controls(
     try {
       flow.reset();
 
-      switch (op) {
+      if (command.domain === "modelSettings" || command.domain === "presets") {
+        if (!panel) return invalid();
+        await updateModel(command, panel, prefs, catalog, signal);
+        return await view(false, signal, true);
+      }
+      switch (command.op) {
         case "login":
         case "add":
         case "reconnect": {
@@ -198,7 +138,7 @@ export function controls(
           const url =
             op === "login"
               ? await flow.login()
-              : await flow.add(slotId(target), op === "reconnect");
+              : await flow.add(slotId(command.accountId), op === "reconnect");
           return {
             connected: false,
             pending: flow.pending,
@@ -212,52 +152,26 @@ export function controls(
         case "switch":
         case "remove":
           if (!accounts) return invalid();
-          return await accounts(op, target, label, signal);
-        case "edit-preset":
-        case "preset":
-        case "delete-preset":
-        case "repair":
-        case "configure":
-        case "favorite":
-        case "unfavorite":
-        case "recent":
-          if (!panel) return invalid();
-          await updateModel(
-            op,
-            model,
-            valueChannel(op) === "options" ? settings : label,
-            panel,
-            prefs,
-            catalog,
+          return await accounts(
+            command.op,
+            command.accountId,
+            op === "rename" ? command.alias : undefined,
             signal,
           );
-          return await view(false, signal, true);
-
         case "logout":
         case "forget":
-          return await signOut(op);
+          return await signOut(command.op);
         case "doctor":
           return await diagnostic(signal);
         case "sync":
           return await view(true, signal);
         case "test-tool":
         case "test": {
-          if (!model) return invalid();
-          const verified = await checkModel(
-            catalog,
-            model,
-            op === "test-tool",
-            signal,
-          );
-          const current = await view(false, signal);
-          const checkedAt =
-            catalog.checks.get(model)?.[op === "test-tool" ? "tool" : "text"]
-              ?.at;
-          if (checkedAt === undefined) throw Error("SESSION_CHANGED");
-          return { ...current, verified, checkedAt };
+          if (!command.modelId) return invalid();
+          return await probe(command.op, command.modelId, signal);
         }
         default:
-          op satisfies never;
+          command.op satisfies never;
           return invalid();
       }
     } finally {
@@ -273,36 +187,6 @@ export function controls(
   };
 }
 
-async function completeView(
-  data: View,
-  id: string,
-  list: boolean,
-  prefs: Store,
-) {
-  if (!data.switched && !data.report && !data.url) {
-    if (data.connected) {
-      data.presets = prefs.presets(id);
-      data.changes = prefs.changes(id);
-    }
-    const current = prefs.read(id);
-    const available = new Set(data.models.map((m) => m.id));
-    data.prefs = {
-      alias: current.alias,
-      favorites: current.favorites.filter((model) => available.has(model)),
-      recent: current.recent.filter((model) => available.has(model)),
-    };
-    if (list) {
-      data.accounts = (await inventory()).map((row) => ({
-        ...row,
-        alias: prefs.read(row.id).alias,
-      }));
-    }
-  }
-  data.accountId = id;
-
-  return data;
-}
-
 export async function dispatch(
   command: Command,
   signal: AbortSignal,
@@ -311,25 +195,26 @@ export async function dispatch(
   prefs: Store,
   revisions?: RevisionFeed,
 ): Promise<Reply<Action>> {
-  const { op, target, label, list } = command;
+  const request = domainCommand(command);
+  const { op } = request;
   if (op === "revision") {
-    if (revisions && command.since !== undefined)
-      return revisions.wait(command.since, signal);
+    if (revisions && request.since !== undefined)
+      return revisions.wait(request.since, signal);
     return prefs.revision(id) satisfies Reply<"revision">;
   }
-  if (isUsageAction(op)) {
+  if (request.domain === "usage") {
     const result = usageAction(
       prefs,
       id,
-      op,
-      Number(target),
-      label,
-    ) satisfies Reply<typeof op>;
+      request.op,
+      request.days,
+      request.op === "budget" ? request.budget : undefined,
+    ) satisfies Reply<typeof request.op>;
     if (op === "budget") revisions?.changed();
     return result;
   }
-  const data = await ui.execute({ ...command, op }, signal);
+  const data = await ui.execute(request, signal);
   if (op !== "status" && op !== "local" && op !== "accounts")
     revisions?.changed();
-  return completeView(data, id, list, prefs);
+  return completeView(data, id, command.list, prefs);
 }

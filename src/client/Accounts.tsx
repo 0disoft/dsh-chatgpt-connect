@@ -19,25 +19,18 @@ export function Accounts({
   return (
     <div className="cg-card cg-dashboard">
       <div className="cg-row">
-        <strong>{t("프로필 계정", "Profile accounts")}</strong>
+        <strong>{t("profiles.title")}</strong>
         <button
           aria-expanded={managing}
           disabled={blocked}
           onClick={() => (managing ? manage(false) : run("accounts"))}
         >
-          {managing
-            ? t("목록 닫기", "Hide accounts")
-            : t("계정 추가 및 전환", "Add or switch accounts")}
+          {managing ? t("profiles.hide") : t("profiles.manage")}
         </button>
       </div>
       {managing && (
         <>
-          <p className="cg-muted">
-            {t(
-              "전환하면 이 프로필의 기본 계정이 바뀌어요. 다른 워크스페이스에서는 새 채팅을 시작하세요.",
-              "Switching saves this profile’s default. Start a new chat when changing workspaces.",
-            )}
-          </p>
+          <p className="cg-muted">{t("profiles.switchHelp")}</p>
           {state.accounts?.map((row) => {
             const current = row.id === state.accountId;
             return (
@@ -45,7 +38,7 @@ export function Accounts({
                 <div className="cg-row">
                   <b>{row.alias || row.id}</b>
                   {current && (
-                    <span className="cg-recent">{t("사용 중", "Active")}</span>
+                    <span className="cg-recent">{t("profiles.active")}</span>
                   )}
                 </div>
                 <div className="cg-muted">
@@ -53,7 +46,7 @@ export function Accounts({
                     row.alias && row.id,
                     row.account,
                     row.business && "Business",
-                    !row.connected && t("로그인 필요", "Sign-in required"),
+                    !row.connected && t("profiles.loginRequired"),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -68,14 +61,14 @@ export function Accounts({
                     }}
                   >
                     <input
-                      aria-label={t("별칭", "Alias")}
+                      aria-label={t("profiles.alias")}
                       maxLength={48}
                       value={label}
                       onChange={(e) => setLabel(e.target.value)}
                     />
-                    <button disabled={blocked}>{t("저장", "Save")}</button>
+                    <button disabled={blocked}>{t("profiles.save")}</button>
                     <button type="button" onClick={() => setEdit("")}>
-                      {t("취소", "Cancel")}
+                      {t("profiles.cancel")}
                     </button>
                   </form>
                 ) : (
@@ -88,25 +81,20 @@ export function Accounts({
                           onClick={() => {
                             if (
                               confirm(
-                                t(
-                                  "이 계정을 프로필 기본값으로 설정할까요? 기존 대화에는 다른 계정의 내용이 포함될 수 있어요.",
-                                  "Switch this profile to this account? Existing chats may contain another account’s data.",
-                                ) +
-                                  "\n" +
-                                  row.id,
+                                t("profiles.confirmSwitch") + "\n" + row.id,
                               )
                             )
                               void run("switch", false, row.id);
                           }}
                         >
-                          {t("전환", "Switch")}
+                          {t("profiles.switch")}
                         </button>
                       ) : (
                         <button
                           disabled={blocked}
                           onClick={() => run("reconnect", false, row.id)}
                         >
-                          {t("다시 로그인", "Sign in again")}
+                          {t("account.reconnect")}
                         </button>
                       ))}
                     <button
@@ -116,7 +104,7 @@ export function Accounts({
                         setEdit(row.id);
                       }}
                     >
-                      {t("별칭 편집", "Edit alias")}
+                      {t("profiles.editAlias")}
                     </button>
                     {!current && (
                       <button
@@ -127,7 +115,7 @@ export function Accounts({
                             void run("remove", false, row.id);
                         }}
                       >
-                        {t("삭제", "Remove")}
+                        {t("profiles.remove")}
                       </button>
                     )}
                   </div>
@@ -148,22 +136,14 @@ export function Accounts({
               required
               maxLength={48}
               onChange={(e) => setId(e.target.value)}
-              aria-label={t("새 계정 ID", "New account ID")}
-              placeholder={t(
-                "새 계정 ID (예: personal)",
-                "New ID (e.g. personal)",
-              )}
+              aria-label={t("profiles.newId")}
+              placeholder={t("profiles.example")}
             />
             <button disabled={blocked || !id || id === state.accountId}>
-              {t("계정 추가", "Add account")}
+              {t("profiles.add")}
             </button>
           </form>
-          <p className="cg-muted">
-            {t(
-              "소문자로 시작하고 영문 소문자·숫자·하이픈만 사용하세요. 로그인해도 자동 전환되지 않아요.",
-              "Use lowercase letters, numbers and hyphens, starting with a letter. Adding an account keeps the current one active.",
-            )}
-          </p>
+          <p className="cg-muted">{t("profiles.idRules")}</p>
         </>
       )}
     </div>

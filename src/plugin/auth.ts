@@ -147,7 +147,7 @@ export async function listen(
             (k) => p.getAll(k).length > 1,
           )
         ) {
-          res.writeHead(400).end(t("잘못된 콜백입니다.", "Invalid callback"));
+          res.writeHead(400).end(t("auth.invalid"));
           return;
         }
         const client = p.get("client_id") ?? existing,
@@ -166,27 +166,15 @@ export async function listen(
             "3p_plan_sharing_residency_restricted",
           );
           if (residency) {
-            res.writeHead(400).end(t(...hints.PLAN_RESIDENCY_RESTRICTED));
+            res.writeHead(400).end(t(hints.PLAN_RESIDENCY_RESTRICTED));
             reject(Error("PLAN_RESIDENCY_RESTRICTED"));
             finish();
             return;
           }
-          res
-            .writeHead(400)
-            .end(
-              t(
-                "승인을 완료하지 못했습니다. 터미널로 돌아가세요.",
-                "Authorization incomplete. Return to the terminal.",
-              ),
-            );
+          res.writeHead(400).end(t("auth.incomplete"));
           reject(Error("CONSENT_INCOMPLETE"));
         } else {
-          res.end(
-            t(
-              "응답을 받았습니다. 앱으로 돌아가 로그인을 확인하세요.",
-              "Callback received. Return to the application to confirm sign-in.",
-            ),
-          );
+          res.end(t("auth.received"));
           resolve({ client, code });
         }
         finish();

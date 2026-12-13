@@ -197,6 +197,7 @@ try {
   assert.ok(await help.evaluate((el) => el.open));
   assert.equal(await store.read(), null);
   console.log("Workspace restriction and pending help verified");
+  await page.setViewportSize({ width: 390, height: 844 });
   for (const [name, lang, status, doctor] of [
     ["简体中文", "zh-Hans", "未连接", "运行诊断"],
     ["हिन्दी", "hi", "डिस्कनेक्ट है", "निदान चलाएँ"],
@@ -210,6 +211,13 @@ try {
       .getByRole("button", { name: doctor, exact: true })
       .first()
       .waitFor();
+    assert.ok(
+      await page
+        .locator(".cgpc")
+        .first()
+        .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      lang + " mobile overflow",
+    );
     assert.equal(
       await page.evaluate(() =>
         localStorage.getItem("dsh-chatgpt-connect.language"),
@@ -217,6 +225,7 @@ try {
       lang,
     );
   }
+  await page.setViewportSize({ width: 1280, height: 1200 });
   await click("Automatique");
   await visible("연결 안 됨");
   assert.equal(

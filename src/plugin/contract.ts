@@ -95,11 +95,18 @@ type ActionsFor<Spec extends Partial<ActionSpec>> = {
 }[Action];
 export type UsageAction = ActionsFor<{ target: "period" }>;
 export type PanelAction = Exclude<Action, UsageAction | "revision">;
+type Replies = {
+  account: View;
+  catalog: View;
+  modelSettings: View;
+  presets: View;
+  diagnostics: View;
+  usage: import("./meter.ts").UsageReport;
+};
+type DomainFor<A extends Action> = (DomainCommand & { op: A })["domain"];
 export type Reply<A extends Action> = A extends "revision"
   ? number
-  : A extends UsageAction
-    ? import("./meter.ts").UsageReport
-    : View;
+  : Replies[DomainFor<A>];
 export type Command = ReturnType<typeof parseRequest>;
 export function isAction(value: string): value is Action {
   return Object.hasOwn(actions, value);
@@ -233,8 +240,8 @@ export function filterModels(
   image: boolean,
   min: number,
   mode: string,
+  samples = new Map(stats?.models.map((m) => [m.model, m])),
 ) {
-  const samples = new Map(stats?.models.map((m) => [m.model, m]));
   const visible = list.filter((m) => {
     if ((image && !m.image) || (min > 0 && (m.context ?? 0) < min))
       return false;
@@ -276,3 +283,81 @@ export function compatibleOptions(
     },
   };
 }
+
+// The wire fields are kept at this boundary for older Harness panels.
+export function domainCommand({
+  op,
+  model,
+  target,
+  label,
+  settings,
+  since,
+}: Pick<Command, "op" | "model" | "target" | "label" | "settings" | "since">) {
+  switch (op) {
+    case "revision":
+      return { domain: "catalog", op, since } as const;
+    case "local":
+    case "sync":
+      return { domain: "catalog", op } as const;
+    case "usage":
+    case "usage-summary":
+    case "clear-usage":
+      return { domain: "usage", op, days: Number(target) } as const;
+    case "budget":
+      return {
+        domain: "usage",
+        op,
+        days: Number(target),
+        budget: label,
+      } as const;
+    case "rename":
+      return {
+        domain: "account",
+        op,
+        accountId: target,
+        alias: label,
+      } as const;
+    case "add":
+    case "reconnect":
+    case "switch":
+    case "remove":
+      return { domain: "account", op, accountId: target } as const;
+    case "status":
+    case "accounts":
+    case "login":
+    case "cancel":
+    case "logout":
+    case "forget":
+      return { domain: "account", op } as const;
+    case "configure":
+      return {
+        domain: "modelSettings",
+        op,
+        modelId: model,
+        options: settings,
+      } as const;
+    case "favorite":
+    case "unfavorite":
+    case "recent":
+    case "repair":
+      return { domain: "modelSettings", op, modelId: model } as const;
+    case "delete-preset":
+      return { domain: "presets", op, modelId: model, name: label } as const;
+    case "preset":
+    case "edit-preset":
+      return { domain: "presets", op, modelId: model, preset: label } as const;
+    case "test":
+    case "test-tool":
+      return { domain: "diagnostics", op, modelId: model } as const;
+    case "doctor":
+      return { domain: "diagnostics", op } as const;
+    default:
+      op satisfies never;
+      return invalid();
+  }
+}
+export type DomainCommand = ReturnType<typeof domainCommand>;
+export type PanelCommand = Exclude<
+  DomainCommand,
+  { domain: "usage" } | { op: "revision" }
+>;

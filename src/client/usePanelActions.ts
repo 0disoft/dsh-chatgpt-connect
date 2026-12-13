@@ -1,0 +1,124 @@
+import { panelRequests, confirmProfile } from "./requests.ts";
+import {
+  requestHeaders,
+  usesSelectedModel,
+  type Action,
+  type Reply,
+  type PanelArgs,
+} from "../plugin/contract.ts";
+import { useCallback, useRef, useState, type Dispatch } from "react";
+import type { transition } from "./connectionState.ts";
+import { publicCode } from "../plugin/errors.ts";
+export async function send<A extends Action>(
+  op: A,
+  signal: AbortSignal,
+  accountId = "",
+  target = "",
+  label = "",
+  showAccounts = false,
+  since?: number,
+): Promise<Reply<A>> {
+  const r = await fetch("./chatgpt-connect/settings", {
+    method: "POST",
+    signal,
+    headers: requestHeaders(op, accountId, target, label, showAccounts, since),
+    cache: "no-store",
+    redirect: "error",
+  });
+  if (
+    r.status === 404 ||
+    !r.headers.get("content-type")?.includes("application/json")
+  )
+    throw Error("UNAVAILABLE");
+  const data = await r.json();
+  if (!r.ok)
+    throw Object.assign(Error(data.error || "HOST"), {
+      retrySeconds: data.retrySeconds,
+    });
+  return data;
+}
+export function usePanelActions(
+  dispatch: Dispatch<Parameters<typeof transition>[1]>,
+  accountId: string | undefined,
+  modelId: string | undefined,
+  managing: boolean,
+  choose: (id: string) => void,
+) {
+  const [requests] = useState(panelRequests);
+  const failures = useRef(0);
+  const authTab = useRef<Window | null>(null);
+  const run = useCallback(
+    async function run(...args: PanelArgs) {
+      const [op, quiet = false, target = "", label = ""] = args;
+      const signal = requests.start(quiet);
+      if (!signal) return;
+      if (!quiet) {
+        dispatch({ type: "begin", op });
+      }
+      let popup: Window | null = null;
+      try {
+        if (op === "cancel") {
+          authTab.current?.close();
+          authTab.current = null;
+        }
+        if (["login", "add", "reconnect"].includes(op)) {
+          popup = window.open("about:blank", "_blank");
+          if (!popup) throw Error("POPUP");
+          popup.opener = null;
+          authTab.current = popup;
+        }
+        let data = await send(
+          op,
+          signal,
+          accountId,
+          usesSelectedModel(op) ? modelId : target,
+          label,
+          managing || op === "accounts",
+        );
+        if (data.switched) {
+          data = await confirmProfile(data.switched, signal, (readSignal) =>
+            send("status", readSignal, "", "", "", true),
+          );
+        }
+        if (signal.aborted) {
+          popup?.close();
+          return;
+        }
+        failures.current = 0;
+        if (popup) {
+          if (
+            data.url &&
+            new URL(data.url).origin === "https://auth.openai.com"
+          )
+            popup.location.replace(data.url);
+          else popup.close();
+        }
+        delete data.url;
+        dispatch({ type: "result", op, data, quiet });
+        if (op === "configure" && !data.error) choose(target);
+        return true;
+      } catch (e) {
+        popup?.close();
+        if (!signal.aborted) {
+          failures.current++;
+          const wait =
+            e instanceof Error && "retrySeconds" in e
+              ? e.retrySeconds
+              : undefined;
+          dispatch({
+            type: "failed",
+            error: publicCode(e),
+            retrySeconds:
+              typeof wait === "number" && Number.isSafeInteger(wait) && wait > 0
+                ? wait
+                : undefined,
+          });
+        }
+      } finally {
+        if (requests.finish(signal) && !quiet) dispatch({ type: "end" });
+      }
+    },
+    [requests, dispatch, accountId, modelId, managing, choose],
+  );
+  return { requests, failures, run };
+}

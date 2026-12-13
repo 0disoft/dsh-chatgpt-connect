@@ -171,8 +171,17 @@ test("saving a preset leaves the model untouched, stale options fail and removed
     async () => Response.json({ models }),
   );
   c.options = () => p.options("work");
-  const edit = (op: string, value: string) =>
-    updateModel(op, "a", value, { id: "work" }, p, c);
+  const edit = (op: "configure" | "preset" | "delete-preset", value: string) =>
+    updateModel(
+      op === "configure"
+        ? { domain: "modelSettings", op, modelId: "a", options: value }
+        : op === "preset"
+          ? { domain: "presets", op, modelId: "a", preset: value }
+          : { domain: "presets", op, modelId: "a", name: value },
+      { id: "work" },
+      p,
+      c,
+    );
   await c.snapshot();
   await edit(
     "preset",
@@ -234,9 +243,12 @@ test("editing and copying presets preserves notes, prevents collisions and rolls
   await c.snapshot();
   const edit = (model: string, data: object) =>
     updateModel(
-      "edit-preset",
-      model,
-      JSON.stringify(data),
+      {
+        domain: "presets",
+        op: "edit-preset",
+        modelId: model,
+        preset: JSON.stringify(data),
+      },
       { id: "work" },
       p,
       c,
@@ -328,7 +340,12 @@ test("catalog changes report incompatible defaults and repair preserves supporte
   assert.deepEqual(impact.incompatible.map((m) => m.model).sort(), ["a", "b"]);
   assert.equal(prefs.options("work").get("a")?.context, 900);
   const repair = (id: string) =>
-    updateModel("repair", id, undefined, panel, prefs, c);
+    updateModel(
+      { op: "repair", domain: "modelSettings", modelId: id },
+      panel,
+      prefs,
+      c,
+    );
   await repair("a");
   assert.equal(prefs.options("work").get("a")?.context, undefined);
   assert.equal(prefs.options("work").get("a")?.effort, "high");
