@@ -1,3 +1,4 @@
+import { runChecks, type Plan } from "./batch.ts";
 import { panelRequests, confirmProfile } from "./requests.ts";
 import {
   requestHeaders,
@@ -17,11 +18,20 @@ export async function send<A extends Action>(
   label = "",
   showAccounts = false,
   since?: number,
+  checkContext?: string,
 ): Promise<Reply<A>> {
   const r = await fetch("./chatgpt-connect/settings", {
     method: "POST",
     signal,
-    headers: requestHeaders(op, accountId, target, label, showAccounts, since),
+    headers: requestHeaders(
+      op,
+      accountId,
+      target,
+      label,
+      showAccounts,
+      since,
+      checkContext,
+    ),
     cache: "no-store",
     redirect: "error",
   });
@@ -120,5 +130,59 @@ export function usePanelActions(
     },
     [requests, dispatch, accountId, modelId, managing, choose],
   );
-  return { requests, failures, run };
+  async function batch(
+    plan: Plan,
+    checkContext: string,
+    caller: AbortSignal,
+    progress: (n: number) => void,
+  ) {
+    const owner = requests.start(false);
+    if (!owner) return false;
+    const signal = AbortSignal.any([owner, caller]);
+    const op = plan.kind === "tool" ? "test-tool" : "test";
+    dispatch({ type: "begin", op });
+    try {
+      await runChecks(
+        plan,
+        signal,
+        (action, id) =>
+          send(
+            action,
+            signal,
+            accountId,
+            id,
+            "",
+            managing,
+            undefined,
+            checkContext,
+          ),
+        (data, n) => {
+          dispatch({
+            type: "result",
+            op: "local",
+            data: { ...data, verified: undefined },
+            quiet: false,
+          });
+          progress(n);
+        },
+      );
+      return true;
+    } catch (error) {
+      if (!signal.aborted)
+        dispatch({
+          type: "failed",
+          error: publicCode(error),
+          retrySeconds:
+            error instanceof Error &&
+            "retrySeconds" in error &&
+            typeof error.retrySeconds === "number"
+              ? error.retrySeconds
+              : undefined,
+        });
+      return false;
+    } finally {
+      if (requests.finish(owner)) dispatch({ type: "end" });
+    }
+  }
+  return { requests, failures, run, batch };
 }

@@ -31,6 +31,7 @@ type Host = {
   logger: { warn: (message: string) => void };
 };
 
+import { moduleVersion } from "./platform.ts";
 import { compatibility } from "./harness.ts";
 export { compatibility };
 export class ConnectAdapter extends LlmAdapter {
@@ -178,6 +179,12 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
 
   if (config.mode === "mock" || config.mode === "disconnected") return;
   const prefs = preferences(undefined, true);
+  const version = moduleVersion(
+    import.meta.resolve("@deepseek-ai/dsh-llm"),
+    "@deepseek-ai/dsh-llm",
+  );
+  if (version)
+    catalog.checks.store = prefs.probeStore(binding.accountId, version);
   const revisions = new RevisionFeed(
     () => prefs.revision(binding.accountId),
     binding.accountId,

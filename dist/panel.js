@@ -126,7 +126,7 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
                 case "test": {
                     if (!command.modelId)
                         return invalid();
-                    return await probe(command.op, command.modelId, signal);
+                    return await probe(command.op, command.modelId, signal, command.checkContext);
                 }
                 default:
                     command.op;

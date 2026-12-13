@@ -542,6 +542,23 @@ try {
   await click("Test response");
   await visible("Response verified");
   await visible("Recent");
+  const matrix = page.locator(".cg-capabilities").first();
+  await matrix.locator("summary").click();
+  await matrix.getByText("Maximum requests: 0").waitFor();
+  const sol = matrix.locator("tbody tr").filter({ hasText: "gpt-6.3-sol" });
+  await sol.getByText("Passed", { exact: true }).waitFor();
+  await sol.getByText("Declared", { exact: true }).waitFor();
+  await sol.getByRole("checkbox").check();
+  const runBatch = matrix.getByRole("button", {
+    name: "Check selected models",
+  });
+  assert.ok(await runBatch.isDisabled());
+  await matrix.getByRole("combobox").selectOption("tool");
+  await matrix.getByText("Maximum requests: 2").waitFor();
+  page.once("dialog", (d) => d.dismiss());
+  await runBatch.click();
+  assert.equal(external.usage("work").totals.requests, 1);
+  await matrix.locator("summary").click();
   const usage = page.locator(".cg-usage").first();
   assert.ok(summaries > 0);
   assert.equal(detailReads, 0);
@@ -657,6 +674,43 @@ try {
     .getByText(/응답 확인 통과 · 도구 통과/)
     .waitFor();
   console.log("Web tool round trip and request accounting passed");
+  await matrix.locator("summary").click();
+  await matrix.getByText("최대 요청 횟수 0회").waitFor();
+  await matrix.getByLabel("완료된 검사도 다시 실행").check();
+  await matrix.getByText("최대 요청 횟수 2회").waitFor();
+  // Hold the first check before it reaches Harness, then cancel the queue.
+  const pattern = "**/chatgpt-connect/settings";
+  const held = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const pause = async (route) => {
+    if (route.request().headers()["x-connect-action"] !== "test-tool")
+      return route.fallback();
+    held.resolve();
+    await release.promise;
+    await route.abort().catch(() => {});
+  };
+  await page.route(pattern, pause);
+  page.once("dialog", (d) => d.accept());
+  await matrix.getByRole("button", { name: "선택 모델 검사" }).click();
+  try {
+    await matrix.getByRole("button", { name: "취소", exact: true }).waitFor();
+    await Promise.race([
+      held.promise,
+      sleep(5000).then(() => assert.fail("No batch request")),
+    ]);
+    await matrix.getByRole("button", { name: "취소", exact: true }).click();
+    await matrix.getByText(/검사 중단.*0\/1/).waitFor();
+    assert.equal(external.usage("work").totals.requests, 2);
+  } finally {
+    release.resolve();
+    await page.unroute(pattern, pause);
+  }
+  page.once("dialog", (d) => d.accept());
+  await matrix.getByRole("button", { name: "선택 모델 검사" }).click();
+  await matrix.getByRole("status").filter({ hasText: "1/1" }).waitFor();
+  assert.equal(external.usage("work").totals.requests, 4);
+  await matrix.locator("summary").click();
+  console.log("Batch cost, skip, confirmation, recheck and accounting passed");
   external.configure("work", "gpt-6.3-sol", {
     context: 900000,
     effort: "high",

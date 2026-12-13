@@ -385,3 +385,35 @@
   color: inherit;
   text-decoration: underline;
 }
+.cgpc .cg-capabilities {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.cgpc .cg-table {
+  max-height: 24rem;
+  overflow: auto;
+}
+.cgpc .cg-table table {
+  width: 100%;
+  min-width: 640px;
+  border-spacing: 0;
+  font-size: 13px;
+}
+.cgpc .cg-table :is(th, td) {
+  text-align: start;
+  vertical-align: top;
+  padding: 8px;
+  border-bottom: 1px solid #8884;
+}
+.cgpc .cg-table tbody th {
+  min-width: 130px;
+  max-width: 190px;
+}
+.cgpc .cg-table small {
+  display: block;
+  opacity: 0.8;
+  font-weight: 400;
+}
+.cgpc .cg-capabilities input {
+  margin-inline-end: 6px;
+}

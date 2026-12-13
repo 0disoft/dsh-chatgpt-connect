@@ -133,6 +133,7 @@ async function diagnostics(command, args, explicit) {
         const binding = await selected(explicit);
         host.provider = profileDirectory() && !explicit ? "configured" : "unknown";
         const catalog = new Catalog(binding.session);
+        catalog.checks.store = prefs.probeStore(binding.accountId, dsh.version);
         catalog.onDiscovery = (models) => prefs.observeCatalog(binding.accountId, models);
         catalog.options = () => prefs.options(binding.accountId);
         catalog.onAttempt = recorder(prefs, binding.accountId, (message) => console.error(message));

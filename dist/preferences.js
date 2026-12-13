@@ -98,6 +98,49 @@ export function preferences(dir, persistent = false) {
                 }
             }
         },
+        probeStore(id, host) {
+            slotId(id);
+            return {
+                host,
+                load: () => use((db) => db
+                    .prepare("SELECT model,kind,scope,host,raw,effective,passed,at FROM model_checks WHERE id=?")
+                    .all(id)
+                    .flatMap((row) => {
+                    const { kind, model, scope, host, raw, effective, passed, at } = row;
+                    if ((kind !== "text" && kind !== "tool") ||
+                        typeof model !== "string" ||
+                        typeof host !== "string" ||
+                        typeof scope !== "string" ||
+                        typeof raw !== "string" ||
+                        typeof effective !== "string" ||
+                        typeof at !== "number" ||
+                        !Number.isSafeInteger(at) ||
+                        (passed !== 0 && passed !== 1))
+                        return [];
+                    return [
+                        {
+                            kind,
+                            model,
+                            scope,
+                            host,
+                            raw,
+                            effective,
+                            passed: passed === 1,
+                            at,
+                        },
+                    ];
+                })),
+                save: (row) => use((db) => transaction(db, () => {
+                    db.prepare("INSERT OR REPLACE INTO model_checks(id,model,kind,scope,host,raw,effective,passed,at) VALUES(?,?,?,?,?,?,?,?,?)").run(id, row.model, row.kind, row.scope, host, row.raw, row.effective, Number(row.passed), row.at);
+                    ops.bump(db, id);
+                })),
+                discard: (rows) => use((db) => transaction(db, () => {
+                    const remove = db.prepare("DELETE FROM model_checks WHERE id=? AND model=? AND kind=? AND scope=? AND host=? AND raw=? AND effective=? AND at=?");
+                    for (const row of rows)
+                        remove.run(id, row.model, row.kind, row.scope, row.host, row.raw, row.effective, row.at);
+                })),
+            };
+        },
         recordingIssue: (id) => issues.get(id),
         usage: (id, days = defaultUsageDays, now = Date.now(), detail = true) => use((db) => transaction(db, () => report(db, slotId(id), days, now, detail, issues.get(id)))),
         clearUsage: (id) => use((db) => {
@@ -126,6 +169,7 @@ export function preferences(dir, persistent = false) {
                     "local_limits",
                     "model_presets",
                     "catalog_history",
+                    "model_checks",
                     "usage_daily",
                 ])
                     if (db.prepare("DELETE FROM " + table + " WHERE id=?").run(id).changes)

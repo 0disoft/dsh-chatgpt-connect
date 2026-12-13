@@ -35,6 +35,7 @@ export function panelViews(
     const status = await session.status();
     const base: View = {
       revision,
+      checkHost: catalog.checks.store?.host,
       connected: status.connected,
       pending,
       models: [],
@@ -48,6 +49,7 @@ export function panelViews(
     base.account = status.account;
     try {
       const result = await catalog.snapshot(force, signal, local);
+      base.checkContext = catalog.checks.context;
       if (!result.auth) return { connected: false, pending, models: [] };
       Object.assign(base, modelView(catalog, prefs, panel, result.models));
       base.updated = catalog.updated;
@@ -98,12 +100,14 @@ export function panelViews(
     op: "test" | "test-tool",
     model: string,
     signal?: AbortSignal,
+    checkContext?: string,
   ) {
     const verified = await checkModel(
       catalog,
       model,
       op === "test-tool",
       signal,
+      checkContext,
     );
     const current = await view(false, signal);
     const checkedAt =

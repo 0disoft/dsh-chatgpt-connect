@@ -30,6 +30,8 @@ export async function* generate(catalog, options, prepared) {
             if (saved)
                 return;
             saved = true;
+            if (!prepared?.probe)
+                catalog.checks.observe(auth.scope, model, outcome);
             try {
                 catalog.onAttempt?.(modelId, {
                     requestId: randomUUID(),

@@ -69,17 +69,25 @@ function migrate(db: DatabaseSync) {
       .prepare("SELECT version FROM connect_schema")
       .get()?.version;
     if (version !== 2) throw Error("DATABASE_VERSION");
-    return version;
+    // Additive probe storage must remain readable by 0.28 and 0.29.
+    return db
+      .prepare(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='model_checks'",
+      )
+      .get()
+      ? 3
+      : 2;
   }
-  if (current() === 2) return;
+  if (current() === 3) return;
   transaction(db, () => {
     const version = current();
-    if (version === 2) return;
+    if (version === 3) return;
     if (version === 0) installBase(db);
-    db.exec(
-      performanceSchema +
-        operationalSchema +
-        `
+    if (version < 2)
+      db.exec(
+        performanceSchema +
+          operationalSchema +
+          `
 CREATE TABLE usage_receipts(
  id TEXT NOT NULL, request TEXT NOT NULL, day TEXT NOT NULL, model TEXT NOT NULL,
  PRIMARY KEY(id,request)) WITHOUT ROWID;
@@ -89,7 +97,12 @@ CREATE TRIGGER clear_receipts AFTER DELETE ON usage_daily BEGIN
 END;
 CREATE TABLE connect_schema(version INTEGER PRIMARY KEY);
 INSERT INTO connect_schema VALUES(2);`,
-    );
+      );
+    db.exec(`CREATE TABLE IF NOT EXISTS model_checks(
+      id TEXT NOT NULL, model TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('text','tool')),
+      scope TEXT NOT NULL, host TEXT NOT NULL, raw TEXT NOT NULL, effective TEXT NOT NULL,
+      passed INTEGER NOT NULL CHECK(passed IN (0,1)), at INTEGER NOT NULL,
+      PRIMARY KEY(id,model,kind)) WITHOUT ROWID;`);
   });
 }
 

@@ -16,6 +16,7 @@ export function panelViews(auth, catalog, manager, registered, flow, prefs, pane
         const status = await session.status();
         const base = {
             revision,
+            checkHost: catalog.checks.store?.host,
             connected: status.connected,
             pending,
             models: [],
@@ -29,6 +30,7 @@ export function panelViews(auth, catalog, manager, registered, flow, prefs, pane
         base.account = status.account;
         try {
             const result = await catalog.snapshot(force, signal, local);
+            base.checkContext = catalog.checks.context;
             if (!result.auth)
                 return { connected: false, pending, models: [] };
             Object.assign(base, modelView(catalog, prefs, panel, result.models));
@@ -65,8 +67,8 @@ export function panelViews(auth, catalog, manager, registered, flow, prefs, pane
             },
         };
     }
-    async function probe(op, model, signal) {
-        const verified = await checkModel(catalog, model, op === "test-tool", signal);
+    async function probe(op, model, signal, checkContext) {
+        const verified = await checkModel(catalog, model, op === "test-tool", signal, checkContext);
         const current = await view(false, signal);
         const checkedAt = catalog.checks.get(model)?.[op === "test-tool" ? "tool" : "text"]?.at;
         if (checkedAt === undefined)

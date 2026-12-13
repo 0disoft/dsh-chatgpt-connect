@@ -84,6 +84,7 @@ export function useConnection(compact: boolean, host?: HostLocale) {
     pending,
     busy,
     run,
+    batch: actions.batch,
     expanded,
     expand,
     notice,

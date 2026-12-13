@@ -1,5 +1,11 @@
 # Changes
 
+## 0.30.0
+
+- Persist completed response and tool checks locally with account, capability, effective setting and Harness version checks.
+- Compare advertised image input, effective context, verified results and recent non-test activity.
+- Run selected checks sequentially with an explicit request ceiling, optional rechecks, progress and cancellation.
+
 ## 0.29.0
 
 - Route existing settings requests through account, catalog, model settings, preset, usage and diagnostic commands. Older panels keep the same headers.

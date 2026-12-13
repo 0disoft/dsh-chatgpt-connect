@@ -2,16 +2,20 @@ import { createAssistantMessage, createToolResultMessage, } from "@deepseek-ai/d
 import { provider } from "./catalog.js";
 import { generate } from "./responses.js";
 // Never run model-supplied code. The only tool result is a fresh random marker.
-export async function checkModel(catalog, model, tool = false, caller) {
+export async function checkModel(catalog, model, tool = false, caller, expectedContext) {
     const marker = "OK-" + crypto.randomUUID().slice(0, 8);
     const deadline = AbortSignal.timeout(tool ? 120000 : 60000);
     const signal = caller ? AbortSignal.any([caller, deadline]) : deadline;
     const { auth, model: info } = await catalog.resolve(model, signal);
     const raw = catalog.advertised(model);
-    if (!raw)
+    if (!raw ||
+        (expectedContext !== undefined &&
+            expectedContext !== catalog.checks.context))
         throw Error("SESSION_CHANGED");
     const complete = catalog.checks.begin(raw, info, tool ? "tool" : "text");
-    return complete(await probe());
+    const passed = await probe();
+    signal.throwIfAborted();
+    return complete(passed);
     async function probe() {
         const options = {
             provider,
@@ -52,6 +56,7 @@ export async function checkModel(catalog, model, tool = false, caller) {
             const calls = [];
             for await (const c of generate(catalog, options, {
                 scope: auth.scope,
+                probe: true,
                 model: info,
             })) {
                 if (c.type === "text-delta")

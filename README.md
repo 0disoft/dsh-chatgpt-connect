@@ -4,7 +4,7 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [简体中文](docs/zh-Hans.md) · [हिन्दी](docs/hi.md) · [Español](docs/es.md) · [Français](docs/fr.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.29.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.30.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -22,7 +22,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.29.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.30.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
@@ -121,7 +121,9 @@ Argument fragments stream as progress. The adapter verifies the offered name, ID
 
 ### Choosing models
 
-Select a test model to compare advertised capabilities and effective defaults. **Test response** uses one request. **Test tool call** uses up to two plan requests after confirmation. It checks a simulated function call and a random result marker without executing generated code. A mismatch is a failed check, not proof that a model lacks tool support. The panel keeps the last completed text and tool results separately in memory for this profile. Changing accounts, capabilities or effective settings clears affected results. Restarting Harness clears the history. CLI tests run separately.
+Select a test model to compare advertised capabilities and effective defaults. **Test response** uses one request. **Test tool call** uses up to two plan requests after confirmation. It checks a simulated function call and a random result marker without executing generated code. A mismatch is a failed check, not proof that a model lacks tool support. The CLI and panel share the latest completed text and tool checks for the registration in local SQLite. Restarting Harness preserves results. Changing the account session, advertised capabilities, effective settings or Harness version invalidates affected results. Forgetting the registration deletes them. Results are excluded from settings backups.
+
+Open **Compare capabilities and run checks** to see catalog image support, effective context, dated checks and recent non-test activity in this running session. Select models and one check type. Completed checks, including mismatches, are skipped unless you opt to repeat them. Review the maximum request count before confirming. Checks run sequentially and stop on request errors. Cancelling aborts the current request and prevents further checks. Requests already sent may count toward your plan.
 
 Under **Model settings**, enter a task name and save up to 32 presets per registration. Saving keeps current defaults. **Apply preset** updates context and reasoning defaults for the specified model and selects it for the connection test. Choose your chat model in Harness separately. Use **Edit preset** to rename, change the target or edit the optional description (up to 160 characters). **Duplicate preset** saves a separate copy. Names must be unique when editing or copying. Review unsupported values before moving to another model. **Review saved settings** removes incompatible overrides only after confirmation. Removed models stay available for preset reassignment or deletion. The latest catalog comparison shows changes between the last two distinct successful lists, including advertised context, reasoning options and image support. Local caps do not affect this comparison.
 
@@ -207,8 +209,8 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 Windows support awaits native CI and desktop validation. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.29.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.29.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.30.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.30.0.tgz"
 ```
 
 Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
@@ -267,7 +269,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.29.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.30.0.tgz"
 dsh --profile demo --dump-config
 ```
 

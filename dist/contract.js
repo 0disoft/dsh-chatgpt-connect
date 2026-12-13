@@ -48,11 +48,12 @@ export function valueChannel(op) {
 export function usesSelectedModel(op) {
     return "selected" in actions[op];
 }
-export function requestHeaders(op, account, target = "", label = "", list = false, since) {
+export function requestHeaders(op, account, target = "", label = "", list = false, since, checkContext) {
     const model = actions[op].target === "model";
     return {
         "x-chatgpt-connect": "1",
         "x-connect-action": op,
+        ...(checkContext ? { "x-connect-check-context": checkContext } : {}),
         ...(since === undefined ? {} : { "x-connect-since": String(since) }),
         "x-connect-account": account,
         "x-connect-model": model ? encodeURIComponent(target) : "",
@@ -86,6 +87,11 @@ export function parseRequest(headers, account) {
         invalid();
     if (op !== "status" && op !== "doctor" && read("account") !== account)
         throw Error("SESSION_CHANGED");
+    const checkContext = read("check-context");
+    if (checkContext &&
+        (!usesSelectedModel(op) ||
+            !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(checkContext)))
+        invalid();
     const rawSince = read("since");
     if (rawSince &&
         (op !== "revision" ||
@@ -124,6 +130,7 @@ export function parseRequest(headers, account) {
         label,
         settings,
         list: list === "1",
+        ...(checkContext ? { checkContext } : {}),
         ...(rawSince ? { since: Number(rawSince) } : {}),
     };
 }
@@ -169,7 +176,7 @@ export function compatibleOptions(model, saved) {
     };
 }
 // The wire fields are kept at this boundary for older Harness panels.
-export function domainCommand({ op, model, target, label, settings, since, }) {
+export function domainCommand({ op, model, target, label, settings, since, checkContext, }) {
     switch (op) {
         case "revision":
             return { domain: "catalog", op, since };
@@ -225,7 +232,12 @@ export function domainCommand({ op, model, target, label, settings, since, }) {
             return { domain: "presets", op, modelId: model, preset: label };
         case "test":
         case "test-tool":
-            return { domain: "diagnostics", op, modelId: model };
+            return {
+                domain: "diagnostics",
+                op,
+                modelId: model,
+                checkContext,
+            };
         case "doctor":
             return { domain: "diagnostics", op };
         default:

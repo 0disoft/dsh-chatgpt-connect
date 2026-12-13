@@ -13,15 +13,23 @@ export async function checkModel(
   model: string,
   tool = false,
   caller?: AbortSignal,
+  expectedContext?: string,
 ) {
   const marker = "OK-" + crypto.randomUUID().slice(0, 8);
   const deadline = AbortSignal.timeout(tool ? 120000 : 60000);
   const signal = caller ? AbortSignal.any([caller, deadline]) : deadline;
   const { auth, model: info } = await catalog.resolve(model, signal);
   const raw = catalog.advertised(model);
-  if (!raw) throw Error("SESSION_CHANGED");
+  if (
+    !raw ||
+    (expectedContext !== undefined &&
+      expectedContext !== catalog.checks.context)
+  )
+    throw Error("SESSION_CHANGED");
   const complete = catalog.checks.begin(raw, info, tool ? "tool" : "text");
-  return complete(await probe());
+  const passed = await probe();
+  signal.throwIfAborted();
+  return complete(passed);
   async function probe() {
     const options: GenerateOptions = {
       provider,
@@ -63,6 +71,7 @@ export async function checkModel(
       const calls: ToolCallBlock[] = [];
       for await (const c of generate(catalog, options, {
         scope: auth.scope,
+        probe: true,
         model: info,
       })) {
         if (c.type === "text-delta") answer += c.text;

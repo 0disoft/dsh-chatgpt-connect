@@ -1,3 +1,4 @@
+import { Capabilities } from "./Capabilities.tsx";
 import { ConnectionTest } from "./ConnectionTest.tsx";
 import { ModelRows } from "./ModelRows.tsx";
 import { useState, useMemo } from "react";
@@ -11,6 +12,7 @@ export function Models({
   active,
   disabled,
   run,
+  batch,
   query,
   filter,
   list: matching,
@@ -120,6 +122,7 @@ export function Models({
                 <small>{t("models.period")}</small>
               </details>
               <ModelRows {...{ list, t, state, disabled, choose, tell, run }} />
+              <Capabilities {...{ state, t, disabled, batch }} />
               <ConnectionTest
                 {...{ t, selected, disabled, state, choose, tell, run }}
               />

@@ -16,7 +16,7 @@ export { payload, decode };
 export async function* generate(
   catalog: Catalog,
   options: GenerateOptions,
-  prepared?: { scope: string; model: LlmResolvedModelInfo },
+  prepared?: { scope: string; model: LlmResolvedModelInfo; probe?: boolean },
 ): AsyncGenerator<StreamChunk> {
   const leave = catalog.enter();
   try {
@@ -49,6 +49,7 @@ export async function* generate(
     function save(outcome: Attempt["outcome"]) {
       if (saved) return;
       saved = true;
+      if (!prepared?.probe) catalog.checks.observe(auth.scope, model, outcome);
       try {
         catalog.onAttempt?.(modelId, {
           requestId: randomUUID(),

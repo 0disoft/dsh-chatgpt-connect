@@ -88,7 +88,7 @@ export class Catalog {
   reconfigure(revision?: number) {
     if (this.original) {
       const models = this.project(this.original, true, revision);
-      this.checks.reconcile(this.byId, models);
+      this.checks.reconcile(this.byId, models, this.identity.scope);
       this.cache.models = models;
       this.notify();
     }
@@ -222,7 +222,7 @@ export class Catalog {
       const models = this.project(original);
       this.original = original;
       this.byId = new Map(original.map((m) => [m.id, m]));
-      this.checks.reconcile(this.byId, models);
+      this.checks.reconcile(this.byId, models, this.identity.scope);
       if (this.cache.store(models)) this.notify();
       return { auth: current, models };
     } catch (error) {

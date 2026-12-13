@@ -12,6 +12,7 @@ export { route };
 export const name = "dsh-chatgpt-connect";
 export const inject = ["llm"];
 export const mockId = "chatgpt-connect-mock";
+import { moduleVersion } from "./platform.js";
 import { compatibility } from "./harness.js";
 export { compatibility };
 export class ConnectAdapter extends LlmAdapter {
@@ -133,6 +134,9 @@ export function apply(ctx, config = {}) {
     if (config.mode === "mock" || config.mode === "disconnected")
         return;
     const prefs = preferences(undefined, true);
+    const version = moduleVersion(import.meta.resolve("@deepseek-ai/dsh-llm"), "@deepseek-ai/dsh-llm");
+    if (version)
+        catalog.checks.store = prefs.probeStore(binding.accountId, version);
     const revisions = new RevisionFeed(() => prefs.revision(binding.accountId), binding.accountId);
     catalog.revision = () => revisions.sample();
     catalog.attachments = () => ctx.get?.("attachments");

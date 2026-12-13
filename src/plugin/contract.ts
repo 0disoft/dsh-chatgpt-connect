@@ -12,6 +12,8 @@ export type ProbeResults = Partial<
 export interface View {
   incompatible?: { model: string; context?: number; effort?: string }[];
   revision?: number;
+  checkHost?: string;
+  checkContext?: string;
   presets?: import("./operations.ts").Preset[];
   changes?: import("./operations.ts").Changes;
   accountId?: string;
@@ -38,6 +40,8 @@ export interface View {
     context?: number;
     limit?: number;
     image: boolean;
+    declaredImage?: boolean;
+    observed?: { at: number; outcome: import("./meter.ts").Attempt["outcome"] };
     defaultEffort?: string;
     checks?: ProbeResults;
     cap?: number;
@@ -128,11 +132,13 @@ export function requestHeaders(
   label = "",
   list = false,
   since?: number,
+  checkContext?: string,
 ) {
   const model = actions[op].target === "model";
   return {
     "x-chatgpt-connect": "1",
     "x-connect-action": op,
+    ...(checkContext ? { "x-connect-check-context": checkContext } : {}),
     ...(since === undefined ? {} : { "x-connect-since": String(since) }),
     "x-connect-account": account,
     "x-connect-model": model ? encodeURIComponent(target) : "",
@@ -166,6 +172,13 @@ export function parseRequest(
   if (!isAction(op)) invalid();
   if (op !== "status" && op !== "doctor" && read("account") !== account)
     throw Error("SESSION_CHANGED");
+  const checkContext = read("check-context");
+  if (
+    checkContext &&
+    (!usesSelectedModel(op) ||
+      !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(checkContext))
+  )
+    invalid();
   const rawSince = read("since");
   if (
     rawSince &&
@@ -207,6 +220,7 @@ export function parseRequest(
     label,
     settings,
     list: list === "1",
+    ...(checkContext ? { checkContext } : {}),
     ...(rawSince ? { since: Number(rawSince) } : {}),
   };
 }
@@ -292,7 +306,11 @@ export function domainCommand({
   label,
   settings,
   since,
-}: Pick<Command, "op" | "model" | "target" | "label" | "settings" | "since">) {
+  checkContext,
+}: Pick<
+  Command,
+  "checkContext" | "op" | "model" | "target" | "label" | "settings" | "since"
+>) {
   switch (op) {
     case "revision":
       return { domain: "catalog", op, since } as const;
@@ -348,7 +366,12 @@ export function domainCommand({
       return { domain: "presets", op, modelId: model, preset: label } as const;
     case "test":
     case "test-tool":
-      return { domain: "diagnostics", op, modelId: model } as const;
+      return {
+        domain: "diagnostics",
+        op,
+        modelId: model,
+        checkContext,
+      } as const;
     case "doctor":
       return { domain: "diagnostics", op } as const;
     default:

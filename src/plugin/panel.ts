@@ -168,7 +168,12 @@ export function controls(
         case "test-tool":
         case "test": {
           if (!command.modelId) return invalid();
-          return await probe(command.op, command.modelId, signal);
+          return await probe(
+            command.op,
+            command.modelId,
+            signal,
+            command.checkContext,
+          );
         }
         default:
           command.op satisfies never;

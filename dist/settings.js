@@ -51,6 +51,8 @@ export function modelView(catalog, prefs, panel, models) {
         const opt = values?.get(m.id);
         return {
             checks: catalog.checks.get(m.id),
+            declaredImage: !!raw?.inputModalities?.includes("image"),
+            observed: catalog.checks.observed(m.id),
             limit: raw?.context?.contextWindow,
             image: images && !!m.inputModalities?.includes("image"),
             defaultEffort: raw?.reasoning?.defaultEffort,
