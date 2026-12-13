@@ -91,12 +91,11 @@ export function snapshot(db, id, p, withUsage) {
     validate(data, withUsage);
     return data;
 }
-export function restore(db, id, input, apply, withUsage, current, options = {}) {
+export function restore(db, id, input, apply, withUsage, current, options = {}, cutoff = historyStart()) {
     validate(input, withUsage);
     const data = input;
     const before = readSnapshot(db, id, current, false);
     const plan = planRestore(before, data, withUsage, options);
-    const cutoff = historyStart();
     const history = withUsage ? data.usage.usage_daily : undefined;
     const usage = history
         ? {

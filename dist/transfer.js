@@ -1,3 +1,4 @@
+import { historyStart } from "./usage-period.js";
 import { createHash } from "node:crypto";
 import { backupLimit, validate, requireValid, } from "./backup-format.js";
 import { restore, snapshot } from "./backup.js";
@@ -148,7 +149,9 @@ export function transfer(db, id, read, request, models) {
     const revision = db
         .prepare("SELECT revision FROM settings_revision WHERE id=?")
         .get(id)?.revision;
+    const cutoff = usage ? historyStart() : undefined;
     const token = hash([
+        cutoff,
         id,
         revision,
         before,
@@ -165,7 +168,7 @@ export function transfer(db, id, read, request, models) {
     const summary = restore(db, id, data, applied, usage, read(db, id), {
         only,
         merge,
-    });
+    }, cutoff);
     if (applied) {
         if (last)
             db.prepare("DELETE FROM restore_history WHERE id=? AND seq=?").run(id, last.seq);

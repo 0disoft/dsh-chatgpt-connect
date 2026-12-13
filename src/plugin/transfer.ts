@@ -1,3 +1,4 @@
+import { historyStart } from "./usage-period.ts";
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { IncomingMessage } from "node:http";
@@ -206,7 +207,9 @@ export function transfer(
   const revision = db
     .prepare("SELECT revision FROM settings_revision WHERE id=?")
     .get(id)?.revision;
+  const cutoff = usage ? historyStart() : undefined;
   const token = hash([
+    cutoff,
     id,
     revision,
     before,
@@ -219,10 +222,19 @@ export function transfer(
   ]);
   const applied = request.confirm !== undefined;
   if (applied && token !== request.confirm) throw Error("RESTORE_CHANGED");
-  const summary = restore(db, id, data, applied, usage, read(db, id), {
-    only,
-    merge,
-  });
+  const summary = restore(
+    db,
+    id,
+    data,
+    applied,
+    usage,
+    read(db, id),
+    {
+      only,
+      merge,
+    },
+    cutoff,
+  );
   if (applied) {
     if (last)
       db.prepare("DELETE FROM restore_history WHERE id=? AND seq=?").run(

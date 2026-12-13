@@ -142,12 +142,12 @@ export function restore(
   withUsage: boolean,
   current: Preferences,
   options: RestoreOptions = {},
+  cutoff = historyStart(),
 ) {
   validate(input, withUsage);
   const data = input;
   const before = readSnapshot(db, id, current, false);
   const plan = planRestore(before, data, withUsage, options);
-  const cutoff = historyStart();
   const history = withUsage ? data.usage!.usage_daily : undefined;
   const usage = history
     ? {

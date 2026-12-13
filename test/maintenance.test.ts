@@ -843,3 +843,40 @@ test("usage replacement supports undo and clearing usage removes matching snapsh
   p.clearUsage("work");
   assert.deepEqual(p.history("work"), []);
 });
+
+test("usage confirmation expires when the retained window changes at UTC midnight", (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: Date.parse("2026-12-14T23:59:59Z"),
+  });
+  const { p } = setup(t);
+  p.record(
+    "source",
+    "old",
+    { stage: "idle", outcome: "completed", elapsedMs: 20 },
+    Date.parse("2026-11-15T10:00:00Z"),
+  );
+  const op = {
+    op: "import",
+    file: p.backup("source", true),
+    only: "usage",
+    merge: false,
+  } as const;
+  const before = p.backup("work", true);
+  const preview = p.transfer("work", op, []);
+  assert.deepEqual(preview.usage, { before: 1, after: 1, expired: 0 });
+  t.mock.timers.tick(1000);
+  assert.throws(
+    () => p.transfer("work", { ...op, confirm: preview.token }, []),
+    /RESTORE_CHANGED/,
+  );
+  assert.deepEqual(p.backup("work", true), before);
+  assert.deepEqual(p.history("work"), []);
+  const fresh = p.transfer("work", op, []);
+  assert.deepEqual(fresh.usage, { before: 1, after: 0, expired: 1 });
+  assert.equal(
+    p.transfer("work", { ...op, confirm: fresh.token }, []).applied,
+    true,
+  );
+  assert.equal(p.usage("work").totals.requests, 0);
+});
