@@ -1,3 +1,4 @@
+import { hints } from "./errors.js";
 import { translator, resolveLocale } from "./locale.js";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, linkSync, unlinkSync, lstatSync, } from "node:fs";
@@ -116,17 +117,26 @@ export async function listen(host, timeout = 600000, existing, signal) {
                 u.origin !== origin ||
                 u.pathname !== "/auth/callback" ||
                 p.get("state") !== pending.state ||
-                ["state", "code", "client_id", "error"].some((k) => p.getAll(k).length > 1)) {
+                ["state", "code", "client_id", "error", "error_code"].some((k) => p.getAll(k).length > 1)) {
                 res.writeHead(400).end(t("잘못된 콜백입니다.", "Invalid callback"));
                 return;
             }
             const client = p.get("client_id") ?? existing, code = p.get("code");
             if (p.has("error") ||
+                p.has("error_code") ||
                 !client ||
                 (existing && client !== existing) ||
                 client === dynamic ||
                 !/^[A-Za-z0-9._-]{1,256}$/.test(client) ||
                 !code) {
+                // The consent page may never redirect. Only classify an explicit callback code.
+                const residency = [p.get("error"), p.get("error_code")].includes("3p_plan_sharing_residency_restricted");
+                if (residency) {
+                    res.writeHead(400).end(t(...hints.PLAN_RESIDENCY_RESTRICTED));
+                    reject(Error("PLAN_RESIDENCY_RESTRICTED"));
+                    finish();
+                    return;
+                }
                 res
                     .writeHead(400)
                     .end(t("승인을 완료하지 못했습니다. 터미널로 돌아가세요.", "Authorization incomplete. Return to the terminal."));

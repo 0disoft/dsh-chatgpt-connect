@@ -20,12 +20,20 @@ DeepSeek Harness에서 ChatGPT 계정을 브라우저로 연결해 모델을 선
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.25.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.26.0.tgz"
 dsh web --host 127.0.0.1 --port 3081
 ```
 
 3. 설정에서 ChatGPT를 열고 한국어를 선택합니다. ‘ChatGPT로 계속하기’를 눌러 브라우저에서 사용할 계정과 워크스페이스를 확인합니다.
 4. 모델을 동기화하고 채팅에서 `chatgpt-connect` 모델을 선택합니다. 응답 테스트는 요청 한도를 사용하며 기본 모델은 유지됩니다.
+
+연결 가이드에서 설치·공급자, 로그인, 플랜 공유, 모델 탐색, 응답, 도구 호출을 구분해 확인할 수 있습니다. 모델이 목록에 있어도 실제 응답은 미검사일 수 있습니다. 선택한 모델의 응답 검사는 플랜 요청 1회, 도구 검사는 최대 2회를 사용합니다.
+
+## 워크스페이스에서 플랜 공유가 막힐 때
+
+승인 대기 중 **로그인과 플랜 공유 문제 해결**을 엽니다. 브라우저에 데이터 보관 위치 제한이 표시되면 로그인을 취소하고 조직 정책상 허용되는 다른 워크스페이스를 선택하세요. 외부 앱 권한이 있어도 제한될 수 있습니다. 브라우저에서만 오류가 표시되면 플러그인은 승인 대기 상태로 남을 수 있습니다. 인증 콜백으로 해당 코드가 전달된 경우에만 `PLAN_RESIDENCY_RESTRICTED`로 표시합니다. [OpenAI 플랜 공유 안내](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites)
+
+**다시 로그인**은 기존 등록을 사용합니다. 다른 계정은 **계정 추가 및 전환**에서 새 ID로 등록하세요. 계정 연결 초기화와 등록 삭제는 해당 등록을 공유하는 모든 프로필에서 로그아웃하고 설정·프리셋·예산·사용 기록을 지웁니다.
 
 ## 자주 묻는 질문
 
@@ -42,8 +50,8 @@ dsh web --host 127.0.0.1 --port 3081
 PowerShell에서 설치 파일의 SHA256을 확인한 뒤 설치합니다. 설치한 프로필의 CLI에서 `login --browser`를 실행하면 기본 브라우저를 엽니다. Windows 실기기 검증은 아직 진행 전입니다.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.25.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.25.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.26.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.26.0.tgz"
 ```
 
 긴 인증 정보는 암호화한 뒤 자격 증명 관리자에 나눠 저장합니다. 이전 버전은 이 형식을 읽지 못하므로 다운그레이드하기 전에 현재 버전에서 로그아웃하세요. 삭제된 계정을 가리키던 CLI는 자동으로 다른 계정을 사용하지 않습니다. `account use <id>`로 계정을 선택하거나 `account reset`으로 프로필 기본값을 사용하세요.

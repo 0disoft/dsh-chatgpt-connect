@@ -1,3 +1,4 @@
+import { hints } from "./errors.ts";
 import { translator, resolveLocale } from "./locale.ts";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import {
@@ -142,7 +143,7 @@ export async function listen(
           u.origin !== origin ||
           u.pathname !== "/auth/callback" ||
           p.get("state") !== pending.state ||
-          ["state", "code", "client_id", "error"].some(
+          ["state", "code", "client_id", "error", "error_code"].some(
             (k) => p.getAll(k).length > 1,
           )
         ) {
@@ -153,12 +154,23 @@ export async function listen(
           code = p.get("code");
         if (
           p.has("error") ||
+          p.has("error_code") ||
           !client ||
           (existing && client !== existing) ||
           client === dynamic ||
           !/^[A-Za-z0-9._-]{1,256}$/.test(client) ||
           !code
         ) {
+          // The consent page may never redirect. Only classify an explicit callback code.
+          const residency = [p.get("error"), p.get("error_code")].includes(
+            "3p_plan_sharing_residency_restricted",
+          );
+          if (residency) {
+            res.writeHead(400).end(t(...hints.PLAN_RESIDENCY_RESTRICTED));
+            reject(Error("PLAN_RESIDENCY_RESTRICTED"));
+            finish();
+            return;
+          }
           res
             .writeHead(400)
             .end(

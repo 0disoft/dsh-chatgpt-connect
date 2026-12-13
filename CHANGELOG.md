@@ -1,5 +1,11 @@
 # Changes
 
+## 0.26.0
+
+- Separate account access, plan sharing, catalog discovery and optional text and tool checks in setup.
+- Explain workspace restrictions during browser consent and recognize explicit residency errors on the callback.
+- Distinguish reconnecting from adding an account, show masked addresses with aliases and explain shared registration removal in six languages.
+
 ## 0.25.0
 
 - Use English, Korean, Simplified Chinese, Hindi, Spanish or French in settings, CLI help, diagnostics and browser sign-in responses.

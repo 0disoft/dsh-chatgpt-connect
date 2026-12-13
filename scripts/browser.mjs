@@ -160,9 +160,43 @@ try {
   const tab = await popup;
   await page.bringToFront();
   await visible("승인 대기 중");
+  const help = page.locator(".cg-consent");
+  await help.locator("summary").click();
+  await help.getByText(/데이터 보관 위치 제한/).waitFor();
+  assert.match(
+    await help.locator("a").first().getAttribute("href"),
+    /^https:\/\/help.openai.com\//,
+  );
+  assert.equal(await guide.locator("li").count(), 6);
+  assert.equal(
+    await help
+      .locator('a[href^="https://admin.openai.com/external-access"]')
+      .count(),
+    1,
+  );
   await click("로그인 취소");
   await visible("연결 안 됨");
   if (!tab.isClosed()) await tab.close();
+  const request = context.waitForEvent("page");
+  await click("ChatGPT로 계속하기");
+  const blockedTab = await request;
+  await blockedTab.waitForURL("https://auth.openai.com/**");
+  const params = new URL(blockedTab.url()).searchParams;
+  const denied = new URL(params.get("redirect_uri"));
+  assert.equal(denied.hostname, "127.0.0.1");
+  denied.search = new URLSearchParams({
+    state: params.get("state"),
+    error: "access_denied",
+    error_code: "3p_plan_sharing_residency_restricted",
+  }).toString();
+  assert.equal((await fetch(denied, { redirect: "error" })).status, 400);
+  await blockedTab.close();
+  await page.bringToFront();
+  await visible("PLAN_RESIDENCY_RESTRICTED");
+  await guide.getByText("플랜 공유 — 승인되지 않음").waitFor();
+  assert.ok(await help.evaluate((el) => el.open));
+  assert.equal(await store.read(), null);
+  console.log("Workspace restriction and pending help verified");
   for (const [name, lang, status, doctor] of [
     ["简体中文", "zh-Hans", "未连接", "运行诊断"],
     ["हिन्दी", "hi", "डिस्कनेक्ट है", "निदान चलाएँ"],
@@ -210,6 +244,9 @@ try {
   await visible("Connected");
   assert.equal(await guide.evaluate((el) => el.open), false);
   await guide.locator("summary").click();
+  await guide.getByText("Plan sharing — Approved").waitFor();
+  await guide.getByText("Response check — Not tested").waitFor();
+  await guide.getByText("Test tool call — Not tested").waitFor();
   await click("Go to response test");
   assert.equal(await page.locator("button[data-step=test]:focus").count(), 1);
   await guide.locator("summary").click();
@@ -267,6 +304,7 @@ try {
   const draft = await addAccount();
   await page.bringToFront();
   await visible("Awaiting approval");
+  assert.equal(await guide.getByText("Plan sharing — Approved").count(), 1);
   await click("Cancel sign-in");
   if (!draft.isClosed()) await draft.close();
   await visible("Connected");
@@ -313,6 +351,11 @@ try {
   await page.getByRole("textbox", { name: "Alias" }).fill("업무용");
   await click("Save");
   await visible("업무용");
+  await page
+    .locator(".cg-account")
+    .filter({ hasText: "업무용" })
+    .getByText(/d•••@example.com/)
+    .waitFor();
   await click("Favorite GPT-6.3 Sol");
   await page.waitForSelector('.cg-star[aria-pressed="true"]');
   assert.equal(
@@ -593,6 +636,10 @@ try {
   assert.equal(external.usage("work").totals.requests, 2);
   if (process.env.PROBE_PREVIEW)
     await details.screenshot({ path: resolve(process.env.PROBE_PREVIEW) });
+  await guide
+    .locator("summary")
+    .getByText(/응답 확인 통과 · 도구 통과/)
+    .waitFor();
   console.log("Web tool round trip and request accounting passed");
   external.configure("work", "gpt-6.3-sol", {
     context: 900000,
@@ -619,6 +666,22 @@ try {
   await click("로그아웃");
   await visible("연결 안 됨");
   assert.equal((await store.read()).grant, undefined);
+  await visible("다시 로그인");
+  const confirmation = page.waitForEvent("dialog");
+  const reset = click("계정 연결 초기화");
+  const dialog = await confirmation;
+  const warning = dialog.message();
+  await dialog.dismiss();
+  await reset;
+  for (const term of [
+    "work",
+    "모든 프로필",
+    "프리셋",
+    "예산",
+    "로컬 사용 기록",
+  ])
+    assert.ok(warning.includes(term));
+  assert.ok(await store.read());
   page.once("dialog", (d) => d.accept());
   await click("계정 연결 초기화");
   await page

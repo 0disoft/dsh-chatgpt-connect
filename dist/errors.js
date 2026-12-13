@@ -117,6 +117,10 @@ export const hints = {
         "인증 응답이 올바르지 않아요. 다시 로그인하세요.",
         "Invalid token response. Sign in again.",
     ],
+    PLAN_RESIDENCY_RESTRICTED: [
+        "이 워크스페이스의 데이터 보관 위치 요건으로 플랜 공유가 차단됐어요. 허용되는 다른 워크스페이스를 선택하세요.",
+        "Data residency rules block plan sharing in this workspace. Choose another eligible workspace.",
+    ],
     PLAN_NOT_GRANTED: [
         "계정의 플랜 사용 권한과 워크스페이스 정책을 확인하세요.",
         "Check plan permission and workspace policy.",

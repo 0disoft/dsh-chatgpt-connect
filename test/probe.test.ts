@@ -216,3 +216,57 @@ for (const code of ["1+1", "unexpected"]) {
     }
   });
 }
+
+test("only an explicit residency code on a valid sign-in callback identifies a policy block", async () => {
+  const residency = "3p_plan_sharing_residency_restricted";
+  for (const [params, expected] of [
+    [new URLSearchParams({ error: residency }), "PLAN_RESIDENCY_RESTRICTED"],
+    [
+      new URLSearchParams({ error: "access_denied", error_code: residency }),
+      "PLAN_RESIDENCY_RESTRICTED",
+    ],
+    [
+      new URLSearchParams({
+        error: "access_denied",
+        error_description: residency,
+      }),
+      "CONSENT_INCOMPLETE",
+    ],
+    [
+      new URLSearchParams({
+        error_code: "private-detail",
+        code: "private-code",
+        client_id: "test",
+      }),
+      "CONSENT_INCOMPLETE",
+    ],
+  ] as const) {
+    const { pending, result } = await listen("mock", 5000);
+    const check = assert.rejects(result, { message: expected });
+    const url = new URL(pending.redirect);
+    url.search = new URLSearchParams({
+      state: "wrong",
+      error: residency,
+    }).toString();
+    assert.equal((await fetch(url)).status, 400);
+    url.search = new URLSearchParams({
+      state: pending.state,
+      error_code: residency,
+    }).toString();
+    url.searchParams.append("error_code", residency);
+    assert.equal((await fetch(url)).status, 400);
+    params.set("state", pending.state);
+    url.search = params.toString();
+    const response = await fetch(url, {
+      headers: { "Accept-Language": "ko-KR" },
+    });
+    assert.equal(response.status, 400);
+    const text = await response.text();
+    assert.doesNotMatch(text, /private-|3p_plan_sharing/);
+    assert.equal(
+      text.includes("데이터 보관 위치"),
+      expected === "PLAN_RESIDENCY_RESTRICTED",
+    );
+    await check;
+  }
+});

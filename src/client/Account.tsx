@@ -1,4 +1,14 @@
 import type { ConnectionState } from "./useConnection.ts";
+export function removalWarning(t: ConnectionState["t"], id: string) {
+  return (
+    id +
+    "\n\n" +
+    t(
+      "이 등록을 사용하는 모든 프로필에서 로그아웃하고 로그인 정보, 별칭, 즐겨찾기, 최근 모델, 모델 설정, 프리셋, 예산 및 로컬 사용 기록을 삭제합니다. 다른 계정은 초기화 없이 추가할 수 있어요. 삭제할까요?",
+      "Sign out all profiles using this registration and delete its credentials, alias, favorites, recent models, model settings, presets, budgets and local usage history? You can add another account without deleting this one.",
+    )
+  );
+}
 export function Account({
   t,
   state,
@@ -46,6 +56,9 @@ export function Account({
             {state.prefs?.alias ||
               state.account ||
               t("ChatGPT 계정", "ChatGPT account")}
+            {state.prefs?.alias && state.account && (
+              <small className="cg-muted"> · {state.account}</small>
+            )}
           </div>
           <div className="cg-muted">
             {state.business
@@ -78,6 +91,64 @@ export function Account({
           {t("승인 대기 중인 계정", "Waiting for consent for")} · {state.adding}
         </p>
       )}
+      {state?.registered && !active && !pending && (
+        <p className="cg-muted">
+          {t(
+            "이전에 연결한 계정으로 다시 로그인하세요. 다른 계정은 아래에서 새 ID로 추가하세요.",
+            "Sign in with the original account. To use a different account, add a new ID below.",
+          )}
+        </p>
+      )}
+      {(pending ||
+        [
+          "PLAN_RESIDENCY_RESTRICTED",
+          "PLAN_NOT_GRANTED",
+          "CONSENT_INCOMPLETE",
+          "LOGIN_TIMEOUT",
+          "ACCOUNT_MISMATCH",
+          "SIGN_IN",
+          "RATE_LIMIT",
+        ].includes(errorCode ?? "")) && (
+        <details
+          className="cg-consent"
+          key={pending ? "pending" : errorCode}
+          open={!pending}
+        >
+          <summary>
+            {t(
+              "로그인과 플랜 공유 문제 해결",
+              "Troubleshoot sign-in and plan sharing",
+            )}
+          </summary>
+          <p>
+            {t(
+              "브라우저에 데이터 보관 위치 제한이 표시되면 진행 중인 로그인을 취소하고, 사용 가능한 개인 계정이나 다른 워크스페이스를 선택하세요.",
+              "If the browser reports a data residency restriction, cancel any pending sign-in and choose an eligible personal or other workspace.",
+            )}
+          </p>
+          <p>
+            {t(
+              "플랜 사용 승인이 필요해요. 조직에서는 관리자에게 외부 앱 권한과 공유 한도를 확인하세요. 사용 한도에 도달하면 나중에 재시도하세요.",
+              "Plan access is required. Ask your admin about app permissions and sharing limits. If you reached a usage limit, retry later.",
+            )}
+          </p>
+          <a
+            href="https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {t("OpenAI 플랜 공유 안내", "OpenAI plan sharing guide")} ↗
+          </a>
+          {" · "}
+          <a
+            href="https://admin.openai.com/external-access?app=dynamic_agent&view=scopes"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {t("관리자 외부 액세스 설정", "Admin external access settings")} ↗
+          </a>
+        </details>
+      )}
       <div className="cg-actions">
         {pending ? (
           <button onClick={() => run("cancel")} disabled={disabled}>
@@ -107,7 +178,9 @@ export function Account({
             className="cg-main"
             onClick={() => run("login")}
           >
-            {t("ChatGPT로 계속하기", "Continue with ChatGPT")}
+            {state?.registered
+              ? t("다시 로그인", "Sign in again")
+              : t("ChatGPT로 계속하기", "Continue with ChatGPT")}
           </button>
         )}
         {(active || state?.registered) && !pending && (
@@ -115,14 +188,7 @@ export function Account({
             disabled={disabled}
             className="cg-link"
             onClick={() => {
-              if (
-                confirm(
-                  t(
-                    "저장한 계정 연결을 지울까요? 다음 로그인에서 워크스페이스를 다시 선택할 수 있어요.",
-                    "Forget this registration and sign out? You can select another workspace next time.",
-                  ),
-                )
-              )
+              if (confirm(removalWarning(t, state?.accountId ?? "")))
                 void run("forget");
             }}
           >

@@ -1,3 +1,4 @@
+import { removalWarning } from "./Account.tsx";
 import { useState } from "react";
 import type { ConnectionState } from "./useConnection.ts";
 
@@ -122,16 +123,7 @@ export function Accounts({
                         disabled={blocked}
                         className="cg-link"
                         onClick={() => {
-                          if (
-                            confirm(
-                              t(
-                                "이 등록을 삭제하면 공유 중인 모든 프로필에서 로그아웃됩니다.",
-                                "Removing this registration signs out every profile sharing it.",
-                              ) +
-                                "\n" +
-                                row.id,
-                            )
-                          )
+                          if (confirm(removalWarning(t, row.id)))
                             void run("remove", false, row.id);
                         }}
                       >

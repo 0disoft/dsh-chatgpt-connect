@@ -4,7 +4,7 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [简体中文](docs/zh-Hans.md) · [हिन्दी](docs/hi.md) · [Español](docs/es.md) · [Français](docs/fr.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.25.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.26.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -22,14 +22,20 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.25.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.26.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
 
-The setup guide links to sign-in, model sync or the optional response test. Run diagnostics to check Harness, provider registration and the OS keyring without inference. The guide collapses once the account and catalog are ready. Only the account list's open/closed preference is kept in tab storage. Returning to settings reads the current profile again.
+The setup guide separates installation and provider checks, sign-in, plan sharing, model discovery, text response and tool results. The last two checks are optional and apply to the selected test model. A listed model has not necessarily passed a request. Text uses one plan request and tools use up to two. Run diagnostics to check Harness, provider registration and the OS keyring without inference. The guide collapses once the account and catalog are ready. Only the account list's open/closed preference is kept in tab storage. Returning to settings reads the current profile again.
 
 The package name is **@0disoft/dsh-chatgpt-connect**. The unscoped npm package belongs to a different project. If your profile has our older local development bundle, remove that bundle before installing the scoped version. The keyring and registration location stay the same. To uninstall, forget the account first if you want to remove its credentials, then run `dsh plugin --profile web remove @0disoft/dsh-chatgpt-connect`.
+
+### When sign-in stalls
+
+Open **Troubleshoot sign-in and plan sharing** while waiting for consent. A workspace may allow external apps but still restrict plan sharing because of data residency. If the browser shows this restriction, cancel the pending sign-in and choose another eligible workspace where permitted. Only an explicit residency error returned to the local callback produces `PLAN_RESIDENCY_RESTRICTED`. A browser-only error can leave the plugin waiting until cancellation or timeout. See [OpenAI plan sharing help](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites).
+
+**Sign in again** uses the original registration. Use **Add or switch accounts** with a new ID for another account. Forgetting or removing a registration signs out every profile using it and clears its local settings, presets, budgets and usage history.
 
 ## Select an account for a profile
 
@@ -197,8 +203,8 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 Windows support awaits native CI and desktop validation. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.25.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.25.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.26.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.26.0.tgz"
 ```
 
 Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
@@ -257,7 +263,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.25.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.26.0.tgz"
 dsh --profile demo --dump-config
 ```
 

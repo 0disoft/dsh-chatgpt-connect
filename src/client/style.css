@@ -321,6 +321,15 @@
   cursor: pointer;
   font-weight: 600;
 }
+.cgpc .cg-probe-summary {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.cgpc .cg-steps > button {
+  margin-top: 8px;
+}
 .cgpc .cg-steps ol {
   padding-inline-start: 22px;
   margin: 8px 0;
@@ -359,4 +368,20 @@
   border-radius: 8px;
   font-size: 13px;
   overflow-wrap: anywhere;
+}
+.cgpc .cg-consent {
+  border-inline-start: 3px solid #6599ee;
+  padding-inline-start: 12px;
+  font-size: 13px;
+}
+.cgpc .cg-consent summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.cgpc .cg-consent p {
+  margin: 6px 0;
+}
+.cgpc .cg-consent a {
+  color: inherit;
+  text-decoration: underline;
 }

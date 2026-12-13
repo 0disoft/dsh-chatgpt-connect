@@ -19,6 +19,77 @@ export function resolveLocale(value = ""): Locale {
 }
 const columns = { "zh-Hans": 0, hi: 1, es: 2, fr: 3 } as const;
 const messages = {
+  "Admin external access settings": [
+    "管理员外部访问设置",
+    "व्यवस्थापक की बाहरी पहुँच सेटिंग",
+    "Ajustes de acceso externo del administrador",
+    "Paramètres d’accès externe de l’administrateur",
+  ],
+  "Data residency rules block plan sharing in this workspace. Choose another eligible workspace.":
+    [
+      "此工作区的数据驻留要求阻止了套餐共享。请选择其他符合条件的工作区。",
+      "डेटा भंडारण क्षेत्र के नियम इस कार्यक्षेत्र में प्लान साझा करने से रोकते हैं। दूसरा पात्र कार्यक्षेत्र चुनें।",
+      "Los requisitos de residencia de datos impiden compartir el plan en este espacio. Elige otro espacio compatible.",
+      "Les règles de résidence des données empêchent le partage du forfait dans cet espace. Choisissez un autre espace éligible.",
+    ],
+  "Plan sharing": [
+    "套餐共享",
+    "प्लान साझा करना",
+    "Uso compartido del plan",
+    "Partage du forfait",
+  ],
+  "Not granted": [
+    "未授权",
+    "अनुमति नहीं मिली",
+    "Sin autorización",
+    "Non autorisé",
+  ],
+  "Optional checks use one plan request for text or up to two for tools.": [
+    "检查可选。文本检查消耗一次套餐请求，工具检查最多两次。",
+    "जाँच वैकल्पिक है। टेक्स्ट जाँच में प्लान का एक और टूल जाँच में अधिकतम दो अनुरोध लगते हैं।",
+    "Las pruebas son opcionales. La de texto usa una solicitud del plan y la de herramientas hasta dos.",
+    "Les tests sont facultatifs. Le texte consomme une requête du forfait, les outils jusqu’à deux.",
+  ],
+  "Troubleshoot sign-in and plan sharing": [
+    "登录和套餐共享帮助",
+    "लॉगिन और प्लान साझा करने में सहायता",
+    "Ayuda con el inicio de sesión y el uso compartido del plan",
+    "Aide à la connexion et au partage du forfait",
+  ],
+  "If the browser reports a data residency restriction, cancel any pending sign-in and choose an eligible personal or other workspace.":
+    [
+      "如果浏览器提示数据驻留限制，请取消正在进行的登录，然后选择符合条件的个人或其他工作区。",
+      "यदि ब्राउज़र डेटा भंडारण क्षेत्र की रोक दिखाए, तो लंबित लॉगिन रद्द करें और पात्र निजी या अन्य कार्यक्षेत्र चुनें।",
+      "Si el navegador indica una restricción de residencia de datos, cancela el inicio de sesión pendiente y elige un espacio personal u otro que cumpla los requisitos.",
+      "Si le navigateur signale une restriction de résidence des données, annulez la connexion en cours et choisissez un espace personnel ou un autre espace éligible.",
+    ],
+  "Plan access is required. Ask your admin about app permissions and sharing limits. If you reached a usage limit, retry later.":
+    [
+      "需要授权使用套餐。请向管理员确认应用权限与共享限额。若已达到用量限制，请稍后重试。",
+      "प्लान की अनुमति ज़रूरी है। ऐप की अनुमति और साझाकरण सीमा के बारे में व्यवस्थापक से पूछें। उपयोग सीमा पूरी हो गई हो तो बाद में प्रयास करें।",
+      "Se necesita acceso al plan. Consulta los permisos de la aplicación y los límites de uso compartido con tu administrador. Si agotaste el límite, inténtalo más tarde.",
+      "L’accès au forfait est requis. Vérifiez les autorisations de l’application et les limites de partage avec votre administrateur. Si la limite est atteinte, réessayez plus tard.",
+    ],
+  "OpenAI plan sharing guide": [
+    "OpenAI 套餐共享指南",
+    "OpenAI प्लान साझा करने की गाइड",
+    "Guía de OpenAI para compartir el plan",
+    "Guide OpenAI du partage de forfait",
+  ],
+  "Sign in with the original account. To use a different account, add a new ID below.":
+    [
+      "请使用原账号重新登录。若要使用其他账号，请在下方添加新 ID。",
+      "मूल खाते से फिर लॉग इन करें। दूसरे खाते के लिए नीचे नई आईडी जोड़ें।",
+      "Inicia sesión con la cuenta original. Para usar otra, añade un nuevo ID abajo.",
+      "Reconnectez-vous avec le compte initial. Pour en utiliser un autre, ajoutez un nouvel ID ci-dessous.",
+    ],
+  "Sign out all profiles using this registration and delete its credentials, alias, favorites, recent models, model settings, presets, budgets and local usage history? You can add another account without deleting this one.":
+    [
+      "要退出所有共用此账号的配置并删除其凭据、别名、收藏、最近的模型、模型设置、预设、预算及本地用量记录吗？无需删除即可添加其他账号。",
+      "इस पंजीकरण का उपयोग करने वाली सभी प्रोफ़ाइल से लॉग आउट करके लॉगिन विवरण, उपनाम, पसंदीदा, हालिया मॉडल, मॉडल सेटिंग, प्रीसेट, बजट और स्थानीय उपयोग इतिहास मिटाएँ? इसे हटाए बिना भी दूसरा खाता जोड़ सकते हैं।",
+      "¿Cerrar sesión en todos los perfiles que usan esta cuenta y borrar sus credenciales, alias, favoritos, modelos recientes, ajustes de modelos, preajustes, presupuestos e historial de uso local? Puedes añadir otra cuenta sin borrar esta.",
+      "Déconnecter tous les profils utilisant ce compte et supprimer ses identifiants, alias, favoris, modèles récents, paramètres des modèles, préréglages, budgets et historique local ? Vous pouvez ajouter un autre compte sans supprimer celui-ci.",
+    ],
   Auto: ["自动", "स्वचालित", "Automático", "Automatique"],
   "Invalid callback": [
     "回调无效。",
@@ -117,13 +188,6 @@ const messages = {
     "Continuar con ChatGPT",
     "Continuer avec ChatGPT",
   ],
-  "Forget this registration and sign out? You can select another workspace next time.":
-    [
-      "忘记此账号并退出登录？下次可选择其他工作区。",
-      "खाता भूलकर लॉग आउट करें? अगली बार दूसरा कार्यक्षेत्र चुन सकते हैं।",
-      "¿Olvidar la cuenta y cerrar sesión? Podrás elegir otro espacio la próxima vez.",
-      "Oublier ce compte et se déconnecter ? Vous pourrez choisir un autre espace à la prochaine connexion.",
-    ],
   "Forget account": [
     "忘记账号",
     "खाता भूलें",
@@ -180,12 +244,6 @@ const messages = {
     "Se reconnecter",
   ],
   "Edit alias": ["编辑别名", "उपनाम बदलें", "Editar alias", "Modifier l’alias"],
-  "Removing this registration signs out every profile sharing it.": [
-    "移除此账号会使所有共用此账号的配置退出登录。",
-    "खाता हटाने पर इससे जुड़ी सभी प्रोफ़ाइल लॉग आउट हो जाएँगी।",
-    "Eliminar la cuenta cerrará la sesión de todos los perfiles que la comparten.",
-    "Le retrait déconnectera tous les profils qui utilisent ce compte.",
-  ],
   Remove: ["移除", "हटाएँ", "Eliminar", "Retirer"],
   "New account ID": [
     "新账号 ID",
@@ -761,12 +819,6 @@ const messages = {
     "Ejecutar diagnóstico para verificar",
     "Lancer le diagnostic pour vérifier",
   ],
-  "Account consent": [
-    "账号授权",
-    "खाते की अनुमति",
-    "Autorización de cuenta",
-    "Autorisation du compte",
-  ],
   "Waiting for browser": [
     "等待浏览器",
     "ब्राउज़र की प्रतीक्षा",
@@ -792,12 +844,6 @@ const messages = {
     "उत्तर जाँच",
     "Prueba de respuesta",
     "Test de réponse",
-  ],
-  "Optional · uses one plan request": [
-    "可选 · 消耗一次套餐请求",
-    "वैकल्पिक · प्लान का एक अनुरोध",
-    "Opcional · usa una solicitud del plan",
-    "Facultatif · consomme une requête du forfait",
   ],
   "Daily tokens budget": [
     "每日令牌预算",
