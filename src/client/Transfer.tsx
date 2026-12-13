@@ -160,7 +160,15 @@ function Form({ account, t, run, disabled, pending }: Props) {
         {list.sources.length > 0 && (
           <label>
             {t("transfer.copy")}{" "}
-            <select value={source} onChange={(e) => setSource(e.target.value)}>
+            <select
+              value={source}
+              onChange={(e) => {
+                setSource(e.target.value);
+                setFile(undefined);
+                setSelected((keys) => keys.filter((k) => k !== "usage"));
+                setMerge(true);
+              }}
+            >
               <option value="">{t("transfer.file")}</option>
               {list.sources.map((id) => (
                 <option key={id}>{id}</option>

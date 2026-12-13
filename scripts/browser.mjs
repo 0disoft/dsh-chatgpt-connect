@@ -458,7 +458,7 @@ try {
   );
   assert.deepEqual(saved, JSON.parse(JSON.stringify(external.backup("work"))));
   const upload = transfer.locator('input[type="file"]');
-  await upload.setInputFiles({
+  const backupFile = {
     name: "backup.json",
     mimeType: "application/json",
     buffer: Buffer.from(
@@ -467,7 +467,28 @@ try {
         favorites: [...saved.favorites, "missing-example"],
       }),
     ),
-  });
+  };
+  await upload.setInputFiles(backupFile);
+  const fromAccount = transfer.getByLabel("Copy from another account");
+  const includeUsage = transfer.getByLabel(/Include usage/);
+  const policy = transfer
+    .locator("select")
+    .filter({ has: page.locator('option[value="merge"]') });
+  await includeUsage.check();
+  assert.equal(await policy.inputValue(), "replace");
+  await fromAccount.selectOption("default");
+  assert.equal(await policy.inputValue(), "merge");
+  await fromAccount.selectOption("");
+  assert.equal(await upload.inputValue(), "");
+  assert.equal(
+    await transfer
+      .getByRole("button", { name: "Preview changes" })
+      .isDisabled(),
+    true,
+  );
+  assert.equal(await includeUsage.isChecked(), false);
+  assert.equal(await policy.inputValue(), "merge");
+  await upload.setInputFiles(backupFile);
   await transferButton("Preview changes");
   await transfer.getByText(/Missing from catalog/).waitFor();
   assert.ok(!external.read("work").favorites.includes("missing-example"));
