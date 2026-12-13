@@ -946,3 +946,52 @@ test("undo rolls back settings, usage, revision and history if consuming the sna
   assert.throws(undo, /RESTORE_CHANGED/);
   assert.deepEqual(p.backup("work", true), original);
 });
+
+test("copy confirmation rejects changed mode, sections and catalog warnings without modifying the destination", (t) => {
+  const { p } = setup(t);
+  p.favorite("dest", "local-only", true);
+  const before = p.backup("dest", true);
+  const revision = p.revision("dest");
+  const request = {
+    op: "copy",
+    source: "work",
+    only: "favorites,models",
+    merge: true,
+  } as const;
+  const model = {
+    id: "sample",
+    name: "Sample",
+    limit: 4096,
+    efforts: ["low"],
+    image: false,
+  };
+  const preview = p.transfer("dest", request, [model]);
+  assert.deepEqual(preview.invalid, []);
+  assert.deepEqual(preview.missing, []);
+  assert.equal(preview.changes.favorites.removed, 0);
+  const confirmed = { ...request, confirm: preview.token };
+  const reduced = { ...model, limit: 1024 };
+  assert.deepEqual(p.transfer("dest", request, [reduced]).invalid, ["sample"]);
+  assert.deepEqual(p.transfer("dest", request, []).missing, ["sample"]);
+  for (const apply of [
+    () => p.transfer("dest", { ...confirmed, merge: false }, [model]),
+    () =>
+      p.transfer("dest", { ...confirmed, only: "favorites,models,budget" }, [
+        model,
+      ]),
+    () => p.transfer("dest", confirmed, [reduced]),
+    () => p.transfer("dest", confirmed, []),
+  ]) {
+    assert.throws(apply, /RESTORE_CHANGED/);
+    assert.deepEqual(p.backup("dest", true), before);
+    assert.equal(p.revision("dest"), revision);
+    assert.deepEqual(p.history("dest"), []);
+  }
+  assert.equal(p.transfer("dest", confirmed, [model]).applied, true);
+  assert.deepEqual(p.backup("dest", true), {
+    ...before,
+    favorites: ["local-only", "sample"],
+    models: p.backup("work").models,
+  });
+  assert.equal(p.history("dest").length, 1);
+});
