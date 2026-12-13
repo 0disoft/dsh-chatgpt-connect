@@ -1,3 +1,4 @@
+export const backupLimit = 8 * 1024 * 1024;
 import { usagePeriodLabels } from "./usage-period.ts";
 import type { Preferences } from "./preferences.ts";
 import type { Report } from "./doctor.ts";
@@ -384,3 +385,16 @@ export type PanelCommand = Exclude<
   DomainCommand,
   { domain: "usage" } | { op: "revision" }
 >;
+
+export function fits(
+  m: View["models"][number],
+  p: import("./operations.ts").Preset,
+) {
+  const r = p.requirements;
+  return (
+    compatibleOptions(m, p).valid &&
+    (!r?.image || m.image) &&
+    (!r?.verifiedTool || !!m.checks?.tool?.passed) &&
+    (!r?.minContext || (p.context ?? m.limit ?? 0) >= r.minContext)
+  );
+}

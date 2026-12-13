@@ -4,7 +4,7 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [简体中文](docs/zh-Hans.md) · [हिन्दी](docs/hi.md) · [Español](docs/es.md) · [Français](docs/fr.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.31.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.32.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -22,7 +22,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.31.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.32.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
@@ -221,8 +221,8 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 Windows support awaits native CI and desktop validation. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.31.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.31.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.32.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.32.0.tgz"
 ```
 
 Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
@@ -241,6 +241,14 @@ dsh-chatgpt-connect check-update
 ```
 
 Preset descriptions are included in backups. Older readers can reject files containing the new optional description field. Keep a prior backup for downgrades. The first restore previews counts. By default, applying replaces the destination alias, favorites, model settings, presets and local budgets in one transaction. Choose the destination explicitly and back it up first. Sign in separately. Existing recent selections, CLI overrides, catalog history and credentials stay on each device. Model overrides remain subject to the destination catalog. Version 1 files are plain JSON up to 8 MiB. Keep names and preferences private. Backup refuses to overwrite existing files.
+
+### Settings backup and restore in Harness
+
+Open **Settings → ChatGPT → Settings backup and restore** while connected. Download all settings as private JSON, optionally including local usage. To restore, select a file and sections. Web defaults to merge, keeping existing values. Replace can delete items, including all entries in an empty section. Usage requires explicit replacement. Preview the counts and catalog warnings before applying. Missing or incompatible settings may still be saved. Review them before use.
+
+To copy, open the destination profile and select another registered account as the source. Copies exclude aliases, credentials and usage. If a preview becomes stale, preview again.
+
+The panel can preview and undo the latest web or CLI restore for the active account. History stores changed sections in local SQLite for up to five restores per account. Entries expire after seven days and are pruned on history access or a new restore. Editing a restored section blocks undo to protect later work. Clearing usage removes snapshots containing usage. Forgetting an account removes its history. Downloaded files remain under your control.
 
 ### Selective restore
 
@@ -281,7 +289,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.31.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.32.0.tgz"
 dsh --profile demo --dump-config
 ```
 

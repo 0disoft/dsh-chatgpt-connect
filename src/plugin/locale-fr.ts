@@ -1,4 +1,28 @@
 export default {
+  "transfer.title": "Sauvegarde et restauration des réglages",
+  "transfer.download": "Télécharger la sauvegarde",
+  "transfer.file": "Charger une sauvegarde",
+  "transfer.copy": "Copier depuis un autre compte",
+  "transfer.target": "Destination du transfert · {n}",
+  "transfer.favorites": "Favoris",
+  "transfer.models": "Réglages des modèles",
+  "transfer.merge": "Fusionner · garder les valeurs existantes",
+  "transfer.replace": "Remplacer les sections choisies",
+  "transfer.preview": "Aperçu des changements",
+  "transfer.legend":
+    "Ajouts / modifications / suppressions / conflits conservés",
+  "transfer.order": "Ordre modifié",
+  "transfer.missing": "Absents du catalogue",
+  "transfer.invalid": "Réglages incompatibles",
+  "transfer.history": "Historique · 7 jours, 5 entrées maximum",
+  "transfer.undo": "Aperçu de l’annulation de la dernière restauration",
+  "transfer.done": "Réglages appliqués.",
+  "transfer.stale":
+    "Les réglages ou l’historique ont changé. Relancez l’aperçu.",
+  "transfer.usage":
+    "Inclure l’utilisation · remplacement uniquement à la restauration",
+  "transfer.note":
+    "Les identifiants sont exclus. Gardez le fichier JSON privé.",
   "account.confirmForget":
     "Déconnecter tous les profils utilisant ce compte et supprimer ses identifiants, alias, favoris, modèles récents, paramètres des modèles, préréglages, budgets et historique local ? Vous pouvez ajouter un autre compte sans supprimer celui-ci.",
   "account.awaiting": "En attente d’accord",

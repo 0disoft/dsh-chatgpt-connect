@@ -733,3 +733,113 @@ test("replacement preview counts removals separately from changed and unchanged 
   assert.deepEqual(applied.changes, preview.changes);
   assert.deepEqual(p.options("dest"), p.options("work"));
 });
+
+test("copy previews destination compatibility, binds both sides and excludes private sections", (t) => {
+  const { p } = setup(t);
+  p.rename("dest", "Local");
+  p.favorite("work", "absent", true);
+  const op = {
+    op: "copy",
+    source: "work",
+    only: "favorites,models,presets,budget",
+    merge: true,
+  } as const;
+  const models = [
+    {
+      id: "sample",
+      name: "Sample",
+      limit: 4096,
+      efforts: ["low"],
+      image: false,
+    },
+  ];
+  const plan = p.transfer("dest", op, models);
+  assert.deepEqual(plan.missing, ["absent"]);
+  assert.deepEqual(plan.invalid, ["분석 (sample)"]);
+  assert.deepEqual(p.history("dest"), []);
+  assert.throws(
+    () => p.transfer("dest", { ...op, only: "alias" }, models),
+    /INVALID_BACKUP/,
+  );
+  assert.throws(
+    () => p.transfer("dest", { ...op, only: "usage", merge: false }, models),
+    /INVALID_BACKUP/,
+  );
+  p.favorite("work", "other", true);
+  assert.throws(
+    () => p.transfer("dest", { ...op, confirm: plan.token }, models),
+    /RESTORE_CHANGED/,
+  );
+  const next = p.transfer("dest", op, models);
+  p.rename("dest", "Temporary");
+  p.rename("dest", "Local");
+  assert.throws(
+    () => p.transfer("dest", { ...op, confirm: next.token }, models),
+    /RESTORE_CHANGED/,
+  );
+  p.transfer(
+    "dest",
+    { ...op, confirm: p.transfer("dest", op, models).token },
+    models,
+  );
+  assert.deepEqual(p.backup("dest"), { ...p.backup("work"), alias: "Local" });
+  assert.equal(p.usage("dest").totals.requests, 0);
+  const undo = p.transfer("dest", { op: "undo" }, models);
+  p.favorite("dest", "later", true);
+  assert.throws(
+    () => p.transfer("dest", { op: "undo", confirm: undo.token }, models),
+    /RESTORE_CHANGED/,
+  );
+  assert.equal(p.history("dest").length, 1);
+});
+test("history bounded per account, selective undo, expiration and forget", (t) => {
+  const { p, dir } = setup(t);
+  const file = p.backup("work");
+  for (let i = 0; i < 7; i++)
+    p.restore("dest", { ...file, alias: "alias" + i }, true, false, {
+      only: "alias",
+    });
+  assert.equal(p.history("dest").length, 5);
+  p.favorite("dest", "keep", true);
+  const undo = p.transfer("dest", { op: "undo" }, []);
+  p.transfer("dest", { op: "undo", confirm: undo.token }, []);
+  assert.equal(p.read("dest").alias, "alias5");
+  assert.deepEqual(p.read("dest").favorites, ["keep"]);
+  assert.equal(p.history("dest").length, 4);
+  const db = new DatabaseSync(join(dir, "preferences.sqlite"));
+  db.exec(
+    "UPDATE restore_history SET at=0 WHERE seq=(SELECT min(seq) FROM restore_history)",
+  );
+  assert.equal(p.history("dest").length, 3);
+  db.exec(
+    "CREATE TRIGGER reject_history BEFORE INSERT ON restore_history BEGIN SELECT RAISE(ABORT,'rejected'); END",
+  );
+  assert.throws(() => p.restore("dest", file, true), /rejected/);
+  assert.equal(p.read("dest").alias, "alias5");
+  db.close();
+  p.forget("dest");
+  assert.deepEqual(p.history("dest"), []);
+});
+test("usage replacement supports undo and clearing usage removes matching snapshots", (t) => {
+  const { p } = setup(t);
+  const op = {
+    op: "import",
+    file: p.backup("dest", true),
+    only: "usage",
+    merge: false,
+  } as const;
+  const apply = () =>
+    p.transfer(
+      "work",
+      { ...op, confirm: p.transfer("work", op, []).token },
+      [],
+    );
+  apply();
+  assert.equal(p.usage("work").totals.requests, 0);
+  const undo = p.transfer("work", { op: "undo" }, []);
+  p.transfer("work", { op: "undo", confirm: undo.token }, []);
+  assert.equal(p.usage("work").totals.requests, 1);
+  apply();
+  p.clearUsage("work");
+  assert.deepEqual(p.history("work"), []);
+});

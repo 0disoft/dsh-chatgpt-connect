@@ -1,5 +1,6 @@
 // Only these public codes and static recovery hints may cross a diagnostic boundary.
 export const hints = {
+    RESTORE_CHANGED: "transfer.stale",
     INVALID_BACKUP: "errors.INVALID_BACKUP",
     BACKUP_IO: "errors.BACKUP_IO",
     UPDATE_INVALID: "errors.UPDATE_INVALID",

@@ -1,3 +1,6 @@
+import { registeredIds } from "./vault.ts";
+import { readTransfer } from "./transfer.ts";
+import { backupLimit } from "./backup-format.ts";
 import type { RevisionFeed } from "./refresh.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuthorizationService } from "@deepseek-ai/dsh-authorization";
@@ -53,6 +56,34 @@ export function mount(
     },
     prefs,
   );
+  async function handleTransfer(req: IncomingMessage, signal: AbortSignal) {
+    const id = binding.accountId;
+    const request = await readTransfer(req, id);
+    const view = await ui.action("local", undefined, signal);
+    if (!view.connected || view.pending) throw Error("SESSION_CHANGED");
+    const sources =
+      request.op === "copy" || request.op === "list"
+        ? (await registeredIds()).filter((k) => k !== id)
+        : [];
+    signal.throwIfAborted();
+    switch (request.op) {
+      case "list":
+        return { sources, history: prefs.history(id) };
+      case "export": {
+        const file = prefs.backup(id, request.usage);
+        if (Buffer.byteLength(JSON.stringify(file)) > backupLimit)
+          throw Error("INVALID_BACKUP");
+        return file;
+      }
+      case "copy":
+        if (!sources.includes(request.source)) throw Error("INVALID_ACCOUNT");
+        if (view.error || !view.models.length)
+          throw Error(view.error ?? "STALE");
+    }
+    const result = prefs.transfer(id, request, view.models);
+    if (result.applied) revisions?.changed();
+    return result;
+  }
   ctx.effect(() => {
     const unregister = ctx.webServer.register({
       path,
@@ -73,6 +104,11 @@ export function mount(
           ? AbortSignal.any([client.signal, peer.signal])
           : client.signal;
         try {
+          if (req.headers["x-connect-action"] === "transfer") {
+            const result = await handleTransfer(req, signal);
+            if (!res.destroyed) res.end(JSON.stringify(result));
+            return;
+          }
           const command = parseRequest(req.headers, binding.accountId);
           const data = await dispatch(
             command,

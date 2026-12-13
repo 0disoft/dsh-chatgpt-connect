@@ -1,0 +1,176 @@
+import { createHash } from "node:crypto";
+import { backupLimit, validate, requireValid, } from "./backup-format.js";
+import { restore, snapshot } from "./backup.js";
+import { compatibleOptions, fits } from "./contract.js";
+export async function readTransfer(req, id) {
+    const limit = backupLimit + 1024;
+    if (req.headers["x-connect-account"] !== id)
+        throw Error("SESSION_CHANGED");
+    requireValid(req.headers["content-type"] === "application/json" &&
+        Number(req.headers["content-length"] ?? 0) <= limit);
+    let size = 0;
+    const chunks = [];
+    for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+        size += chunk.length;
+        if (size > limit) {
+            req.resume();
+            throw Error("INVALID_BACKUP");
+        }
+        chunks.push(chunk);
+    }
+    let v;
+    try {
+        v = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
+    }
+    catch {
+        throw Error("INVALID_BACKUP");
+    }
+    requireValid(v && typeof v === "object");
+    const keys = (names) => requireValid(Object.keys(v).every((k) => k === "op" || names.includes(k)));
+    if (v.op === "list")
+        keys([]);
+    else if (v.op === "export") {
+        keys(["usage"]);
+        requireValid(typeof v.usage === "boolean");
+    }
+    else {
+        requireValid(v.confirm === undefined ||
+            (typeof v.confirm === "string" && /^[a-f0-9]{64}$/.test(v.confirm)));
+        if (v.op === "undo")
+            keys(["confirm"]);
+        else {
+            requireValid(typeof v.only === "string" &&
+                v.only.length <= 64 &&
+                typeof v.merge === "boolean");
+            requireValid((v.op === "copy" && typeof v.source === "string") ||
+                (v.op === "import" &&
+                    v.file &&
+                    Buffer.byteLength(JSON.stringify(v.file)) <= backupLimit));
+            keys(["only", "merge", "confirm", v.op === "copy" ? "source" : "file"]);
+        }
+    }
+    return v;
+}
+function hash(value) {
+    return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+function fingerprint(data, only) {
+    return hash(only
+        .split(",")
+        .map((k) => Object.entries(data).find(([name]) => name === k)));
+}
+export function history(db, id) {
+    db.prepare("DELETE FROM restore_history WHERE at<=?").run(Date.now() - 7 * 86400000);
+    return db
+        .prepare("SELECT seq,at,sections,mode FROM restore_history WHERE id=? ORDER BY seq DESC")
+        .all(id)
+        .map((r) => ({
+        seq: Number(r.seq),
+        at: Number(r.at),
+        sections: String(r.sections),
+        mode: String(r.mode),
+    }));
+}
+export function capture(db, id, read, usage) {
+    const data = snapshot(db, id, read(db, id), usage);
+    validate(data, usage);
+    requireValid(Buffer.byteLength(JSON.stringify(data)) <= backupLimit);
+    return data;
+}
+export function rememberRestore(db, id, before, after, only, mode) {
+    only = only
+        .split(",")
+        .filter((k) => fingerprint(before, k) !== fingerprint(after, k))
+        .join(",");
+    if (!only)
+        return;
+    const digest = fingerprint(after, only);
+    const keys = only.split(",");
+    const prior = {
+        format: before.format,
+        version: before.version,
+        alias: "",
+        favorites: [],
+        models: [],
+        presets: [],
+        budget: {},
+        ...Object.fromEntries(Object.entries(before).filter(([key]) => keys.includes(key))),
+    };
+    history(db, id);
+    db.prepare("INSERT INTO restore_history(id,at,sections,mode,prior,digest) VALUES(?,?,?,?,?,?)").run(id, Date.now(), only, mode, JSON.stringify(prior), digest);
+    db.prepare("DELETE FROM restore_history WHERE id=? AND seq NOT IN (SELECT seq FROM restore_history WHERE id=? ORDER BY seq DESC LIMIT 5)").run(id, id);
+}
+function warnings(data, only, models) {
+    const available = new Map(models.map((m) => [m.id, m]));
+    const missing = new Set(), invalid = new Set();
+    for (const section of only.split(",")) {
+        if (section === "favorites")
+            for (const id of data.favorites)
+                if (!available.has(id))
+                    missing.add(id);
+        if (section === "models" || section === "presets")
+            for (const row of data[section]) {
+                const m = available.get(row.model);
+                if (!m)
+                    missing.add(row.model);
+                else if ("name" in row ? !fits(m, row) : !compatibleOptions(m, row).valid)
+                    invalid.add("name" in row ? row.name + " (" + row.model + ")" : row.model);
+            }
+    }
+    return { missing: [...missing], invalid: [...invalid] };
+}
+// Called under one BEGIN IMMEDIATE, including the second read on confirmation.
+export function transfer(db, id, read, request, models) {
+    const last = request.op === "undo" ? history(db, id)[0] : undefined;
+    const only = request.op === "undo" ? last?.sections : request.only;
+    if (!only)
+        throw Error("RESTORE_CHANGED");
+    const sections = only.split(","), usage = sections.includes("usage");
+    const before = capture(db, id, read, usage);
+    let data;
+    if (request.op === "undo") {
+        const row = db
+            .prepare("SELECT prior,digest FROM restore_history WHERE id=? AND seq=?")
+            .get(id, last.seq);
+        if (row?.digest !== fingerprint(before, only))
+            throw Error("RESTORE_CHANGED");
+        data = JSON.parse(String(row.prior));
+    }
+    else if (request.op === "copy") {
+        requireValid(request.source !== id && !usage && !sections.includes("alias"));
+        data = capture(db, request.source, read, false);
+    }
+    else
+        data = request.file;
+    validate(data, usage);
+    const merge = request.op !== "undo" && request.merge;
+    const issues = warnings(data, only, models);
+    const revision = db
+        .prepare("SELECT revision FROM settings_revision WHERE id=?")
+        .get(id)?.revision;
+    const token = hash([
+        id,
+        revision,
+        before,
+        request.op,
+        request.op === "copy" ? request.source : last?.seq,
+        only,
+        merge,
+        data,
+        issues,
+    ]);
+    const applied = request.confirm !== undefined;
+    if (applied && token !== request.confirm)
+        throw Error("RESTORE_CHANGED");
+    const summary = restore(db, id, data, applied, usage, read(db, id), {
+        only,
+        merge,
+    });
+    if (applied) {
+        if (last)
+            db.prepare("DELETE FROM restore_history WHERE id=? AND seq=?").run(id, last.seq);
+        else
+            rememberRestore(db, id, before, capture(db, id, read, usage), only, summary.mode);
+    }
+    return { ...summary, ...issues, token, undo: !!last };
+}

@@ -1,4 +1,4 @@
-import { compatibleOptions, type View } from "../plugin/contract.ts";
+import { fits, type View } from "../plugin/contract.ts";
 import type { Preset } from "../plugin/operations.ts";
 import type { Mode, Size, Workload } from "../plugin/workload.ts";
 
@@ -12,15 +12,7 @@ export const goals = [
 export type Goal = (typeof goals)[number];
 type Model = View["models"][number];
 export type Filter = { mode?: Exclude<Mode, "probe">; size?: Size };
-export function fits(m: Model, p: Preset) {
-  const r = p.requirements;
-  return (
-    compatibleOptions(m, p).valid &&
-    (!r?.image || m.image) &&
-    (!r?.verifiedTool || !!m.checks?.tool?.passed) &&
-    (!r?.minContext || (p.context ?? m.limit ?? 0) >= r.minContext)
-  );
-}
+export { fits };
 function empty() {
   return {
     n: 0,

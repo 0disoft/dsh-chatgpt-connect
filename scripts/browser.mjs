@@ -447,6 +447,82 @@ try {
     watchedRevisions > 0,
     "Expected a revision subscription from the active settings panel",
   );
+  const transfer = page.locator(".cg-transfer");
+  const transferButton = (name) =>
+    transfer.getByRole("button", { name, exact: true }).click();
+  await transfer.locator("button").first().click();
+  const downloading = page.waitForEvent("download");
+  await transferButton("Download backup");
+  const saved = JSON.parse(
+    readFileSync(await (await downloading).path(), "utf8"),
+  );
+  assert.deepEqual(saved, JSON.parse(JSON.stringify(external.backup("work"))));
+  const upload = transfer.locator('input[type="file"]');
+  await upload.setInputFiles({
+    name: "backup.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        ...saved,
+        favorites: [...saved.favorites, "missing-example"],
+      }),
+    ),
+  });
+  await transferButton("Preview changes");
+  await transfer.getByText(/Missing from catalog/).waitFor();
+  assert.ok(!external.read("work").favorites.includes("missing-example"));
+  await transferButton("Apply");
+  await transfer.getByText("Settings applied.").waitFor();
+  assert.ok(external.read("work").favorites.includes("missing-example"));
+  await transferButton("Preview undo of last restore");
+  await transferButton("Apply");
+  await transfer.getByText("Settings applied.").waitFor();
+  assert.deepEqual(external.read("work").favorites, saved.favorites);
+  await transfer.locator("button").first().click();
+  console.log("Backup download, merge preview, apply and undo passed");
+  external.favorite("default", "copy-example", true);
+  await transfer.locator("button").first().click();
+  await transfer
+    .getByLabel("Copy from another account")
+    .selectOption("default");
+  await transferButton("Preview changes");
+  await transfer.getByText(/Missing from catalog.*copy-example/).waitFor();
+  await transferButton("Apply");
+  await transfer.getByText("Settings applied.").waitFor();
+  assert.ok(external.read("work").favorites.includes("copy-example"));
+  await transferButton("Preview undo of last restore");
+  await transferButton("Apply");
+  await transfer.getByText("Settings applied.").waitFor();
+  assert.deepEqual(external.read("work").favorites, saved.favorites);
+  external.favorite("default", "copy-example", false);
+  await transfer.locator("button").first().click();
+  const rejected = await page.evaluate(async () => {
+    const result = [];
+    for (const body of [
+      { op: "import", only: "models", merge: true, path: "settings.json" },
+      { op: "copy", only: "models", merge: true, source: "absent" },
+    ]) {
+      const r = await fetch("./chatgpt-connect/settings", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-chatgpt-connect": "1",
+          "x-connect-action": "transfer",
+          "x-connect-account": "work",
+        },
+        body: JSON.stringify(body),
+      });
+      result.push([r.status, (await r.json()).error]);
+    }
+    return result;
+  });
+  assert.deepEqual(rejected, [
+    [400, "INVALID_BACKUP"],
+    [400, "INVALID_ACCOUNT"],
+  ]);
+  console.log(
+    "Account copy, undo and rejection of paths and unknown accounts passed",
+  );
   const old = await primary.read();
   await primary.write({
     ...old,

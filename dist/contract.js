@@ -1,3 +1,4 @@
+export const backupLimit = 8 * 1024 * 1024;
 import { usagePeriodLabels } from "./usage-period.js";
 export const presetLimits = {
     nameLength: 48,
@@ -244,4 +245,11 @@ export function domainCommand({ op, model, target, label, settings, since, check
             op;
             return invalid();
     }
+}
+export function fits(m, p) {
+    const r = p.requirements;
+    return (compatibleOptions(m, p).valid &&
+        (!r?.image || m.image) &&
+        (!r?.verifiedTool || !!m.checks?.tool?.passed) &&
+        (!r?.minContext || (p.context ?? m.limit ?? 0) >= r.minContext));
 }

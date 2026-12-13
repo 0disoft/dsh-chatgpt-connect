@@ -60,6 +60,7 @@ export function checkArchive(archive) {
     "package/dist/switch.js",
     "package/dist/timing.js",
     "package/dist/tools.js",
+    "package/dist/transfer.js",
     "package/dist/transport.js",
     "package/dist/update.js",
     "package/dist/usage-period.js",

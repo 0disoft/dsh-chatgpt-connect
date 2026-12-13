@@ -16,7 +16,7 @@ export function requireValid(ok) {
     if (!ok)
         throw Error("INVALID_BACKUP");
 }
-export const backupLimit = 8 * 1024 * 1024;
+export { backupLimit } from "./contract.js";
 export const settingsLimit = 10000;
 export const backupVersion = 1;
 function object(value, keys) {

@@ -1,5 +1,11 @@
 # Changes
 
+## 0.32.0
+
+- Download settings and preview selective JSON restores in six languages. Web merges keep existing values by default.
+- Copy settings into the active registration with destination catalog warnings. Credentials, aliases and usage stay separate.
+- Keep up to five local restore snapshots for seven days. Detect stale previews and undo the latest restore without overwriting subsequent edits.
+
 ## 0.31.0
 
 - Suggest models for five task goals using local, filtered observations, effective capabilities and completed checks.

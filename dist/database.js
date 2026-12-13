@@ -69,15 +69,15 @@ function migrate(db) {
             throw Error("DATABASE_VERSION");
         // Additive tables leave the version marker readable by older profiles.
         const installed = db
-            .prepare("SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name IN ('model_checks','workload_daily','preset_requirements')")
+            .prepare("SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name IN ('model_checks','workload_daily','preset_requirements','restore_history')")
             .get()?.n;
-        return installed === 3 ? 4 : 2;
+        return installed === 4 ? 5 : 2;
     }
-    if (current() === 4)
+    if (current() === 5)
         return;
     transaction(db, () => {
         const version = current();
-        if (version === 4)
+        if (version === 5)
             return;
         if (version === 0)
             installBase(db);
@@ -98,6 +98,10 @@ INSERT INTO connect_schema VALUES(2);`);
             `CREATE TABLE IF NOT EXISTS preset_requirements(
       id TEXT,name TEXT,requirements TEXT NOT NULL,PRIMARY KEY(id,name),
       FOREIGN KEY(id,name) REFERENCES model_presets(id,name) ON DELETE CASCADE) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS restore_history(
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL,at INTEGER NOT NULL,
+      sections TEXT NOT NULL,mode TEXT NOT NULL,prior TEXT NOT NULL,digest TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS restore_account ON restore_history(id,seq);
     CREATE TABLE IF NOT EXISTS model_checks(
       id TEXT NOT NULL, model TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('text','tool')),
       scope TEXT NOT NULL, host TEXT NOT NULL, raw TEXT NOT NULL, effective TEXT NOT NULL,

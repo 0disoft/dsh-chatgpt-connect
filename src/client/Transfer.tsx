@@ -1,0 +1,282 @@
+import { useState, useEffect } from "react";
+import { backupLimit } from "../plugin/contract.ts";
+import { publicCode, hints } from "../plugin/errors.ts";
+import type { Request, Preview, history } from "../plugin/transfer.ts";
+import type { ConnectionState } from "./useConnection.ts";
+
+const sections = {
+  alias: "profiles.alias",
+  favorites: "transfer.favorites",
+  models: "transfer.models",
+  presets: "presets.title",
+  budget: "statistics.limits",
+  usage: "usage.title",
+} as const;
+type Props = ConnectionState & { account: string };
+export function Transfer(props: Props) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="cg-card cg-transfer">
+      <button aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? "▾" : "▸"} {props.t("transfer.title")}
+      </button>
+      {open && <Form {...props} />}
+    </div>
+  );
+}
+function Form({ account, t, run, disabled, pending }: Props) {
+  const [list, setList] = useState<{
+    sources: string[];
+    history: ReturnType<typeof history>;
+  }>({ sources: [], history: [] });
+  const [source, setSource] = useState(""),
+    [file, setFile] = useState<File>(),
+    [include, setInclude] = useState(false);
+  const [selected, setSelected] = useState(
+      Object.keys(sections).filter((k) => k !== "usage"),
+    ),
+    [merge, setMerge] = useState(true);
+  const [busy, setBusy] = useState(false),
+    [message, setMessage] = useState("");
+  const [preview, setPreview] = useState<Preview>();
+  const [controller] = useState(() => new AbortController());
+  const only = selected
+    .filter((k) => !source || (k !== "alias" && k !== "usage"))
+    .join(",");
+  async function send(body: Request) {
+    const response = await fetch("./chatgpt-connect/settings", {
+      method: "POST",
+      signal: controller.signal,
+      cache: "no-store",
+      redirect: "error",
+      headers: {
+        "content-type": "application/json",
+        "x-chatgpt-connect": "1",
+        "x-connect-action": "transfer",
+        "x-connect-account": account,
+      },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error || "HOST");
+    return data;
+  }
+  function reset() {
+    setPreview(undefined);
+    setMessage("");
+  }
+  async function perform(
+    action: "list" | "export" | "preview" | "undo" | "apply",
+  ) {
+    setBusy(true);
+    reset();
+    try {
+      if (action === "list") {
+        setList(await send({ op: "list" }));
+        return;
+      }
+      if (action === "export") {
+        const data = await send({ op: "export", usage: include });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(
+          new Blob([JSON.stringify(data)], { type: "application/json" }),
+        );
+        a.download = "chatgpt-connect.json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        return;
+      }
+      const confirm = action === "apply" ? preview?.token : undefined;
+      let request: Request;
+      if (action === "undo" || (action === "apply" && preview?.undo))
+        request = { op: "undo", confirm };
+      else if (source) request = { op: "copy", source, only, merge, confirm };
+      else {
+        if (!file || file.size > backupLimit) throw Error("INVALID_BACKUP");
+        let data;
+        try {
+          data = JSON.parse(
+            new TextDecoder("utf-8", { fatal: true }).decode(
+              await file.arrayBuffer(),
+            ),
+          );
+        } catch {
+          throw Error("INVALID_BACKUP");
+        }
+        request = { op: "import", file: data, only, merge, confirm };
+      }
+      const result: Preview = await send(request);
+      if (!result.applied) {
+        setPreview(result);
+        return;
+      }
+      setMessage(t("transfer.done"));
+      void run("local");
+      setList(await send({ op: "list" }));
+    } catch (e) {
+      const code = publicCode(e);
+      setMessage(t(hints[code]));
+      if (code === "RESTORE_CHANGED")
+        try {
+          setList(await send({ op: "list" }));
+        } catch {
+          setList({ sources: [], history: [] });
+        }
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    void perform("list");
+    return () => controller.abort();
+  }, []);
+  const label = (name: string) =>
+    Object.entries(sections).find(([k]) => k === name)?.[1];
+  function names(csv: string) {
+    return csv
+      .split(",")
+      .map((k) => t(label(k)!))
+      .join(", ");
+  }
+  return (
+    <>
+      <b>{t("transfer.target", account)}</b>
+      <fieldset disabled={busy || disabled || pending} onChange={reset}>
+        <p>{t("transfer.note")}</p>
+        <div className="cg-actions">
+          <button onClick={() => perform("export")}>
+            {t("transfer.download")}
+          </button>
+          <label>
+            <input
+              type="checkbox"
+              checked={include}
+              onChange={(e) => setInclude(e.target.checked)}
+            />
+            {t("usage.title")}
+          </label>
+        </div>
+        <hr />
+        {list.sources.length > 0 && (
+          <label>
+            {t("transfer.copy")}{" "}
+            <select value={source} onChange={(e) => setSource(e.target.value)}>
+              <option value="">{t("transfer.file")}</option>
+              {list.sources.map((id) => (
+                <option key={id}>{id}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!source && (
+          <label>
+            {t("transfer.file")}{" "}
+            <input
+              type="file"
+              accept=".json,application/json"
+              onChange={(e) => setFile(e.target.files?.[0])}
+            />
+          </label>
+        )}
+        <div className="cg-actions">
+          {Object.entries(sections).map(([k, key]) =>
+            source && (k === "alias" || k === "usage") ? null : (
+              <label key={k}>
+                <input
+                  type="checkbox"
+                  checked={selected.includes(k)}
+                  onChange={(e) => {
+                    if (k === "usage" && e.target.checked) setMerge(false);
+                    setSelected(
+                      e.target.checked
+                        ? [...selected, k]
+                        : selected.filter((s) => s !== k),
+                    );
+                  }}
+                />
+                {t(k === "usage" ? "transfer.usage" : key)}
+              </label>
+            ),
+          )}
+        </div>
+        <div className="cg-actions">
+          <select
+            value={merge ? "merge" : "replace"}
+            onChange={(e) => setMerge(e.target.value === "merge")}
+          >
+            <option value="merge" disabled={only.split(",").includes("usage")}>
+              {t("transfer.merge")}
+            </option>
+            <option value="replace">{t("transfer.replace")}</option>
+          </select>
+          <button
+            disabled={!only || (!source && !file)}
+            onClick={() => perform("preview")}
+          >
+            {t("transfer.preview")}
+          </button>
+        </div>
+        {list.history.length > 0 && (
+          <>
+            <hr />
+            <b>{t("transfer.history")}</b>
+            {list.history.map((h) => (
+              <small key={h.seq}>
+                {new Date(h.at).toLocaleString(t.locale)} ·{" "}
+                {t(h.mode === "merge" ? "transfer.merge" : "transfer.replace")}{" "}
+                · {names(h.sections)}
+              </small>
+            ))}
+            <button onClick={() => perform("undo")}>
+              {t("transfer.undo")}
+            </button>
+          </>
+        )}
+        {preview && (
+          <div className="cg-card" aria-live="polite">
+            <strong>
+              {preview.undo
+                ? t("transfer.undo")
+                : t(
+                    preview.mode === "merge"
+                      ? "transfer.merge"
+                      : "transfer.replace",
+                  )}
+            </strong>
+            <small>{t("transfer.legend")}</small>
+            {Object.entries(preview.changes).map(([k, c]) => (
+              <div key={k} className="cg-row">
+                <span>
+                  {names(k)} {"reordered" in c && t("transfer.order")}
+                </span>
+                <b>
+                  {[c.added, c.changed, c.removed, c.keptConflicts].join(" / ")}
+                </b>
+              </div>
+            ))}
+            {preview.usage && (
+              <p>
+                {t("usage.title")} · {preview.usage.before} →{" "}
+                {preview.usage.after}
+              </p>
+            )}
+            {!!preview.missing.length && (
+              <p>
+                {t("transfer.missing")} · {preview.missing.join(", ")}
+              </p>
+            )}
+            {!!preview.invalid.length && (
+              <p>
+                {t("transfer.invalid")} · {preview.invalid.join(", ")}
+              </p>
+            )}
+            <button onClick={() => perform("apply")}>
+              {t("models.apply")}
+            </button>
+          </div>
+        )}
+      </fieldset>
+      {message && <p role="status">{message}</p>}
+    </>
+  );
+}

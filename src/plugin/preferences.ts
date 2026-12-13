@@ -1,3 +1,4 @@
+import { transfer, history, capture, rememberRestore } from "./transfer.ts";
 import { defaultUsageDays, utcDay } from "./usage-period.ts";
 import type { RestoreOptions } from "./restore.ts";
 import { snapshot, restore } from "./backup.ts";
@@ -69,6 +70,16 @@ export function preferences(dir?: string, persistent = false) {
   };
   return {
     close,
+    history: (id: string) =>
+      use((db) => transaction(db, () => history(db, slotId(id)))),
+    transfer: (
+      id: string,
+      request: Parameters<typeof transfer>[3],
+      models: Parameters<typeof transfer>[4],
+    ) =>
+      use((db) =>
+        transaction(db, () => transfer(db, slotId(id), read, request, models)),
+      ),
     backup: (id: string, usage = false) =>
       use((db) =>
         transaction(db, () => snapshot(db, slotId(id), read(db, id), usage)),
@@ -81,9 +92,29 @@ export function preferences(dir?: string, persistent = false) {
       options: RestoreOptions = {},
     ) =>
       use((db) =>
-        transaction(db, () =>
-          restore(db, slotId(id), data, apply, usage, read(db, id), options),
-        ),
+        transaction(db, () => {
+          slotId(id);
+          const before = apply ? capture(db, id, read, usage) : undefined;
+          const result = restore(
+            db,
+            id,
+            data,
+            apply,
+            usage,
+            read(db, id),
+            options,
+          );
+          if (before)
+            rememberRestore(
+              db,
+              id,
+              before,
+              capture(db, id, read, usage),
+              result.selected.join(","),
+              result.mode,
+            );
+          return result;
+        }),
       ),
     budget: (id: string, value: ops.Budget) =>
       use((db) => transaction(db, () => ops.setBudget(db, slotId(id), value))),
@@ -277,7 +308,12 @@ export function preferences(dir?: string, persistent = false) {
       ),
     clearUsage: (id: string) =>
       use((db) => {
-        db.prepare("DELETE FROM usage_daily WHERE id=?").run(slotId(id));
+        transaction(db, () => {
+          db.prepare("DELETE FROM usage_daily WHERE id=?").run(slotId(id));
+          db.prepare(
+            "DELETE FROM restore_history WHERE id=? AND sections LIKE '%usage%'",
+          ).run(id);
+        });
         issues.delete(id);
       }),
     read: (id: string) => use((db) => read(db, id)),
@@ -301,6 +337,7 @@ export function preferences(dir?: string, persistent = false) {
             .run(slotId(id)).changes;
           let removedOther = false;
           for (const table of [
+            "restore_history",
             "local_limits",
             "model_presets",
             "catalog_history",

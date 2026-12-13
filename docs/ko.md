@@ -20,7 +20,7 @@ DeepSeek Harness에서 ChatGPT 계정을 브라우저로 연결해 모델을 선
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.31.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.32.0.tgz"
 dsh web --host 127.0.0.1 --port 3081
 ```
 
@@ -50,8 +50,8 @@ dsh web --host 127.0.0.1 --port 3081
 PowerShell에서 설치 파일의 SHA256을 확인한 뒤 설치합니다. 설치한 프로필의 CLI에서 `login --browser`를 실행하면 기본 브라우저를 엽니다. Windows 실기기 검증은 아직 진행 전입니다.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.31.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.31.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.32.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.32.0.tgz"
 ```
 
 긴 인증 정보는 암호화한 뒤 자격 증명 관리자에 나눠 저장합니다. 이전 버전은 이 형식을 읽지 못하므로 다운그레이드하기 전에 현재 버전에서 로그아웃하세요. 삭제된 계정을 가리키던 CLI는 자동으로 다른 계정을 사용하지 않습니다. `account use <id>`로 계정을 선택하거나 `account reset`으로 프로필 기본값을 사용하세요.
@@ -132,3 +132,11 @@ dsh-chatgpt-connect restore history.json --account work --only usage --include-u
 - 표본이 20건 미만이거나 요청 조건이 섞인 경우 참고용으로 표시합니다. 속도와 완료율은 코드 품질이나 구독 잔여량을 뜻하지 않습니다. 이미지 후보는 첨부 가능한 모델로 제한하며 응답 검사 결과는 이미지 이해 능력을 보증하지 않습니다.
 - 프리셋에 최소 컨텍스트, 이미지 필수, 도구 검사 통과 필수 조건과 선호 추론 수준·우선순위를 저장할 수 있습니다. 대체 후보를 선택하면 편집 화면이 열립니다. 직접 저장해야 반영됩니다.
 - 입력 크기는 캐시를 포함해 4,096 미만, 4,096~32,767, 32,768 이상, 미상으로 나눕니다. 요청 유형별 집계도 30일간 보관합니다. 새 사용량이나 조건이 포함된 백업은 v0.31 이상에서 복원하세요.
+
+### 설정 백업 및 복원
+
+연결된 상태에서 **설정 → ChatGPT → 설정 백업 및 복원**을 여세요. 전체 설정을 JSON으로 내려받으며 사용량은 선택 사항입니다. 복원할 때 파일과 항목을 고른 뒤 추가·변경·삭제 수를 확인하세요. 웹 기본값은 기존 값을 유지하는 병합입니다. 교체하면 파일에 없는 값은 삭제됩니다. 사용량은 교체만 가능합니다.
+
+계정 간 복사는 대상 프로필에서 다른 등록 계정을 원본으로 선택하세요. 별칭, 인증 정보, 사용량은 복사되지 않습니다. 미지원 모델과 호환되지 않는 설정은 미리보기에 표시되며 적용하면 그대로 저장될 수 있습니다.
+
+웹과 CLI로 변경된 항목은 계정별 최근 5건까지 로컬에 보관합니다. 7일이 지난 이력은 이력 조회나 다음 복원 시 정리합니다. 최근 복원을 취소하기 전에 변경 내용을 확인하세요. 이후 같은 항목을 편집하면 취소가 차단됩니다. 사용량을 지우면 사용량이 포함된 이력이, 계정 연결을 초기화하면 해당 계정의 이력이 삭제됩니다. 다운로드한 파일은 직접 관리하세요.

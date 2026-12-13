@@ -1,3 +1,6 @@
+import { registeredIds } from "./vault.js";
+import { readTransfer } from "./transfer.js";
+import { backupLimit } from "./backup-format.js";
 import { preferences } from "./preferences.js";
 import { publicCode, retrySeconds } from "./errors.js";
 import { parseRequest } from "./contract.js";
@@ -12,6 +15,36 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences(), 
         editor: ctx.get("configEditor"),
         agents: ctx.get("agents"),
     }, prefs);
+    async function handleTransfer(req, signal) {
+        const id = binding.accountId;
+        const request = await readTransfer(req, id);
+        const view = await ui.action("local", undefined, signal);
+        if (!view.connected || view.pending)
+            throw Error("SESSION_CHANGED");
+        const sources = request.op === "copy" || request.op === "list"
+            ? (await registeredIds()).filter((k) => k !== id)
+            : [];
+        signal.throwIfAborted();
+        switch (request.op) {
+            case "list":
+                return { sources, history: prefs.history(id) };
+            case "export": {
+                const file = prefs.backup(id, request.usage);
+                if (Buffer.byteLength(JSON.stringify(file)) > backupLimit)
+                    throw Error("INVALID_BACKUP");
+                return file;
+            }
+            case "copy":
+                if (!sources.includes(request.source))
+                    throw Error("INVALID_ACCOUNT");
+                if (view.error || !view.models.length)
+                    throw Error(view.error ?? "STALE");
+        }
+        const result = prefs.transfer(id, request, view.models);
+        if (result.applied)
+            revisions?.changed();
+        return result;
+    }
     ctx.effect(() => {
         const unregister = ctx.webServer.register({
             path,
@@ -32,6 +65,12 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences(), 
                     ? AbortSignal.any([client.signal, peer.signal])
                     : client.signal;
                 try {
+                    if (req.headers["x-connect-action"] === "transfer") {
+                        const result = await handleTransfer(req, signal);
+                        if (!res.destroyed)
+                            res.end(JSON.stringify(result));
+                        return;
+                    }
                     const command = parseRequest(req.headers, binding.accountId);
                     const data = await dispatch(command, signal, ui, binding.accountId, prefs, revisions);
                     if (!res.destroyed)

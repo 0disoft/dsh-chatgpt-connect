@@ -24,7 +24,7 @@ export const format = "dsh-chatgpt-connect/settings";
 export function requireValid(ok: unknown): asserts ok {
   if (!ok) throw Error("INVALID_BACKUP");
 }
-export const backupLimit = 8 * 1024 * 1024;
+export { backupLimit } from "./contract.ts";
 
 export const settingsLimit = 10000;
 export const backupVersion = 1;

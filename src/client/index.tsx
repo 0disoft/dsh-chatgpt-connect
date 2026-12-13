@@ -1,3 +1,4 @@
+import { Transfer } from "./Transfer.tsx";
 import { languages, resolveLocale } from "../plugin/locale.ts";
 import { Setup } from "./Setup.tsx";
 import { Usage } from "./Usage.tsx";
@@ -101,6 +102,13 @@ function Panel({
           {!compact && <Setup {...connection} />}
           <Account {...connection} />
           <Accounts key={connection.state?.accountId} {...connection} />
+          {!compact && connection.active && connection.state?.accountId && (
+            <Transfer
+              key={"transfer:" + connection.state.accountId}
+              account={connection.state.accountId}
+              {...connection}
+            />
+          )}
           <Feedback {...connection} />
           {connection.active && connection.state?.accountId && (
             <Usage

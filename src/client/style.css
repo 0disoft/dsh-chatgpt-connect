@@ -456,3 +456,25 @@
 .cgpc .cg-requirements select {
   max-width: 100%;
 }
+.cgpc .cg-transfer fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.cgpc .cg-transfer hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid #8885;
+}
+.cgpc .cg-transfer :is(input, select, button) {
+  max-width: 100%;
+  white-space: normal;
+}
+.cgpc .cg-transfer {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
