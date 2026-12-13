@@ -247,29 +247,32 @@ test("schema upgrades run once and reject unknown extensions without changing ro
   const prefs = preferences(dir);
   prefs.rename("work", "saved");
   const db = new DatabaseSync(path);
-  t.after(() => db.close());
-  db.exec(
-    "DROP TABLE connect_schema; DROP TRIGGER clear_receipts; DROP TABLE usage_receipts",
-  );
-  assert.equal(prefs.read("work").alias, "saved");
-  assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 1);
-  assert.equal(
-    db.prepare("SELECT version FROM connect_schema").get()?.version,
-    2,
-  );
-  const exec = DatabaseSync.prototype.exec;
-  const ddl: string[] = [];
-  t.mock.method(
-    DatabaseSync.prototype,
-    "exec",
-    function (this: DatabaseSync, sql: string) {
-      if (/CREATE|ALTER|DROP/i.test(sql)) ddl.push(sql);
-      return exec.call(this, sql);
-    },
-  );
-  for (let n = 0; n < 5; n++)
-    assert.equal(preferences(dir).read("work").alias, "saved");
-  db.exec("UPDATE connect_schema SET version=99");
-  assert.throws(() => prefs.read("work"), /DATABASE_VERSION/);
-  assert.deepEqual(ddl, []);
+  try {
+    db.exec(
+      "DROP TABLE connect_schema; DROP TRIGGER clear_receipts; DROP TABLE usage_receipts",
+    );
+    assert.equal(prefs.read("work").alias, "saved");
+    assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 1);
+    assert.equal(
+      db.prepare("SELECT version FROM connect_schema").get()?.version,
+      2,
+    );
+    const exec = DatabaseSync.prototype.exec;
+    const ddl: string[] = [];
+    t.mock.method(
+      DatabaseSync.prototype,
+      "exec",
+      function (this: DatabaseSync, sql: string) {
+        if (/CREATE|ALTER|DROP/i.test(sql)) ddl.push(sql);
+        return exec.call(this, sql);
+      },
+    );
+    for (let n = 0; n < 5; n++)
+      assert.equal(preferences(dir).read("work").alias, "saved");
+    db.exec("UPDATE connect_schema SET version=99");
+    assert.throws(() => prefs.read("work"), /DATABASE_VERSION/);
+    assert.deepEqual(ddl, []);
+  } finally {
+    db.close();
+  }
 });

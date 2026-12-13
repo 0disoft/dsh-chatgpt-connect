@@ -274,85 +274,91 @@ test("an unavailable usage writer never replays inference and reports only local
   const { dir, p } = store(t);
   p.revision("work");
   const writer = new DatabaseSync(join(dir, "preferences.sqlite"));
-  t.after(() => writer.close());
-  writer.exec(
-    "CREATE TRIGGER reject_usage BEFORE INSERT ON usage_daily BEGIN SELECT RAISE(ABORT,'private-detail'); END;",
-  );
-  let posts = 0;
-  const c = catalog(() => {
-    posts++;
-    return stream();
-  });
-  const warnings: string[] = [];
-  c.onAttempt = recorder(p, "work", (s) => warnings.push(s));
-  const chunks = await Array.fromAsync(generate(c, options));
-  assert.equal(chunks.at(-1)?.type, "finish");
-  assert.equal(posts, 1);
-  assert.equal(warnings.length, 1);
-  assert.match(warnings[0], /^USAGE_WRITE_FAILED storage \d+ms missing=1$/);
-  assert.equal(
-    p.usage("work", 7, Date.now(), false).recordingIssue?.missing,
-    1,
-  );
-  assert.equal(p.usage("work").totals.requests, 0);
-  assert.equal(p.usage("other").recordingIssue, undefined);
-  assert.equal(
-    writer.prepare("SELECT count(*) AS n FROM usage_receipts").get()?.n,
-    0,
-  );
-  writer.exec("DROP TRIGGER reject_usage");
-  p.record("work", "a", ok);
-  assert.equal(p.usage("work").recordingIssue?.missing, 1);
-  p.clearUsage("work");
-  assert.equal(p.usage("work").recordingIssue, undefined);
+  try {
+    writer.exec(
+      "CREATE TRIGGER reject_usage BEFORE INSERT ON usage_daily BEGIN SELECT RAISE(ABORT,'private-detail'); END;",
+    );
+    let posts = 0;
+    const c = catalog(() => {
+      posts++;
+      return stream();
+    });
+    const warnings: string[] = [];
+    c.onAttempt = recorder(p, "work", (s) => warnings.push(s));
+    const chunks = await Array.fromAsync(generate(c, options));
+    assert.equal(chunks.at(-1)?.type, "finish");
+    assert.equal(posts, 1);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /^USAGE_WRITE_FAILED storage \d+ms missing=1$/);
+    assert.equal(
+      p.usage("work", 7, Date.now(), false).recordingIssue?.missing,
+      1,
+    );
+    assert.equal(p.usage("work").totals.requests, 0);
+    assert.equal(p.usage("other").recordingIssue, undefined);
+    assert.equal(
+      writer.prepare("SELECT count(*) AS n FROM usage_receipts").get()?.n,
+      0,
+    );
+    writer.exec("DROP TRIGGER reject_usage");
+    p.record("work", "a", ok);
+    assert.equal(p.usage("work").recordingIssue?.missing, 1);
+    p.clearUsage("work");
+    assert.equal(p.usage("work").recordingIssue, undefined);
+  } finally {
+    writer.close();
+  }
 });
 test("a busy writer retries once, records elapsed time and deduplicates committed receipts", (t) => {
   const { dir, p } = store(t);
   p.revision("work");
   const writer = new DatabaseSync(join(dir, "preferences.sqlite"));
-  t.after(() => writer.close());
-  const exec = DatabaseSync.prototype.exec;
-  let begins = 0,
-    releaseOnRetry = false;
-  t.mock.method(
-    DatabaseSync.prototype,
-    "exec",
-    function (this: DatabaseSync, sql: string) {
-      if (sql === "BEGIN IMMEDIATE") {
-        begins++;
-        if (releaseOnRetry && begins === 2) exec.call(writer, "ROLLBACK");
-        exec.call(this, "PRAGMA busy_timeout=5");
-      }
-      return exec.call(this, sql);
-    },
-  );
-  exec.call(writer, "BEGIN IMMEDIATE");
-  begins = 0;
-  const attempt = { ...ok, requestId: "retry" };
-  assert.throws(() => p.record("work", "a", attempt), /locked/);
-  assert.equal(begins, 2);
-  writer.exec("ROLLBACK");
-  assert.equal(p.recordingIssue("work")?.reason, "locked");
-  assert.ok(p.recordingIssue("work")!.elapsedMs >= 8);
-  p.clearUsage("work");
-  begins = 0;
-  releaseOnRetry = true;
-  exec.call(writer, "BEGIN IMMEDIATE");
-  p.record("work", "a", attempt, now);
-  assert.equal(begins, 2);
-  assert.equal(p.recordingIssue("work"), undefined);
-  preferences(dir).record("work", "a", attempt, now + day);
-  p.record("other", "a", attempt, now);
-  assert.equal(p.usage("work", 7, now + day).totals.requests, 1);
-  assert.equal(p.usage("other", 7, now + day).totals.requests, 1);
-  p.clearUsage("work");
-  assert.equal(
-    writer.prepare("SELECT count(*) AS n FROM usage_receipts").get()?.n,
-    1,
-  );
-  p.usage("other", 1, now + 30 * day);
-  assert.equal(
-    writer.prepare("SELECT count(*) AS n FROM usage_receipts").get()?.n,
-    0,
-  );
+  try {
+    const exec = DatabaseSync.prototype.exec;
+    let begins = 0,
+      releaseOnRetry = false;
+    t.mock.method(
+      DatabaseSync.prototype,
+      "exec",
+      function (this: DatabaseSync, sql: string) {
+        if (sql === "BEGIN IMMEDIATE") {
+          begins++;
+          if (releaseOnRetry && begins === 2) exec.call(writer, "ROLLBACK");
+          exec.call(this, "PRAGMA busy_timeout=5");
+        }
+        return exec.call(this, sql);
+      },
+    );
+    exec.call(writer, "BEGIN IMMEDIATE");
+    begins = 0;
+    const attempt = { ...ok, requestId: "retry" };
+    assert.throws(() => p.record("work", "a", attempt), /locked/);
+    assert.equal(begins, 2);
+    writer.exec("ROLLBACK");
+    assert.equal(p.recordingIssue("work")?.reason, "locked");
+    assert.ok(p.recordingIssue("work")!.elapsedMs >= 8);
+    p.clearUsage("work");
+    begins = 0;
+    releaseOnRetry = true;
+    exec.call(writer, "BEGIN IMMEDIATE");
+    p.record("work", "a", attempt, now);
+    assert.equal(begins, 2);
+    assert.equal(p.recordingIssue("work"), undefined);
+    preferences(dir).record("work", "a", attempt, now + day);
+    p.record("other", "a", attempt, now);
+    assert.equal(p.usage("work", 7, now + day).totals.requests, 1);
+    assert.equal(p.usage("other", 7, now + day).totals.requests, 1);
+    p.clearUsage("work");
+    assert.equal(
+      writer.prepare("SELECT count(*) AS n FROM usage_receipts").get()?.n,
+      1,
+    );
+    p.usage("other", 1, now + 30 * day);
+    assert.equal(
+      writer.prepare("SELECT count(*) AS n FROM usage_receipts").get()?.n,
+      0,
+    );
+  } finally {
+    writer.close();
+  }
 });

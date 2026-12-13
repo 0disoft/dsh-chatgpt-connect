@@ -1,5 +1,10 @@
 # Changes
 
+## 0.32.1
+
+- Close SQLite test connections before removing temporary directories on Windows. Includes the 0.32.0 changes below.
+- Wait for budget synchronization before changing usage periods and verify cancellation before sending a batch probe in the browser fixture.
+
 ## 0.32.0
 
 - Download settings and preview selective JSON restores in six languages. Web merges keep existing values by default.

@@ -743,8 +743,15 @@ try {
   assert.equal(selected.daily, undefined);
   await usage.getByText("Local budgets", { exact: true }).click();
   await usage.getByRole("spinbutton", { name: "Daily requests" }).fill("1");
+  const budgetRevision = external.revision("work") + 1;
+  const budgetSynced = page.waitForRequest(
+    (req) =>
+      req.headers()["x-connect-action"] === "revision" &&
+      Number(req.headers()["x-connect-since"]) >= budgetRevision,
+  );
   await click("Save budgets");
   await page.getByText(/Local budget reached/).waitFor();
+  await budgetSynced;
   for (const extension of ["csv", "json"]) {
     const download = page.waitForEvent("download");
     await click("Export " + extension.toUpperCase());
@@ -760,7 +767,10 @@ try {
     );
   }
   console.log("Presets, image filter, budget alert and both exports passed");
-  await usage.getByRole("button", { name: "30 days", exact: true }).click();
+  const month = usage.getByRole("button", { name: "30 days", exact: true });
+  await month.and(page.locator(":enabled")).waitFor();
+  await month.press("Enter");
+  await month.and(page.locator('[aria-pressed="true"]')).waitFor();
   await usage
     .locator(".cg-days progress")
     .nth(29)
@@ -830,33 +840,46 @@ try {
   await matrix.getByText("최대 요청 횟수 0회").waitFor();
   await matrix.getByLabel("완료된 검사도 다시 실행").check();
   await matrix.getByText("최대 요청 횟수 2회").waitFor();
-  // Hold the first check before it reaches Harness, then cancel the queue.
-  const pattern = "**/chatgpt-connect/settings";
-  const held = Promise.withResolvers();
-  const release = Promise.withResolvers();
-  const pause = async (route) => {
-    if (route.request().headers()["x-connect-action"] !== "test-tool")
-      return route.fallback();
-    held.resolve();
-    await release.promise;
-    await route.abort().catch(() => {});
-  };
-  await page.route(pattern, pause);
+  // Hold one request at the fetch boundary. Removing a paused browser route
+  // can let Chromium forward it to Harness before cancellation settles.
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = function (input, init) {
+      if (new Headers(init?.headers).get("x-connect-action") !== "test-tool")
+        return original.call(window, input, init);
+      window.fetch = original;
+      const signal = init.signal;
+      if (!signal || signal.aborted)
+        throw Error("Expected a live batch signal");
+      document.documentElement.dataset.batchRequest = "held";
+      return new Promise((_, reject) => {
+        signal.addEventListener(
+          "abort",
+          () => {
+            document.documentElement.dataset.batchRequest = "aborted";
+            reject(signal.reason);
+          },
+          { once: true },
+        );
+      });
+    };
+  });
   page.once("dialog", (d) => d.accept());
   await matrix.getByRole("button", { name: "선택 모델 검사" }).click();
-  try {
-    await matrix.getByRole("button", { name: "취소", exact: true }).waitFor();
-    await Promise.race([
-      held.promise,
-      sleep(5000).then(() => assert.fail("No batch request")),
-    ]);
-    await matrix.getByRole("button", { name: "취소", exact: true }).click();
-    await matrix.getByText(/검사 중단.*0\/1/).waitFor();
-    assert.equal(external.usage("work").totals.requests, 2);
-  } finally {
-    release.resolve();
-    await page.unroute(pattern, pause);
-  }
+  const cancelBatch = matrix.getByRole("button", { name: "취소", exact: true });
+  await cancelBatch.waitFor();
+  await page.waitForFunction(
+    () => document.documentElement.dataset.batchRequest === "held",
+    undefined,
+    { timeout: 5000 },
+  );
+  await cancelBatch.click();
+  await matrix.getByText(/검사 중단.*0\/1/).waitFor();
+  assert.equal(
+    await page.evaluate(() => document.documentElement.dataset.batchRequest),
+    "aborted",
+  );
+  assert.equal(external.usage("work").totals.requests, 2);
   page.once("dialog", (d) => d.accept());
   await matrix.getByRole("button", { name: "선택 모델 검사" }).click();
   await matrix.getByRole("status").filter({ hasText: "1/1" }).waitFor();
