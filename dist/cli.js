@@ -9,6 +9,7 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
 };
 import { translator, resolveLocale, diagnosticLabels } from "./locale.js";
 import { usagePeriodLabels, defaultUsageDays } from "./usage-period.js";
+import { restoreSections } from "./contract.js";
 import { restoreFlags } from "./restore.js";
 import { checkUpdate } from "./update.js";
 import { backupLimit, readBackupFile, writeBackupFile } from "./backup.js";
@@ -328,7 +329,9 @@ async function main() {
         return runSession(command, explicit);
     console.log("dsh-chatgpt-connect account add <id> [--browser|--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\n" +
         t("cli.preference") +
-        "\ndsh-chatgpt-connect backup <file> [--include-usage] | restore <file> [--only alias,favorites,models,presets,budget,usage] [--merge] [--apply] [--include-usage]\n" +
+        "\ndsh-chatgpt-connect backup <file> [--include-usage] | restore <file> [--only " +
+        restoreSections.join(",") +
+        "] [--merge] [--apply] [--include-usage]\n" +
         t("cli.restore") +
         "\n | check-update | accounts | login [--browser|--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days " +
         usagePeriodLabels.join("|") +

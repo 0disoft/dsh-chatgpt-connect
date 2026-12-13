@@ -1,6 +1,6 @@
 import { historyStart, utcDay } from "./usage-period.js";
 import { validBucket } from "./latency.js";
-import { presetLimits } from "./contract.js";
+import { presetLimits, restoreSections } from "./contract.js";
 import { modes, sizes } from "./workload.js";
 import { validRequirements, validBudget, } from "./operations.js";
 export const tables = {
@@ -35,16 +35,7 @@ function rows(value, limit = settingsLimit) {
     requireValid(Array.isArray(value) && value.length <= limit);
 }
 export function validate(data, usage) {
-    object(data, [
-        "format",
-        "version",
-        "alias",
-        "favorites",
-        "models",
-        "presets",
-        "budget",
-        "usage",
-    ]);
+    object(data, ["format", "version", ...restoreSections]);
     requireValid(data.format === format && data.version === backupVersion);
     text(data.alias, 48, true);
     rows(data.favorites);

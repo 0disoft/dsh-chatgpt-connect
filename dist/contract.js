@@ -1,5 +1,16 @@
 export const backupLimit = 8 * 1024 * 1024;
 import { usagePeriodLabels } from "./usage-period.js";
+export const restoreSettings = [
+    "alias",
+    "favorites",
+    "models",
+    "presets",
+    "budget",
+];
+export const restoreSections = [...restoreSettings, "usage"];
+export function accountBoundSection(name) {
+    return name === "alias" || name === "usage";
+}
 export const presetLimits = {
     nameLength: 48,
     descriptionLength: 160,

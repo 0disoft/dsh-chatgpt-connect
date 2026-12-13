@@ -11,7 +11,12 @@ import {
 import type { RestoreOptions } from "./restore.ts";
 import { restoreValidated, checkedSnapshot, readSnapshot } from "./backup.ts";
 import type { Preferences } from "./preferences.ts";
-import { compatibleOptions, fits, type View } from "./contract.ts";
+import {
+  accountBoundSection,
+  compatibleOptions,
+  fits,
+  type View,
+} from "./contract.ts";
 
 type Work =
   | { op: "undo" }
@@ -265,9 +270,7 @@ export function transfer(
     validate(prior, usage);
     data = prior;
   } else if (request.op === "copy") {
-    requireValid(
-      request.source !== id && !usage && !sections.includes("alias"),
-    );
+    requireValid(request.source !== id && !sections.some(accountBoundSection));
     data = capture(db, request.source, read, false);
   } else {
     validate(request.file, usage);

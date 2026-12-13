@@ -2,6 +2,20 @@ export const backupLimit = 8 * 1024 * 1024;
 import { usagePeriodLabels } from "./usage-period.ts";
 import type { Preferences } from "./preferences.ts";
 import type { Report } from "./doctor.ts";
+export const restoreSettings = [
+  "alias",
+  "favorites",
+  "models",
+  "presets",
+  "budget",
+] as const;
+export const restoreSections = [...restoreSettings, "usage"] as const;
+export type RestoreSection = (typeof restoreSections)[number];
+
+export function accountBoundSection(name: string) {
+  return name === "alias" || name === "usage";
+}
+
 export const presetLimits = {
   nameLength: 48,
   descriptionLength: 160,

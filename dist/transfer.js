@@ -2,7 +2,7 @@ import { historyStart } from "./usage-period.js";
 import { createHash } from "node:crypto";
 import { backupLimit, validate, requireValid, } from "./backup-format.js";
 import { restoreValidated, checkedSnapshot, readSnapshot } from "./backup.js";
-import { compatibleOptions, fits } from "./contract.js";
+import { accountBoundSection, compatibleOptions, fits, } from "./contract.js";
 export async function readTransfer(req, id) {
     const limit = backupLimit + 1024;
     if (req.headers["x-connect-account"] !== id)
@@ -157,7 +157,7 @@ export function transfer(db, id, read, request, models) {
         data = prior;
     }
     else if (request.op === "copy") {
-        requireValid(request.source !== id && !usage && !sections.includes("alias"));
+        requireValid(request.source !== id && !sections.some(accountBoundSection));
         data = capture(db, request.source, read, false);
     }
     else {

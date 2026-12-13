@@ -1,9 +1,12 @@
 import { settingsLimit, type Backup } from "./backup-format.ts";
-import { presetLimits } from "./contract.ts";
+import {
+  presetLimits,
+  restoreSettings,
+  restoreSections,
+  type RestoreSection,
+} from "./contract.ts";
 import { fields } from "./operations.ts";
 
-const settings = ["alias", "favorites", "models", "presets", "budget"] as const;
-type Section = (typeof settings)[number] | "usage";
 type Destination = Pick<
   Backup,
   "alias" | "favorites" | "presets" | "budget"
@@ -15,11 +18,13 @@ export type RestoreOptions = { only?: string; merge?: boolean };
 function selection(usage: boolean, { only, merge }: RestoreOptions) {
   const requested =
     only === undefined
-      ? [...settings, ...(usage ? ["usage"] : [])]
+      ? usage
+        ? restoreSections
+        : restoreSettings
       : only.split(",");
-  const selected = new Set<Section>();
+  const selected = new Set<RestoreSection>();
   for (const name of requested) {
-    const key = [...settings, "usage" as const].find((k) => k === name);
+    const key = restoreSections.find((k) => k === name);
     if (!key || selected.has(key)) throw Error("INVALID_REQUEST");
     selected.add(key);
   }
@@ -151,7 +156,7 @@ export function planRestore(
     throw Error("INVALID_BACKUP");
   const comparisons = { alias, favorites, models, presets, budget };
   const changes = Object.fromEntries(
-    settings
+    restoreSettings
       .filter((k) => selected.has(k))
       .map((k) => [k, comparisons[k].counts]),
   );
@@ -161,7 +166,7 @@ export function planRestore(
     !favorites.counts.added &&
     favorites.rows.some((v, i) => v !== before.favorites[i]);
   if (reordered) Object.assign(changes.favorites, { reordered: true });
-  const writes = (k: (typeof settings)[number]) => {
+  const writes = (k: (typeof restoreSettings)[number]) => {
     const c = comparisons[k].counts;
     return (
       selected.has(k) &&

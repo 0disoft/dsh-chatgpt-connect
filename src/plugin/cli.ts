@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { translator, resolveLocale, diagnosticLabels } from "./locale.ts";
 import { usagePeriodLabels, defaultUsageDays } from "./usage-period.ts";
+import { restoreSections } from "./contract.ts";
 import { restoreFlags } from "./restore.ts";
 import { checkUpdate } from "./update.ts";
 import { backupLimit, readBackupFile, writeBackupFile } from "./backup.ts";
@@ -333,7 +334,9 @@ async function main() {
   console.log(
     "dsh-chatgpt-connect account add <id> [--browser|--firefox] | account use <id> | account alias <id> <name> | account remove <id> | account reset\n" +
       t("cli.preference") +
-      "\ndsh-chatgpt-connect backup <file> [--include-usage] | restore <file> [--only alias,favorites,models,presets,budget,usage] [--merge] [--apply] [--include-usage]\n" +
+      "\ndsh-chatgpt-connect backup <file> [--include-usage] | restore <file> [--only " +
+      restoreSections.join(",") +
+      "] [--merge] [--apply] [--include-usage]\n" +
       t("cli.restore") +
       "\n | check-update | accounts | login [--browser|--firefox] | status | logout | forget | compatibility [version] | doctor [--json] | models | usage [--days " +
       usagePeriodLabels.join("|") +

@@ -1,14 +1,15 @@
 import { settingsLimit } from "./backup-format.js";
-import { presetLimits } from "./contract.js";
+import { presetLimits, restoreSettings, restoreSections, } from "./contract.js";
 import { fields } from "./operations.js";
-const settings = ["alias", "favorites", "models", "presets", "budget"];
 function selection(usage, { only, merge }) {
     const requested = only === undefined
-        ? [...settings, ...(usage ? ["usage"] : [])]
+        ? usage
+            ? restoreSections
+            : restoreSettings
         : only.split(",");
     const selected = new Set();
     for (const name of requested) {
-        const key = [...settings, "usage"].find((k) => k === name);
+        const key = restoreSections.find((k) => k === name);
         if (!key || selected.has(key))
             throw Error("INVALID_REQUEST");
         selected.add(key);
@@ -98,7 +99,7 @@ export function planRestore(before, data, usage, options) {
         (selected.has("models") && models.rows.length > settingsLimit))
         throw Error("INVALID_BACKUP");
     const comparisons = { alias, favorites, models, presets, budget };
-    const changes = Object.fromEntries(settings
+    const changes = Object.fromEntries(restoreSettings
         .filter((k) => selected.has(k))
         .map((k) => [k, comparisons[k].counts]));
     const reordered = selected.has("favorites") &&

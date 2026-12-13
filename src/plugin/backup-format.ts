@@ -1,6 +1,6 @@
 import { historyStart, utcDay } from "./usage-period.ts";
 import { validBucket } from "./latency.ts";
-import { presetLimits } from "./contract.ts";
+import { presetLimits, restoreSections } from "./contract.ts";
 import { modes, sizes } from "./workload.ts";
 import {
   validRequirements,
@@ -79,16 +79,7 @@ export function validate(
   data: unknown,
   usage: boolean,
 ): asserts data is Backup {
-  object(data, [
-    "format",
-    "version",
-    "alias",
-    "favorites",
-    "models",
-    "presets",
-    "budget",
-    "usage",
-  ]);
+  object(data, ["format", "version", ...restoreSections]);
   requireValid(data.format === format && data.version === backupVersion);
   text(data.alias, 48, true);
   rows(data.favorites);
