@@ -1,7 +1,7 @@
 import { historyStart } from "./usage-period.js";
 import { createHash } from "node:crypto";
 import { backupLimit, validate, requireValid, } from "./backup-format.js";
-import { restore, snapshot } from "./backup.js";
+import { restoreValidated, checkedSnapshot } from "./backup.js";
 import { compatibleOptions, fits } from "./contract.js";
 export async function readTransfer(req, id) {
     const limit = backupLimit + 1024;
@@ -73,8 +73,7 @@ export function history(db, id) {
     }));
 }
 export function capture(db, id, read, usage) {
-    const data = snapshot(db, id, read(db, id), usage);
-    validate(data, usage);
+    const data = checkedSnapshot(db, id, read(db, id), usage);
     requireValid(Buffer.byteLength(JSON.stringify(data)) <= backupLimit);
     return data;
 }
@@ -135,15 +134,18 @@ export function transfer(db, id, read, request, models) {
             .get(id, last.seq);
         if (row?.digest !== fingerprint(before, only))
             throw Error("RESTORE_CHANGED");
-        data = JSON.parse(String(row.prior));
+        const prior = JSON.parse(String(row.prior));
+        validate(prior, usage);
+        data = prior;
     }
     else if (request.op === "copy") {
         requireValid(request.source !== id && !usage && !sections.includes("alias"));
         data = capture(db, request.source, read, false);
     }
-    else
+    else {
+        validate(request.file, usage);
         data = request.file;
-    validate(data, usage);
+    }
     const merge = request.op !== "undo" && request.merge;
     const issues = warnings(data, only, models);
     const revision = db
@@ -165,7 +167,7 @@ export function transfer(db, id, read, request, models) {
     const applied = request.confirm !== undefined;
     if (applied && token !== request.confirm)
         throw Error("RESTORE_CHANGED");
-    const summary = restore(db, id, data, applied, usage, read(db, id), {
+    const summary = restoreValidated(db, id, data, applied, usage, before, {
         only,
         merge,
     }, cutoff);

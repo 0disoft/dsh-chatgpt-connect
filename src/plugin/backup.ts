@@ -2,6 +2,7 @@ import { isUtf8 } from "node:buffer";
 import { historyStart, utcDay } from "./usage-period.ts";
 import { planRestore, type RestoreOptions } from "./restore.ts";
 import {
+  type Backup,
   format,
   backupVersion,
   tables,
@@ -132,6 +133,14 @@ export function snapshot(
   p: Preferences,
   withUsage: boolean,
 ): ReturnType<typeof readSnapshot> {
+  return checkedSnapshot(db, id, p, withUsage);
+}
+export function checkedSnapshot(
+  db: DatabaseSync,
+  id: string,
+  p: Preferences,
+  withUsage: boolean,
+) {
   const data = readSnapshot(db, id, p, withUsage);
   validate(data, withUsage);
   return data;
@@ -142,13 +151,33 @@ export function restore(
   input: unknown,
   apply: boolean,
   withUsage: boolean,
-  current: Preferences,
+  current: Preferences | Backup,
   options: RestoreOptions = {},
-  cutoff = historyStart(),
 ) {
   validate(input, withUsage);
-  const data = input;
-  const before = readSnapshot(db, id, current, false);
+  return restoreValidated(
+    db,
+    id,
+    input,
+    apply,
+    withUsage,
+    "recent" in current ? readSnapshot(db, id, current, false) : current,
+    options,
+    historyStart(),
+  );
+}
+
+// Only reuse input and destination data checked within the current transaction.
+export function restoreValidated(
+  db: DatabaseSync,
+  id: string,
+  data: Backup,
+  apply: boolean,
+  withUsage: boolean,
+  before: Parameters<typeof planRestore>[0],
+  options: RestoreOptions,
+  cutoff = historyStart(),
+) {
   const plan = planRestore(before, data, withUsage, options);
   const history = withUsage ? data.usage!.usage_daily : undefined;
   const usage = history

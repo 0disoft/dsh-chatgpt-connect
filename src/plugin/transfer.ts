@@ -8,7 +8,7 @@ import {
   requireValid,
   type Backup,
 } from "./backup-format.ts";
-import { restore, snapshot } from "./backup.ts";
+import { restoreValidated, checkedSnapshot } from "./backup.ts";
 import type { Preferences } from "./preferences.ts";
 import { compatibleOptions, fits, type View } from "./contract.ts";
 
@@ -112,8 +112,7 @@ export function capture(
   read: Read,
   usage: boolean,
 ): Backup {
-  const data: unknown = snapshot(db, id, read(db, id), usage);
-  validate(data, usage);
+  const data = checkedSnapshot(db, id, read(db, id), usage);
   requireValid(Buffer.byteLength(JSON.stringify(data)) <= backupLimit);
   return data;
 }
@@ -187,21 +186,25 @@ export function transfer(
   const sections = only.split(","),
     usage = sections.includes("usage");
   const before = capture(db, id, read, usage);
-  let data: unknown;
+  let data: Backup;
   if (request.op === "undo") {
     const row = db
       .prepare("SELECT prior,digest FROM restore_history WHERE id=? AND seq=?")
       .get(id, last!.seq);
     if (row?.digest !== fingerprint(before, only))
       throw Error("RESTORE_CHANGED");
-    data = JSON.parse(String(row.prior));
+    const prior: unknown = JSON.parse(String(row.prior));
+    validate(prior, usage);
+    data = prior;
   } else if (request.op === "copy") {
     requireValid(
       request.source !== id && !usage && !sections.includes("alias"),
     );
     data = capture(db, request.source, read, false);
-  } else data = request.file;
-  validate(data, usage);
+  } else {
+    validate(request.file, usage);
+    data = request.file;
+  }
   const merge = request.op !== "undo" && request.merge;
   const issues = warnings(data, only, models);
   const revision = db
@@ -222,13 +225,13 @@ export function transfer(
   ]);
   const applied = request.confirm !== undefined;
   if (applied && token !== request.confirm) throw Error("RESTORE_CHANGED");
-  const summary = restore(
+  const summary = restoreValidated(
     db,
     id,
     data,
     applied,
     usage,
-    read(db, id),
+    before,
     {
       only,
       merge,

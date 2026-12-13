@@ -101,7 +101,7 @@ export function preferences(dir?: string, persistent = false) {
             data,
             apply,
             usage,
-            read(db, id),
+            before ?? read(db, id),
             options,
           );
           if (before)

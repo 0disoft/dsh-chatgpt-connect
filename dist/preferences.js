@@ -50,7 +50,7 @@ export function preferences(dir, persistent = false) {
         restore: (id, data, apply = false, usage = false, options = {}) => use((db) => transaction(db, () => {
             slotId(id);
             const before = apply ? capture(db, id, read, usage) : undefined;
-            const result = restore(db, id, data, apply, usage, read(db, id), options);
+            const result = restore(db, id, data, apply, usage, before ?? read(db, id), options);
             if (before)
                 rememberRestore(db, id, before, capture(db, id, read, usage), result.selected.join(","), result.mode);
             return result;

@@ -89,14 +89,19 @@ function readSnapshot(db, id, p, withUsage) {
     return data;
 }
 export function snapshot(db, id, p, withUsage) {
+    return checkedSnapshot(db, id, p, withUsage);
+}
+export function checkedSnapshot(db, id, p, withUsage) {
     const data = readSnapshot(db, id, p, withUsage);
     validate(data, withUsage);
     return data;
 }
-export function restore(db, id, input, apply, withUsage, current, options = {}, cutoff = historyStart()) {
+export function restore(db, id, input, apply, withUsage, current, options = {}) {
     validate(input, withUsage);
-    const data = input;
-    const before = readSnapshot(db, id, current, false);
+    return restoreValidated(db, id, input, apply, withUsage, "recent" in current ? readSnapshot(db, id, current, false) : current, options, historyStart());
+}
+// Only reuse input and destination data checked within the current transaction.
+export function restoreValidated(db, id, data, apply, withUsage, before, options, cutoff = historyStart()) {
     const plan = planRestore(before, data, withUsage, options);
     const history = withUsage ? data.usage.usage_daily : undefined;
     const usage = history
