@@ -904,3 +904,45 @@ test("usage confirmation expires when the retained window changes at UTC midnigh
   );
   assert.equal(p.usage("work").totals.requests, 0);
 });
+
+test("undo rolls back settings, usage, revision and history if consuming the snapshot fails", (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: Date.parse("2026-12-14T12:00:00Z"),
+  });
+  const { p, dir } = setup(t);
+  const original = p.backup("work", true);
+  const empty = p.backup("dest", true);
+  const request = {
+    op: "import",
+    only: "alias,favorites,models,presets,budget,usage",
+    merge: false,
+    file: empty,
+  } as const;
+  const preview = p.transfer("work", request, []);
+  p.transfer("work", { ...request, confirm: preview.token }, []);
+  assert.deepEqual(p.backup("work", true), empty);
+  const revision = p.revision("work");
+  const history = p.history("work");
+  assert.equal(history.length, 1);
+  const { token } = p.transfer("work", { op: "undo" }, []);
+  const undo = () => p.transfer("work", { op: "undo", confirm: token }, []);
+  const db = new DatabaseSync(join(dir, "preferences.sqlite"));
+  try {
+    db.exec(
+      "CREATE TRIGGER reject_undo AFTER DELETE ON restore_history BEGIN SELECT RAISE(ABORT,'undo failure'); END",
+    );
+    assert.throws(undo, /undo failure/);
+    assert.deepEqual(p.backup("work", true), empty);
+    assert.equal(p.revision("work"), revision);
+    assert.deepEqual(p.history("work"), history);
+    db.exec("DROP TRIGGER reject_undo");
+  } finally {
+    db.close();
+  }
+  assert.equal(undo().applied, true);
+  assert.deepEqual(p.backup("work", true), original);
+  assert.deepEqual(p.history("work"), []);
+  assert.throws(undo, /RESTORE_CHANGED/);
+  assert.deepEqual(p.backup("work", true), original);
+});
