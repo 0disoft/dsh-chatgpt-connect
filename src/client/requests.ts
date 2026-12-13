@@ -1,4 +1,31 @@
-import type { View } from "../plugin/contract.ts";
+import type { Action, View } from "../plugin/contract.ts";
+
+// Keep the deadline active until the response body has been consumed.
+export async function withPanelDeadline<T>(
+  op: Action | "transfer",
+  owner: AbortSignal,
+  request: (signal: AbortSignal) => Promise<T>,
+) {
+  owner.throwIfAborted();
+  const deadline = new AbortController();
+  const signal = AbortSignal.any([owner, deadline.signal]);
+  // Allow the host's 15s revision wait and 60s/120s model checks to finish.
+  const ms =
+    op === "revision"
+      ? 30000
+      : op === "test-tool" || op === "test"
+        ? 180000
+        : 90000;
+  const timer = setTimeout(() => deadline.abort(Error("TIMEOUT")), ms);
+  try {
+    return await request(signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 // The signal identifies one request, including its read-only reconciliation.
 export function panelRequests() {

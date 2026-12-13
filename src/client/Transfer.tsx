@@ -1,3 +1,4 @@
+import { withPanelDeadline } from "./requests.ts";
 import { useState, useEffect } from "react";
 import { backupLimit } from "../plugin/contract.ts";
 import { publicCode, hints } from "../plugin/errors.ts";
@@ -44,22 +45,24 @@ function Form({ account, t, run, disabled, pending }: Props) {
     .filter((k) => !source || (k !== "alias" && k !== "usage"))
     .join(",");
   async function send(body: Request) {
-    const response = await fetch("./chatgpt-connect/settings", {
-      method: "POST",
-      signal: controller.signal,
-      cache: "no-store",
-      redirect: "error",
-      headers: {
-        "content-type": "application/json",
-        "x-chatgpt-connect": "1",
-        "x-connect-action": "transfer",
-        "x-connect-account": account,
-      },
-      body: JSON.stringify(body),
+    return withPanelDeadline("transfer", controller.signal, async (signal) => {
+      const response = await fetch("./chatgpt-connect/settings", {
+        method: "POST",
+        signal,
+        cache: "no-store",
+        redirect: "error",
+        headers: {
+          "content-type": "application/json",
+          "x-chatgpt-connect": "1",
+          "x-connect-action": "transfer",
+          "x-connect-account": account,
+        },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok) throw Error(data.error || "HOST");
+      return data;
     });
-    const data = await response.json();
-    if (!response.ok) throw Error(data.error || "HOST");
-    return data;
   }
   function reset() {
     setPreview(undefined);

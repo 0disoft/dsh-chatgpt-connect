@@ -1,5 +1,9 @@
 import { runChecks, type Plan } from "./batch.ts";
-import { panelRequests, confirmProfile } from "./requests.ts";
+import {
+  panelRequests,
+  confirmProfile,
+  withPanelDeadline,
+} from "./requests.ts";
 import {
   requestHeaders,
   usesSelectedModel,
@@ -12,7 +16,7 @@ import type { transition } from "./connectionState.ts";
 import { publicCode } from "../plugin/errors.ts";
 export async function send<A extends Action>(
   op: A,
-  signal: AbortSignal,
+  owner: AbortSignal,
   accountId = "",
   target = "",
   label = "",
@@ -20,32 +24,34 @@ export async function send<A extends Action>(
   since?: number,
   checkContext?: string,
 ): Promise<Reply<A>> {
-  const r = await fetch("./chatgpt-connect/settings", {
-    method: "POST",
-    signal,
-    headers: requestHeaders(
-      op,
-      accountId,
-      target,
-      label,
-      showAccounts,
-      since,
-      checkContext,
-    ),
-    cache: "no-store",
-    redirect: "error",
-  });
-  if (
-    r.status === 404 ||
-    !r.headers.get("content-type")?.includes("application/json")
-  )
-    throw Error("UNAVAILABLE");
-  const data = await r.json();
-  if (!r.ok)
-    throw Object.assign(Error(data.error || "HOST"), {
-      retrySeconds: data.retrySeconds,
+  return withPanelDeadline(op, owner, async (signal) => {
+    const r = await fetch("./chatgpt-connect/settings", {
+      method: "POST",
+      signal,
+      headers: requestHeaders(
+        op,
+        accountId,
+        target,
+        label,
+        showAccounts,
+        since,
+        checkContext,
+      ),
+      cache: "no-store",
+      redirect: "error",
     });
-  return data;
+    if (
+      r.status === 404 ||
+      !r.headers.get("content-type")?.includes("application/json")
+    )
+      throw Error("UNAVAILABLE");
+    const data = await r.json();
+    if (!r.ok)
+      throw Object.assign(Error(data.error || "HOST"), {
+        retrySeconds: data.retrySeconds,
+      });
+    return data;
+  });
 }
 export function usePanelActions(
   dispatch: Dispatch<Parameters<typeof transition>[1]>,

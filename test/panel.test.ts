@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { panelRequests, confirmProfile } from "../src/client/requests.ts";
+import {
+  panelRequests,
+  confirmProfile,
+  withPanelDeadline,
+} from "../src/client/requests.ts";
 
 test("a user action preempts polling, rejects duplicate submissions and ignores a late poll", () => {
   const requests = panelRequests();
@@ -81,4 +85,50 @@ test("a confirmation deadline never accepts the previous profile", async () => {
     ),
     /SESSION_CHANGED/,
   );
+});
+
+test("stalled settings calls time out independently and never replay a write", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const owner = new AbortController();
+  for (const [op, ms] of [
+    ["transfer", 90000],
+    ["revision", 30000],
+    ["test-tool", 180000],
+    ["budget", 90000],
+  ] as const) {
+    let calls = 0;
+    const pending = withPanelDeadline(
+      op,
+      owner.signal,
+      (signal) =>
+        new Promise<void>((_, reject) => {
+          calls++;
+          signal.addEventListener(
+            "abort",
+            () => reject(new DOMException("Body aborted", "AbortError")),
+            { once: true },
+          );
+        }),
+    );
+    t.mock.timers.tick(ms - 1);
+    const rejected = assert.rejects(pending, /TIMEOUT/);
+    t.mock.timers.tick(1);
+    await rejected;
+    assert.equal(calls, 1);
+    assert.equal(owner.signal.aborted, false);
+  }
+  assert.equal(
+    await withPanelDeadline("transfer", owner.signal, async () => "ok"),
+    "ok",
+  );
+  const cancelled = withPanelDeadline(
+    "status",
+    owner.signal,
+    (signal) =>
+      new Promise<void>((_, reject) =>
+        signal.addEventListener("abort", () => reject(signal.reason)),
+      ),
+  );
+  owner.abort(Error("closed"));
+  await assert.rejects(cancelled, /closed/);
 });
