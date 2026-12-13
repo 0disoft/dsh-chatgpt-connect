@@ -57,7 +57,7 @@ export function readBackupFile(file) {
         closeSync(fd);
     }
 }
-function readSnapshot(db, id, p, withUsage) {
+export function readSnapshot(db, id, p, withUsage) {
     const data = {
         format,
         version: backupVersion,
@@ -95,10 +95,6 @@ export function checkedSnapshot(db, id, p, withUsage) {
     const data = readSnapshot(db, id, p, withUsage);
     validate(data, withUsage);
     return data;
-}
-export function restore(db, id, input, apply, withUsage, current, options = {}) {
-    validate(input, withUsage);
-    return restoreValidated(db, id, input, apply, withUsage, "recent" in current ? readSnapshot(db, id, current, false) : current, options, historyStart());
 }
 // Only reuse input and destination data checked within the current transaction.
 export function restoreValidated(db, id, data, apply, withUsage, before, options, cutoff = historyStart()) {

@@ -1,7 +1,7 @@
-import { transfer, history, capture, rememberRestore } from "./transfer.ts";
+import { transfer, history, restore } from "./transfer.ts";
 import { defaultUsageDays, utcDay } from "./usage-period.ts";
 import type { RestoreOptions } from "./restore.ts";
-import { snapshot, restore } from "./backup.ts";
+import { snapshot } from "./backup.ts";
 import * as ops from "./operations.ts";
 import { record, report, type Attempt, type RecordingIssue } from "./meter.ts";
 import type { DatabaseSync } from "node:sqlite";
@@ -92,29 +92,9 @@ export function preferences(dir?: string, persistent = false) {
       options: RestoreOptions = {},
     ) =>
       use((db) =>
-        transaction(db, () => {
-          slotId(id);
-          const before = apply ? capture(db, id, read, usage) : undefined;
-          const result = restore(
-            db,
-            id,
-            data,
-            apply,
-            usage,
-            before ?? read(db, id),
-            options,
-          );
-          if (before)
-            rememberRestore(
-              db,
-              id,
-              before,
-              capture(db, id, read, usage),
-              result.selected.join(","),
-              result.mode,
-            );
-          return result;
-        }),
+        transaction(db, () =>
+          restore(db, slotId(id), read, data, apply, usage, options),
+        ),
       ),
     budget: (id: string, value: ops.Budget) =>
       use((db) => transaction(db, () => ops.setBudget(db, slotId(id), value))),

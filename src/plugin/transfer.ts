@@ -8,7 +8,8 @@ import {
   requireValid,
   type Backup,
 } from "./backup-format.ts";
-import { restoreValidated, checkedSnapshot } from "./backup.ts";
+import type { RestoreOptions } from "./restore.ts";
+import { restoreValidated, checkedSnapshot, readSnapshot } from "./backup.ts";
 import type { Preferences } from "./preferences.ts";
 import { compatibleOptions, fits, type View } from "./contract.ts";
 
@@ -106,7 +107,7 @@ export function history(db: DatabaseSync, id: string) {
     }));
 }
 type Read = (db: DatabaseSync, id: string) => Preferences;
-export function capture(
+function capture(
   db: DatabaseSync,
   id: string,
   read: Read,
@@ -116,7 +117,7 @@ export function capture(
   requireValid(Buffer.byteLength(JSON.stringify(data)) <= backupLimit);
   return data;
 }
-export function rememberRestore(
+function rememberRestore(
   db: DatabaseSync,
   id: string,
   before: Backup,
@@ -151,6 +152,73 @@ export function rememberRestore(
     "DELETE FROM restore_history WHERE id=? AND seq NOT IN (SELECT seq FROM restore_history WHERE id=? ORDER BY seq DESC LIMIT 5)",
   ).run(id, id);
 }
+export function restore(
+  db: DatabaseSync,
+  id: string,
+  read: Read,
+  input: unknown,
+  apply: boolean,
+  usage: boolean,
+  options: RestoreOptions,
+) {
+  const before = apply ? capture(db, id, read, usage) : undefined;
+  validate(input, usage);
+  const action: RestoreAction = before
+    ? { apply: true, before }
+    : { apply: false };
+  return executeRestore(db, id, read, { data: input, usage, options, action });
+}
+
+type RestoreAction =
+  | { apply: false; before?: Backup }
+  | { apply: true; before: Backup; undoSeq?: number };
+
+function executeRestore(
+  db: DatabaseSync,
+  id: string,
+  read: Read,
+  {
+    data,
+    usage,
+    options,
+    action,
+    cutoff,
+  }: {
+    data: Backup;
+    usage: boolean;
+    options: RestoreOptions;
+    action: RestoreAction;
+    cutoff?: string;
+  },
+) {
+  const summary = restoreValidated(
+    db,
+    id,
+    data,
+    action.apply,
+    usage,
+    action.before ?? readSnapshot(db, id, read(db, id), false),
+    options,
+    cutoff,
+  );
+  if (!action.apply) return summary;
+  if (action.undoSeq !== undefined)
+    db.prepare("DELETE FROM restore_history WHERE id=? AND seq=?").run(
+      id,
+      action.undoSeq,
+    );
+  else
+    rememberRestore(
+      db,
+      id,
+      action.before,
+      capture(db, id, read, usage),
+      summary.selected.join(","),
+      summary.mode,
+    );
+  return summary;
+}
+
 function warnings(data: Backup, only: string, models: View["models"]) {
   const available = new Map(models.map((m) => [m.id, m]));
   const missing = new Set<string>(),
@@ -225,35 +293,15 @@ export function transfer(
   ]);
   const applied = request.confirm !== undefined;
   if (applied && token !== request.confirm) throw Error("RESTORE_CHANGED");
-  const summary = restoreValidated(
-    db,
-    id,
+  const summary = executeRestore(db, id, read, {
     data,
-    applied,
     usage,
-    before,
-    {
-      only,
-      merge,
-    },
+    options: { only, merge },
     cutoff,
-  );
-  if (applied) {
-    if (last)
-      db.prepare("DELETE FROM restore_history WHERE id=? AND seq=?").run(
-        id,
-        last.seq,
-      );
-    else
-      rememberRestore(
-        db,
-        id,
-        before,
-        capture(db, id, read, usage),
-        only,
-        summary.mode,
-      );
-  }
+    action: applied
+      ? { apply: true, before, undoSeq: last?.seq }
+      : { apply: false, before },
+  });
   return { ...summary, ...issues, token, undo: !!last };
 }
 export type Preview = ReturnType<typeof transfer>;

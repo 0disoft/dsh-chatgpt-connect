@@ -85,7 +85,7 @@ export function readBackupFile(file: string): unknown {
   }
 }
 
-function readSnapshot(
+export function readSnapshot(
   db: DatabaseSync,
   id: string,
   p: Preferences,
@@ -145,28 +145,6 @@ export function checkedSnapshot(
   validate(data, withUsage);
   return data;
 }
-export function restore(
-  db: DatabaseSync,
-  id: string,
-  input: unknown,
-  apply: boolean,
-  withUsage: boolean,
-  current: Preferences | Backup,
-  options: RestoreOptions = {},
-) {
-  validate(input, withUsage);
-  return restoreValidated(
-    db,
-    id,
-    input,
-    apply,
-    withUsage,
-    "recent" in current ? readSnapshot(db, id, current, false) : current,
-    options,
-    historyStart(),
-  );
-}
-
 // Only reuse input and destination data checked within the current transaction.
 export function restoreValidated(
   db: DatabaseSync,

@@ -1,6 +1,6 @@
-import { transfer, history, capture, rememberRestore } from "./transfer.js";
+import { transfer, history, restore } from "./transfer.js";
 import { defaultUsageDays, utcDay } from "./usage-period.js";
-import { snapshot, restore } from "./backup.js";
+import { snapshot } from "./backup.js";
 import * as ops from "./operations.js";
 import { record, report } from "./meter.js";
 import { lockFailure, transaction, database } from "./database.js";
@@ -47,14 +47,7 @@ export function preferences(dir, persistent = false) {
         history: (id) => use((db) => transaction(db, () => history(db, slotId(id)))),
         transfer: (id, request, models) => use((db) => transaction(db, () => transfer(db, slotId(id), read, request, models))),
         backup: (id, usage = false) => use((db) => transaction(db, () => snapshot(db, slotId(id), read(db, id), usage))),
-        restore: (id, data, apply = false, usage = false, options = {}) => use((db) => transaction(db, () => {
-            slotId(id);
-            const before = apply ? capture(db, id, read, usage) : undefined;
-            const result = restore(db, id, data, apply, usage, before ?? read(db, id), options);
-            if (before)
-                rememberRestore(db, id, before, capture(db, id, read, usage), result.selected.join(","), result.mode);
-            return result;
-        })),
+        restore: (id, data, apply = false, usage = false, options = {}) => use((db) => transaction(db, () => restore(db, slotId(id), read, data, apply, usage, options))),
         budget: (id, value) => use((db) => transaction(db, () => ops.setBudget(db, slotId(id), value))),
         presets: (id) => use((db) => ops.presets(db, slotId(id))),
         preset: (id, name, model, value, edit) => use((db) => transaction(db, () => ops.preset(db, slotId(id), name, model, value, edit))),

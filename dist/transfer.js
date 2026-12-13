@@ -1,7 +1,7 @@
 import { historyStart } from "./usage-period.js";
 import { createHash } from "node:crypto";
 import { backupLimit, validate, requireValid, } from "./backup-format.js";
-import { restoreValidated, checkedSnapshot } from "./backup.js";
+import { restoreValidated, checkedSnapshot, readSnapshot } from "./backup.js";
 import { compatibleOptions, fits } from "./contract.js";
 export async function readTransfer(req, id) {
     const limit = backupLimit + 1024;
@@ -72,12 +72,12 @@ export function history(db, id) {
         mode: String(r.mode),
     }));
 }
-export function capture(db, id, read, usage) {
+function capture(db, id, read, usage) {
     const data = checkedSnapshot(db, id, read(db, id), usage);
     requireValid(Buffer.byteLength(JSON.stringify(data)) <= backupLimit);
     return data;
 }
-export function rememberRestore(db, id, before, after, only, mode) {
+function rememberRestore(db, id, before, after, only, mode) {
     only = only
         .split(",")
         .filter((k) => fingerprint(before, k) !== fingerprint(after, k))
@@ -99,6 +99,24 @@ export function rememberRestore(db, id, before, after, only, mode) {
     history(db, id);
     db.prepare("INSERT INTO restore_history(id,at,sections,mode,prior,digest) VALUES(?,?,?,?,?,?)").run(id, Date.now(), only, mode, JSON.stringify(prior), digest);
     db.prepare("DELETE FROM restore_history WHERE id=? AND seq NOT IN (SELECT seq FROM restore_history WHERE id=? ORDER BY seq DESC LIMIT 5)").run(id, id);
+}
+export function restore(db, id, read, input, apply, usage, options) {
+    const before = apply ? capture(db, id, read, usage) : undefined;
+    validate(input, usage);
+    const action = before
+        ? { apply: true, before }
+        : { apply: false };
+    return executeRestore(db, id, read, { data: input, usage, options, action });
+}
+function executeRestore(db, id, read, { data, usage, options, action, cutoff, }) {
+    const summary = restoreValidated(db, id, data, action.apply, usage, action.before ?? readSnapshot(db, id, read(db, id), false), options, cutoff);
+    if (!action.apply)
+        return summary;
+    if (action.undoSeq !== undefined)
+        db.prepare("DELETE FROM restore_history WHERE id=? AND seq=?").run(id, action.undoSeq);
+    else
+        rememberRestore(db, id, action.before, capture(db, id, read, usage), summary.selected.join(","), summary.mode);
+    return summary;
 }
 function warnings(data, only, models) {
     const available = new Map(models.map((m) => [m.id, m]));
@@ -167,15 +185,14 @@ export function transfer(db, id, read, request, models) {
     const applied = request.confirm !== undefined;
     if (applied && token !== request.confirm)
         throw Error("RESTORE_CHANGED");
-    const summary = restoreValidated(db, id, data, applied, usage, before, {
-        only,
-        merge,
-    }, cutoff);
-    if (applied) {
-        if (last)
-            db.prepare("DELETE FROM restore_history WHERE id=? AND seq=?").run(id, last.seq);
-        else
-            rememberRestore(db, id, before, capture(db, id, read, usage), only, summary.mode);
-    }
+    const summary = executeRestore(db, id, read, {
+        data,
+        usage,
+        options: { only, merge },
+        cutoff,
+        action: applied
+            ? { apply: true, before, undoSeq: last?.seq }
+            : { apply: false, before },
+    });
     return { ...summary, ...issues, token, undo: !!last };
 }
