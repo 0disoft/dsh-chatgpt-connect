@@ -3,6 +3,7 @@ import {
   usagePeriods,
   retentionDays,
 } from "../plugin/usage-period.ts";
+import { WorkloadBreakdown } from "./Recommendations.tsx";
 import { useState, useEffect, useRef } from "react";
 import { Comparison, Limits, labels } from "./Statistics.tsx";
 import type { Budget } from "../plugin/operations.ts";
@@ -135,6 +136,7 @@ export function Usage({
             <small>
               {data.from} – {data.through} UTC
             </small>
+            <WorkloadBreakdown t={t} data={data} />
             <Limits
               t={t}
               data={data}

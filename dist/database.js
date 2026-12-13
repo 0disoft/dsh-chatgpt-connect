@@ -1,3 +1,4 @@
+import { workloadSchema } from "./workload.js";
 import { operationalSchema } from "./operations.js";
 import { DatabaseSync } from "node:sqlite";
 import { lstatSync } from "node:fs";
@@ -66,18 +67,17 @@ function migrate(db) {
             .get()?.version;
         if (version !== 2)
             throw Error("DATABASE_VERSION");
-        // Additive probe storage must remain readable by 0.28 and 0.29.
-        return db
-            .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='model_checks'")
-            .get()
-            ? 3
-            : 2;
+        // Additive tables leave the version marker readable by older profiles.
+        const installed = db
+            .prepare("SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name IN ('model_checks','workload_daily','preset_requirements')")
+            .get()?.n;
+        return installed === 3 ? 4 : 2;
     }
-    if (current() === 3)
+    if (current() === 4)
         return;
     transaction(db, () => {
         const version = current();
-        if (version === 3)
+        if (version === 4)
             return;
         if (version === 0)
             installBase(db);
@@ -94,7 +94,11 @@ CREATE TRIGGER clear_receipts AFTER DELETE ON usage_daily BEGIN
 END;
 CREATE TABLE connect_schema(version INTEGER PRIMARY KEY);
 INSERT INTO connect_schema VALUES(2);`);
-        db.exec(`CREATE TABLE IF NOT EXISTS model_checks(
+        db.exec(workloadSchema +
+            `CREATE TABLE IF NOT EXISTS preset_requirements(
+      id TEXT,name TEXT,requirements TEXT NOT NULL,PRIMARY KEY(id,name),
+      FOREIGN KEY(id,name) REFERENCES model_presets(id,name) ON DELETE CASCADE) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS model_checks(
       id TEXT NOT NULL, model TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('text','tool')),
       scope TEXT NOT NULL, host TEXT NOT NULL, raw TEXT NOT NULL, effective TEXT NOT NULL,
       passed INTEGER NOT NULL CHECK(passed IN (0,1)), at INTEGER NOT NULL,

@@ -79,7 +79,17 @@ export function planRestore(before, data, usage, options) {
     const alias = compare(before.alias ? [before.alias] : [], data.alias ? [data.alias] : [], () => "alias", (v) => v, merge);
     const favorites = compare(before.favorites, data.favorites, (v) => v, (v) => v, merge);
     const models = compare(before.models, data.models, (v) => String(v.model), (v) => [v.context, v.effort], merge);
-    const presets = compare(before.presets, data.presets, (v) => v.name, (v) => [v.model, v.description?.trim(), v.context, v.effort], merge);
+    const presets = compare(before.presets, data.presets, (v) => v.name, (v) => [
+        v.model,
+        v.description?.trim(),
+        v.context,
+        v.effort,
+        v.requirements?.minContext,
+        v.requirements?.image,
+        v.requirements?.verifiedTool,
+        v.requirements?.priority,
+        v.requirements?.preferredEffort,
+    ], merge);
     const entries = (b) => fields.flatMap((key) => b[key] === undefined ? [] : [{ key, value: b[key] }]);
     const budget = compare(entries(before.budget), entries(data.budget), (v) => v.key, (v) => v.value, merge);
     if (selected.has("presets") && presets.rows.length > presetLimits.count)

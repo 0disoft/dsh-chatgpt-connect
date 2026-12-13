@@ -118,7 +118,17 @@ export function planRestore(
     before.presets,
     data.presets,
     (v) => v.name,
-    (v) => [v.model, v.description?.trim(), v.context, v.effort],
+    (v) => [
+      v.model,
+      v.description?.trim(),
+      v.context,
+      v.effort,
+      v.requirements?.minContext,
+      v.requirements?.image,
+      v.requirements?.verifiedTool,
+      v.requirements?.priority,
+      v.requirements?.preferredEffort,
+    ],
     merge,
   );
   const entries = (b: Backup["budget"]) =>

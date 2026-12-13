@@ -106,7 +106,8 @@ export async function updateModel(command, panel, prefs, catalog, signal) {
             typeof value !== "object" ||
             Array.isArray(value) ||
             Object.keys(value).some((k) => !["context", "effort"].includes(k) &&
-                !(op !== "configure" && ["name", "description"].includes(k)) &&
+                !(op !== "configure" &&
+                    ["name", "description", "requirements"].includes(k)) &&
                 !(op === "edit-preset" && ["source", "copy"].includes(k))))
             throw Error("INVALID_MODEL_OPTIONS");
         const { context, effort } = value;
@@ -125,7 +126,12 @@ export async function updateModel(command, panel, prefs, catalog, signal) {
             if (op === "edit-preset" &&
                 (typeof value.source !== "string" || typeof value.copy !== "boolean"))
                 throw Error("INVALID_REQUEST");
-            prefs.preset(panel.id, value.name, model, { context, effort, description: value.description }, op === "edit-preset"
+            prefs.preset(panel.id, value.name, model, {
+                context,
+                effort,
+                description: value.description,
+                requirements: value.requirements,
+            }, op === "edit-preset"
                 ? { source: value.source, copy: value.copy }
                 : undefined);
             return;

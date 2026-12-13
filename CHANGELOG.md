@@ -1,5 +1,11 @@
 # Changes
 
+## 0.31.0
+
+- Suggest models for five task goals using local, filtered observations, effective capabilities and completed checks.
+- Add optional preset requirements and compatible alternatives with explicit editing.
+- Separate probes from chat requests and group timing by tool activity, images and input size. Include these bounded aggregates in optional usage backups.
+
 ## 0.30.0
 
 - Persist completed response and tool checks locally with account, capability, effective setting and Harness version checks.

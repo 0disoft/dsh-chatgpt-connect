@@ -1,5 +1,6 @@
 import type { ConnectionState } from "./useConnection.ts";
 import { CheckSummary } from "./ModelTools.tsx";
+import { RequirementsEditor, requirements } from "./Requirements.tsx";
 import { useState, memo, type ReactNode } from "react";
 import { presetLimits } from "../plugin/contract.ts";
 export const ModelRows = memo(function ModelRows({
@@ -104,6 +105,7 @@ export const ModelRows = memo(function ModelRows({
                     m.id,
                     JSON.stringify({
                       name: save ? name : undefined,
+                      requirements: save ? requirements(data) : undefined,
                       description: save
                         ? String(data.get("description") ?? "").trim() ||
                           undefined
@@ -178,6 +180,7 @@ export const ModelRows = memo(function ModelRows({
                     disabled={disabled}
                   />
                 </label>
+                <RequirementsEditor t={t} efforts={m.efforts} />
                 <button disabled={disabled} name="save" type="submit">
                   {t("models.savePreset")}
                 </button>

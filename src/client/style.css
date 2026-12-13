@@ -417,3 +417,42 @@
 .cgpc .cg-capabilities input {
   margin-inline-end: 6px;
 }
+.cgpc .cg-pick,
+.cgpc .cg-breakdown,
+.cgpc .cg-alternatives,
+.cgpc .cg-candidate {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.cgpc .cg-pick summary,
+.cgpc .cg-breakdown summary {
+  font-size: 14px;
+  font-weight: 600;
+}
+.cgpc .cg-candidate {
+  border-inline-start: 3px solid #608eef;
+  padding: 6px 12px;
+  background: #8881;
+  border-radius: 5px;
+  gap: 3px;
+}
+.cgpc .cg-requirements {
+  flex-basis: 100%;
+  min-width: 0;
+  border: 1px solid #8884;
+  border-radius: 8px;
+  padding: 8px;
+}
+.cgpc .cg-requirements input[type="checkbox"] {
+  width: auto;
+  margin-inline-end: 6px;
+}
+.cgpc .cg-requirements label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+}
+.cgpc .cg-pick select,
+.cgpc .cg-requirements select {
+  max-width: 100%;
+}

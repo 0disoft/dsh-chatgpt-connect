@@ -67,6 +67,7 @@ export function checkArchive(archive) {
     "package/dist/vault.js",
     "package/dist/web.js",
     "package/dist/windows.js",
+    "package/dist/workload.js",
     "package/docs/es.md",
     "package/docs/fr.md",
     "package/docs/hi.md",

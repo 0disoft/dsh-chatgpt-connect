@@ -1,21 +1,40 @@
-import { useState } from "react";
+import { RequirementsEditor, requirements } from "./Requirements.tsx";
+import { evidence, fits, recommend } from "./recommend.ts";
+import type { ConnectionState } from "./useConnection.ts";
+type Props = ModelProps & { usage: ConnectionState["usage"] };
+import { useState, useMemo } from "react";
 import { compatibleOptions, presetLimits } from "../plugin/contract.ts";
 import type { Preset } from "../plugin/operations.ts";
 import { Conflict, describe, type ModelProps } from "./ModelTools.tsx";
 
 function PresetRow({
   preset,
+  stats,
   state,
   t,
   run,
   disabled,
-}: ModelProps & { preset: Preset }) {
+}: ModelProps & { preset: Preset; stats: ReturnType<typeof evidence> }) {
   const [mode, setMode] = useState<"edit" | "copy">();
   const [target, choose] = useState(preset.model);
   const model = state.models.find((m) => m.id === preset.model);
   const dest = state.models.find((m) => m.id === target);
   const plan = compatibleOptions(dest, preset);
-  const valid = compatibleOptions(model, preset).valid;
+  const valid = model && fits(model, preset);
+  const alternatives = useMemo(
+    () =>
+      valid && !preset.requirements
+        ? []
+        : recommend(
+            state.models,
+            stats,
+            preset.requirements?.priority ?? "success",
+            preset,
+          )
+            .filter((c) => c.m.id !== preset.model)
+            .slice(0, 3),
+    [state.models, stats, preset, valid],
+  );
   const open = (m: "edit" | "copy") => {
     choose(preset.model);
     setMode(m);
@@ -28,6 +47,30 @@ function PresetRow({
         {preset.model} · {describe(preset, t)}
       </small>
       <Conflict model={model} saved={preset} t={t} />
+      {(!valid || preset.requirements) && (
+        <div className="cg-alternatives">
+          {!valid && <small>{t("pick.incompatible")}</small>}
+          <small>{t("pick.alternatives")}</small>
+          {alternatives.map(({ m, a, effortMatch, limitedEvidence }) => (
+            <button
+              key={m.id}
+              disabled={disabled}
+              onClick={() => {
+                choose(m.id);
+                setMode("edit");
+              }}
+            >
+              {m.name} · n={a.n}
+              {effortMatch ? " · " + preset.requirements?.preferredEffort : ""}
+              {limitedEvidence ? " *" : ""}
+            </button>
+          ))}
+          {!alternatives.length && <small>{t("pick.none")}</small>}
+          {alternatives.some((c) => c.limitedEvidence) && (
+            <small>* {t("pick.caution")}</small>
+          )}
+        </div>
+      )}
       {model && valid && (
         <small className="cg-muted">
           {t("presets.preview")} ·{" "}
@@ -87,6 +130,7 @@ function PresetRow({
               dest.id,
               JSON.stringify({
                 source: preset.name,
+                requirements: requirements(data),
                 copy: mode === "copy",
                 name,
                 description:
@@ -161,6 +205,13 @@ function PresetRow({
               </select>
             </label>
           )}
+          <RequirementsEditor
+            t={t}
+            value={preset.requirements}
+            efforts={Array.from(
+              new Set(state.models.flatMap((m) => m.efforts)),
+            )}
+          />
           {target !== preset.model && (
             <Conflict model={dest} saved={preset} t={t} />
           )}
@@ -179,15 +230,15 @@ function PresetRow({
     </div>
   );
 }
-export function Presets(props: ModelProps) {
+export function Presets(props: Props) {
+  const stats = useMemo(
+    () => evidence(props.usage?.workloads ?? []),
+    [props.usage],
+  );
   const { state, t } = props;
   if (!state.presets?.length) return null;
   const affected = state.presets.filter(
-    (p) =>
-      !compatibleOptions(
-        state.models.find((m) => m.id === p.model),
-        p,
-      ).valid,
+    (p) => !state.models.some((m) => m.id === p.model && fits(m, p)),
   ).length;
   return (
     <details className="cg-tune">
@@ -197,7 +248,12 @@ export function Presets(props: ModelProps) {
       </summary>
       <p className="cg-muted">{t("presets.warning")}</p>
       {state.presets.map((p) => (
-        <PresetRow key={JSON.stringify(p)} preset={p} {...props} />
+        <PresetRow
+          stats={stats}
+          key={JSON.stringify(p)}
+          preset={p}
+          {...props}
+        />
       ))}
     </details>
   );

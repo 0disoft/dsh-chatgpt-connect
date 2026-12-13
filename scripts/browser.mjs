@@ -383,6 +383,10 @@ try {
   await row.getByLabel("Reasoning effort").selectOption("low");
   await row.getByLabel("Preset name").fill("분석");
   await row.getByLabel("Description or purpose").fill("Review settings");
+  await row.getByLabel("Require image input").check();
+  await row
+    .getByRole("combobox", { name: "Priority", exact: true })
+    .selectOption("success");
   await row.getByRole("button", { name: "Save preset" }).click();
   await page.getByText(/Task presets/).click();
   await visible("분석");
@@ -402,6 +406,16 @@ try {
     .locator(".cg-compare")
     .filter({ hasText: "Converted settings" });
   await copy.getByText(/gpt-6.3-terra/).waitFor();
+  await copy
+    .getByText("Current model does not meet the requirements.")
+    .waitFor();
+  assert.ok(
+    await copy.getByRole("button", { name: "Apply preset" }).isDisabled(),
+  );
+  await copy
+    .locator(".cg-alternatives button")
+    .filter({ hasText: "GPT-6.3 Sol" })
+    .waitFor();
   page.once("dialog", (d) => d.accept());
   await copy
     .getByRole("button", { name: "Delete preset", exact: true })
@@ -541,6 +555,16 @@ try {
   page.once("dialog", (d) => d.accept());
   await click("Test response");
   await visible("Response verified");
+  const picker = page.locator(".cg-pick").first();
+  await picker.locator("summary").click();
+  await picker.getByText("No matching candidates.").waitFor();
+  await picker.getByLabel("Task goal").selectOption("image");
+  await picker.locator("b").filter({ hasText: "GPT-6.3 Sol" }).waitFor();
+  assert.equal(await picker.locator(".cg-candidate").count(), 1);
+  await picker.locator("summary").click();
+  console.log(
+    "Preset requirements, alternatives and local model suggestions passed",
+  );
   await visible("Recent");
   const matrix = page.locator(".cg-capabilities").first();
   await matrix.locator("summary").click();
@@ -567,6 +591,9 @@ try {
     .locator(".cg-metrics")
     .getByText("1,350", { exact: true })
     .waitFor();
+  await usage.locator(".cg-breakdown summary").click();
+  await usage.getByText(/Connection checks ·/).waitFor();
+  await usage.locator(".cg-breakdown summary").click();
   await visible("75%");
   await usage.getByText("Avg first event", { exact: true }).waitFor();
   await usage.getByText("Avg first text", { exact: true }).waitFor();

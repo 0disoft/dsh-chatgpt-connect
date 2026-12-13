@@ -5,6 +5,7 @@ import {
   weekDays,
   usagePeriods,
 } from "./usage-period.ts";
+import { recordWorkload, workloads, type Mode } from "./workload.ts";
 import { latencySchema, sample, latency, distribution } from "./latency.ts";
 import { progress } from "./budgets.ts";
 import { accountingStatement, budget, fields } from "./operations.ts";
@@ -18,6 +19,7 @@ export type RecordingIssue = {
   elapsedMs: number;
 };
 export type Attempt = {
+  mode?: Mode;
   requestId?: string;
   stage?: Phase;
   firstMs?: number;
@@ -105,6 +107,7 @@ reasoning=reasoning+excluded.reasoning,elapsed=elapsed+excluded.elapsed`,
     tokens?.reasoningTokens ?? 0,
     elapsedMs,
   );
+  recordWorkload(db, id, utcDay(now), model, attempt);
   if (outcome === "completed") {
     const day = utcDay(now);
     sample(db, id, day, model, "completion", elapsedMs);
@@ -287,6 +290,7 @@ export function report(
   );
   return {
     ...(recordingIssue ? { recordingIssue } : {}),
+    workloads: workloads(db, id, from, through),
     detail,
     latency: hist?.overall,
     previous: previous

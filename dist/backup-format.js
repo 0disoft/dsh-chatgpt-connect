@@ -1,12 +1,14 @@
 import { historyStart, utcDay } from "./usage-period.js";
 import { validBucket } from "./latency.js";
 import { presetLimits } from "./contract.js";
-import { validBudget } from "./operations.js";
+import { modes, sizes } from "./workload.js";
+import { validRequirements, validBudget, } from "./operations.js";
 export const tables = {
     usage_daily: "day,model,requests,completed,failed,cancelled,limited,reported,input,cached,output,reasoning,elapsed",
     stream_daily: "day,model,stage,outcome,n,first_n,first_ms,text_n,text_ms,generation_ms",
     speed_daily: "day,model,n,output,ms",
     latency_daily: "day,model,kind,bucket,n",
+    workload_daily: "day,model,mode,size,n,completed,failed,limited,cancelled,text_n,text_ms,speed_n,output,ms",
 };
 export const names = Object.keys(tables);
 export const format = "dsh-chatgpt-connect/settings";
@@ -51,8 +53,10 @@ export function validate(data, usage) {
         for (const row of list) {
             object(row, kind === "models"
                 ? "model,context,effort"
-                : "name,model,context,effort,description");
+                : "name,model,context,effort,description,requirements");
             text(row.model);
+            if (row.requirements !== undefined)
+                requireValid(validRequirements(row.requirements));
             if (row.description !== undefined)
                 text(row.description, presetLimits.descriptionLength);
             const key = kind === "models" ? row.model : row.name;
@@ -87,7 +91,8 @@ function validateUsage(history, usage) {
     const stageCounts = new Map();
     for (const table of names) {
         const list = history[table];
-        if (table === "latency_daily" && list === undefined)
+        if ((table === "latency_daily" || table === "workload_daily") &&
+            list === undefined)
             continue;
         rows(list, 50000);
         const seen = new Set();
@@ -101,15 +106,21 @@ function validateUsage(history, usage) {
                 new Date(row.day).toISOString().slice(0, 10) === row.day &&
                 row.day <= utcDay());
             const base = JSON.stringify([row.day, row.model]);
-            const key = table === "latency_daily"
-                ? JSON.stringify([base, row.kind, row.bucket])
-                : JSON.stringify([base, row.stage, row.outcome]);
+            const key = table === "workload_daily"
+                ? JSON.stringify([base, row.mode, row.size])
+                : table === "latency_daily"
+                    ? JSON.stringify([base, row.kind, row.bucket])
+                    : JSON.stringify([base, row.stage, row.outcome]);
             requireValid(!seen.has(key));
             seen.add(key);
             if (table === "stream_daily")
                 requireValid(["headers", "first", "idle", "total"].some((v) => v === row.stage) &&
                     ["completed", "failed", "limited", "cancelled"].some((v) => v === row.outcome));
-            for (const k of keys.slice(table === "stream_daily" ? 4 : table === "latency_daily" ? 3 : 2)) {
+            for (const k of keys.slice(table === "stream_daily" || table === "workload_daily"
+                ? 4
+                : table === "latency_daily"
+                    ? 3
+                    : 2)) {
                 const n = row[k];
                 requireValid(typeof n === "number" && Number.isSafeInteger(n) && n >= 0);
             }
@@ -145,7 +156,40 @@ function validateUsage(history, usage) {
             const parent = parents.get(base);
             const samples = Number(row.n);
             requireValid(parent && samples > 0);
-            if (table === "latency_daily") {
+            if (table === "workload_daily") {
+                requireValid(modes.some((m) => m === row.mode) &&
+                    sizes.some((s) => s === row.size));
+                let count = 0;
+                for (const field of [
+                    "completed",
+                    "failed",
+                    "cancelled",
+                    "limited",
+                    "output",
+                ]) {
+                    const key = "work:" + base + field;
+                    add(key, Number(row[field]));
+                    requireValid(totals.get(key) <= Number(parent[field]));
+                    if (field !== "output")
+                        count += Number(row[field]);
+                }
+                add("work:" + base + "elapsed", Number(row.text_ms) + Number(row.ms));
+                requireValid(totals.get("work:" + base + "elapsed") <= Number(parent.elapsed));
+                requireValid(count === samples &&
+                    Number(row.text_n) <= Number(row.completed) &&
+                    Number(row.speed_n) <= Number(row.text_n) &&
+                    (row.text_n !== 0 || row.text_ms === 0) &&
+                    (row.speed_n === 0
+                        ? row.output === 0 && row.ms === 0
+                        : Number(row.ms) > 0));
+                const field = row.size === "unknown" ? "unknown" : "reported";
+                add("work:" + base + field, samples);
+                requireValid(totals.get("work:" + base + field) <=
+                    (field === "unknown"
+                        ? Number(parent.requests) - Number(parent.reported)
+                        : Number(parent.reported)));
+            }
+            else if (table === "latency_daily") {
                 requireValid((row.kind === "text" || row.kind === "completion") &&
                     validBucket(Number(row.bucket)));
                 const counts = distributions.get(base) ?? { text: 0, completion: 0 };

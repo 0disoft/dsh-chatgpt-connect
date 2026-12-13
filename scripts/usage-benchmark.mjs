@@ -4,9 +4,10 @@ import { schema, performanceSchema, record, report } from "../dist/meter.js";
 import { operationalSchema } from "../dist/operations.js";
 import { transaction } from "../dist/database.js";
 import assert from "node:assert/strict";
+import { workloadSchema } from "../dist/workload.js";
 const db = new DatabaseSync(":memory:");
 const now = Date.UTC(2026, 11, 12, 12);
-db.exec(schema + performanceSchema + operationalSchema);
+db.exec(schema + performanceSchema + operationalSchema + workloadSchema);
 transaction(db, () => {
   for (let day = 0; day < 30; day++) {
     for (let model = 0; model < 100; model++) {
@@ -16,6 +17,7 @@ transaction(db, () => {
           "sample",
           "m" + model,
           {
+            mode: "text",
             outcome: i === 4 ? "failed" : "completed",
             stage: i === 4 ? "headers" : "idle",
             firstMs: 10,

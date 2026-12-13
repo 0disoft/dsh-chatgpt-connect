@@ -20,7 +20,7 @@ DeepSeek Harness에서 ChatGPT 계정을 브라우저로 연결해 모델을 선
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.30.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.31.0.tgz"
 dsh web --host 127.0.0.1 --port 3081
 ```
 
@@ -50,8 +50,8 @@ dsh web --host 127.0.0.1 --port 3081
 PowerShell에서 설치 파일의 SHA256을 확인한 뒤 설치합니다. 설치한 프로필의 CLI에서 `login --browser`를 실행하면 기본 브라우저를 엽니다. Windows 실기기 검증은 아직 진행 전입니다.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.30.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.30.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.31.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.31.0.tgz"
 ```
 
 긴 인증 정보는 암호화한 뒤 자격 증명 관리자에 나눠 저장합니다. 이전 버전은 이 형식을 읽지 못하므로 다운그레이드하기 전에 현재 버전에서 로그아웃하세요. 삭제된 계정을 가리키던 CLI는 자동으로 다른 계정을 사용하지 않습니다. `account use <id>`로 계정을 선택하거나 `account reset`으로 프로필 기본값을 사용하세요.
@@ -123,3 +123,12 @@ dsh-chatgpt-connect restore history.json --account work --only usage --include-u
 백업은 최대 8MiB의 평문 JSON이며 기존 파일을 덮어쓰지 않습니다. 이름과 모델 정보가 들어 있으니 비공개로 보관하세요. 인증 정보, 키링, 최근 모델, CLI 계정 선택은 이전하지 않습니다. 새 기기에서 별도로 로그인하세요.
 
 업데이트 확인은 직접 실행할 때만 GitHub의 최신 정식 릴리스와 마켓 정보를 조회합니다. 변경 내역 링크와 하네스 호환 여부를 표시하고 설치는 사용자가 결정합니다. 연결 진단에서 복사하는 보고서에는 OS 종류, 아키텍처, Node·플러그인·DSH 버전, 키링 등 검사 상태, 모델 개수와 공개 오류 코드가 들어갑니다.
+
+## 작업별 모델 추천
+
+설정의 **작업별 모델 추천**에서 빠른 응답, 장시간 코딩, 이미지 분석, 안정성, 대규모 컨텍스트 중 하나를 선택하세요. 로컬 사용량에서 선택한 기간을 기준으로 최대 세 후보와 근거를 표시합니다. 연결 검사와 취소, v0.31 이전의 미분류 기록은 총사용량에만 남습니다. 추천은 모델 호출이나 채팅 모델 변경을 일으키지 않습니다.
+
+- 빠른 응답은 속도 표본 3건 이상에서 첫 텍스트 평균 시간과 100토큰 생성 예상 시간을 합산합니다. 안정성은 (완료 건수 + 1) / (취소 제외 건수 + 2)를 기준으로 정렬하고 동률이면 제한 비율과 최근 완료일을 봅니다. 표시되는 비율은 실제 집계값입니다.
+- 표본이 20건 미만이거나 요청 조건이 섞인 경우 참고용으로 표시합니다. 속도와 완료율은 코드 품질이나 구독 잔여량을 뜻하지 않습니다. 이미지 후보는 첨부 가능한 모델로 제한하며 응답 검사 결과는 이미지 이해 능력을 보증하지 않습니다.
+- 프리셋에 최소 컨텍스트, 이미지 필수, 도구 검사 통과 필수 조건과 선호 추론 수준·우선순위를 저장할 수 있습니다. 대체 후보를 선택하면 편집 화면이 열립니다. 직접 저장해야 반영됩니다.
+- 입력 크기는 캐시를 포함해 4,096 미만, 4,096~32,767, 32,768 이상, 미상으로 나눕니다. 요청 유형별 집계도 30일간 보관합니다. 새 사용량이나 조건이 포함된 백업은 v0.31 이상에서 복원하세요.

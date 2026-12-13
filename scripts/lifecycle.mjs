@@ -116,8 +116,13 @@ try {
     prefs.preset("default", "demo", "fixture", {
       context: 4096,
       description: "Rollback sample",
+      requirements: { minContext: 2048, image: true, priority: "speed" },
     });
-    prefs.record("default", "fixture", { outcome: "completed", elapsedMs: 10 });
+    prefs.record("default", "fixture", {
+      mode: "call",
+      outcome: "completed",
+      elapsedMs: 10,
+    });
     check(before, manifest.version);
     if (store) {
       assert.equal(cli("status").connected, true);
@@ -236,6 +241,12 @@ export function apply(ctx){
     assert.deepEqual(prefs.usage("default").alerts, ["dayRequests"]);
     assert.equal(prefs.presets("default")[0].context, 4096);
     assert.equal(prefs.presets("default")[0].description, "Rollback sample");
+    assert.deepEqual(prefs.presets("default")[0].requirements, {
+      minContext: 2048,
+      image: true,
+      priority: "speed",
+    });
+    assert.equal(prefs.usage("default").workloads[0].mode, "call");
     assert.equal(prefs.options("default").get("fixture")?.context, 4096);
   }
   if (store) {

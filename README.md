@@ -4,7 +4,7 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [简体中文](docs/zh-Hans.md) · [हिन्दी](docs/hi.md) · [Español](docs/es.md) · [Français](docs/fr.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.30.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.31.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -22,7 +22,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.30.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.31.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
@@ -155,6 +155,18 @@ Total tokens equal uncached input plus cached input plus output. Reasoning is in
 
 The local preferences database stores daily aggregates by registration and model with no prompts, responses, image data or credentials. Profiles sharing a registration share the history. Reads and writes prune days older than the 30-day window. Sign-out retains history. **Clear history** removes all periods for the current registration. Forgetting the registration also clears its history.
 
+### Model suggestions by task
+
+Open **Model suggestions by task** in ChatGPT settings. The panel compares up to three visible models over the period selected under **Local usage**. It never switches your chat model or runs a probe. Choose a request type and input range to compare similar tasks. Request type distinguishes text, tools offered, a tool call or a tool result turn, image input, image with tool activity and explicit connection checks. Reported input includes cached tokens. The bins are below 4,096, below 32,768, larger inputs and unknown size.
+
+- **Fast response** requires three measured generation samples and compares mean time to first text plus estimated time for 100 output tokens at observed throughput.
+- **Long coding sessions** favors passed tool checks, then completion history and effective context. **Image analysis** requires usable image input and favors passed text checks. A text check does not verify vision quality.
+- **Reliability first** ranks by (completed + 1) / (non-cancelled + 2), then fewer rate limits as a fraction of requests and more recent completion. The displayed rates are raw. **Large context** prioritizes the effective context window, then completion history.
+
+Checks, cancellations and unclassified pre-0.31 history are excluded from ranking but retained in usage totals. Fewer than 20 samples, mixed groups, unknown input size or a recording warning limit confidence. These observations do not measure intelligence, code quality or remaining plan allowance. Workload aggregates share the 30-day UTC retention period. New usage backups and presets with requirements may require 0.31 or later to restore.
+
+Preset requirements filter candidates by minimum context after applying the preset, image input and a passed tool check. Preferred reasoning effort and speed or reliability influence the order. Selecting an alternative opens the preset editor. Review the target and save explicitly. Changing effective settings invalidates old checks.
+
 ### Screenshots and model settings
 
 In ChatGPT Connect settings, expand **Model settings** under a model. Enter a smaller context window in tokens or select a supported reasoning level, then choose **Apply**. The window guides Harness context management. An explicit turn effort takes precedence. **Reset** restores the account catalog defaults. Preferences follow the registration across profiles and survive sign-out. Forgetting the registration removes them. Active settings panels check for external edits every two seconds. Idle profiles back off to 15 seconds and recheck on cached model use after two seconds. Visible settings panels share that check through a cancellable revision request. Hidden panels stop waiting and check again when visible. The registration revision is independent of the six-hour server catalog cache. Local edits reuse the loaded catalog. Sync first if a newly opened profile has no model metadata. Unsupported saved values are ignored after a catalog change.
@@ -209,8 +221,8 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 Windows support awaits native CI and desktop validation. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.30.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.30.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.31.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.31.0.tgz"
 ```
 
 Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
@@ -269,7 +281,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.30.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.31.0.tgz"
 dsh --profile demo --dump-config
 ```
 

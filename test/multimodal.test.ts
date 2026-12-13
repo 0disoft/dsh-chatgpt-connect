@@ -365,3 +365,47 @@ test("optional attachment service can disappear and recover without changing the
   }
   assert.equal(requests, 1);
 });
+
+test("usage classification separates offered tools from calls, images and explicit probes", async () => {
+  const tools = [
+    { name: "lookup", parameters: { type: "object" }, description: "fixture" },
+  ];
+  let call = false;
+  const c = new Catalog(
+    async () => ({ scope: "one", access: "fixture" }),
+    async (_, init) => {
+      if (!init?.body) return Response.json({ models: [row] });
+      const item = call
+        ? {
+            type: "function_call",
+            id: "fc_a",
+            call_id: "call_a",
+            name: "lookup",
+            arguments: "{}",
+            status: "completed",
+          }
+        : { type: "message", content: [{ type: "output_text", text: "ok" }] };
+      return new Response(
+        "data: " +
+          JSON.stringify({
+            type: "response.completed",
+            response: { status: "completed", output: [item] },
+          }) +
+          "\n\n",
+      );
+    },
+  );
+  c.attachments = () => fixture();
+  const modes: string[] = [];
+  c.onAttempt = (_, attempt) => modes.push(attempt.mode ?? "missing");
+  await Array.fromAsync(generate(c, options()));
+  await Array.fromAsync(generate(c, options(image)));
+  await Array.fromAsync(generate(c, { ...options(), tools }));
+  call = true;
+  await Array.fromAsync(generate(c, { ...options(), tools }));
+  await Array.fromAsync(generate(c, { ...options(image), tools }));
+  await Array.fromAsync(
+    generate(c, { ...options(), tools }, { model, scope: "one", probe: true }),
+  );
+  assert.deepEqual(modes, ["text", "image", "tools", "call", "mixed", "probe"]);
+});

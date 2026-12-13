@@ -152,7 +152,10 @@ export async function updateModel(
       Object.keys(value).some(
         (k) =>
           !["context", "effort"].includes(k) &&
-          !(op !== "configure" && ["name", "description"].includes(k)) &&
+          !(
+            op !== "configure" &&
+            ["name", "description", "requirements"].includes(k)
+          ) &&
           !(op === "edit-preset" && ["source", "copy"].includes(k)),
       )
     )
@@ -182,7 +185,12 @@ export async function updateModel(
         panel.id,
         value.name,
         model,
-        { context, effort, description: value.description },
+        {
+          context,
+          effort,
+          description: value.description,
+          requirements: value.requirements,
+        },
         op === "edit-preset"
           ? { source: value.source, copy: value.copy }
           : undefined,

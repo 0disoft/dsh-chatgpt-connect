@@ -1,3 +1,4 @@
+import { workloadSchema } from "./workload.ts";
 import { operationalSchema } from "./operations.ts";
 import { DatabaseSync } from "node:sqlite";
 import { lstatSync } from "node:fs";
@@ -69,19 +70,18 @@ function migrate(db: DatabaseSync) {
       .prepare("SELECT version FROM connect_schema")
       .get()?.version;
     if (version !== 2) throw Error("DATABASE_VERSION");
-    // Additive probe storage must remain readable by 0.28 and 0.29.
-    return db
+    // Additive tables leave the version marker readable by older profiles.
+    const installed = db
       .prepare(
-        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='model_checks'",
+        "SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name IN ('model_checks','workload_daily','preset_requirements')",
       )
-      .get()
-      ? 3
-      : 2;
+      .get()?.n;
+    return installed === 3 ? 4 : 2;
   }
-  if (current() === 3) return;
+  if (current() === 4) return;
   transaction(db, () => {
     const version = current();
-    if (version === 3) return;
+    if (version === 4) return;
     if (version === 0) installBase(db);
     if (version < 2)
       db.exec(
@@ -98,11 +98,17 @@ END;
 CREATE TABLE connect_schema(version INTEGER PRIMARY KEY);
 INSERT INTO connect_schema VALUES(2);`,
       );
-    db.exec(`CREATE TABLE IF NOT EXISTS model_checks(
+    db.exec(
+      workloadSchema +
+        `CREATE TABLE IF NOT EXISTS preset_requirements(
+      id TEXT,name TEXT,requirements TEXT NOT NULL,PRIMARY KEY(id,name),
+      FOREIGN KEY(id,name) REFERENCES model_presets(id,name) ON DELETE CASCADE) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS model_checks(
       id TEXT NOT NULL, model TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('text','tool')),
       scope TEXT NOT NULL, host TEXT NOT NULL, raw TEXT NOT NULL, effective TEXT NOT NULL,
       passed INTEGER NOT NULL CHECK(passed IN (0,1)), at INTEGER NOT NULL,
-      PRIMARY KEY(id,model,kind)) WITHOUT ROWID;`);
+      PRIMARY KEY(id,model,kind)) WITHOUT ROWID;`,
+    );
   });
 }
 

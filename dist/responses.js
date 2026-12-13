@@ -23,6 +23,8 @@ export async function* generate(catalog, options, prepared) {
         const body = payload({ ...options, tools: offered }, model, urls);
         // Keep only the ID in the accounting closure during generation.
         const modelId = body.model;
+        const withImage = urls.size > 0;
+        let toolTurn = options.messages.at(-1)?.role === "tool";
         urls.clear();
         const clock = monitor(signal);
         let saved = false, tokens;
@@ -34,6 +36,17 @@ export async function* generate(catalog, options, prepared) {
                 catalog.checks.observe(auth.scope, model, outcome);
             try {
                 catalog.onAttempt?.(modelId, {
+                    mode: prepared?.probe
+                        ? "probe"
+                        : withImage
+                            ? toolTurn
+                                ? "mixed"
+                                : "image"
+                            : toolTurn
+                                ? "call"
+                                : offered.length
+                                    ? "tools"
+                                    : "text",
                     requestId: randomUUID(),
                     outcome,
                     tokens,
@@ -51,6 +64,8 @@ export async function* generate(catalog, options, prepared) {
                 clock.signal.throwIfAborted();
                 if (chunk.type === "text-delta")
                     clock.text();
+                if (chunk.type === "block-end" && chunk.block.type === "tool-call")
+                    toolTurn = true;
                 if (chunk.type === "usage")
                     tokens = chunk.usage;
                 if (chunk.type === "finish") {

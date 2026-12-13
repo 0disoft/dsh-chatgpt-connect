@@ -1,3 +1,4 @@
+import { Recommendations } from "./Recommendations.tsx";
 import { Capabilities } from "./Capabilities.tsx";
 import { ConnectionTest } from "./ConnectionTest.tsx";
 import { ModelRows } from "./ModelRows.tsx";
@@ -58,7 +59,14 @@ export function Models({
           )}
           <CatalogChanges changes={state.changes} t={t} />
           <Impact state={state} run={run} t={t} disabled={disabled} />
-          <Presets state={state} run={run} t={t} disabled={disabled} />
+          <Recommendations t={t} state={state} usage={usage} />
+          <Presets
+            usage={usage}
+            state={state}
+            run={run}
+            t={t}
+            disabled={disabled}
+          />
           {state.models.length > 0 ? (
             <>
               <input

@@ -19,7 +19,37 @@ export function accountingStatement(db: DatabaseSync, sql: string) {
   return statement;
 }
 
+export type Requirements = {
+  minContext?: number;
+  image?: boolean;
+  verifiedTool?: boolean;
+  priority?: "speed" | "success";
+  preferredEffort?: string;
+};
+export function validRequirements(value: unknown): value is Requirements {
+  return (
+    !!value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.entries(value).every(([k, v]) => {
+      switch (k) {
+        case "minContext":
+          return typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+        case "image":
+        case "verifiedTool":
+          return typeof v === "boolean";
+        case "priority":
+          return v === "speed" || v === "success";
+        case "preferredEffort":
+          return typeof v === "string" && /^[a-z0-9_-]{1,40}$/.test(v);
+        default:
+          return false;
+      }
+    })
+  );
+}
 export type Preset = ModelOptions & {
+  requirements?: Requirements;
   name: string;
   model: string;
   description?: string;
@@ -92,11 +122,14 @@ export function setBudget(db: DatabaseSync, id: string, value: Budget) {
 export function presets(db: DatabaseSync, id: string): Preset[] {
   return db
     .prepare(
-      "SELECT name,model,cap AS context,effort,description FROM model_presets LEFT JOIN preset_notes USING(id,name) WHERE id=? ORDER BY name",
+      "SELECT name,model,cap AS context,effort,description,requirements FROM model_presets LEFT JOIN preset_notes USING(id,name) LEFT JOIN preset_requirements USING(id,name) WHERE id=? ORDER BY name",
     )
     .all(id)
     .map((r) => ({
       name: String(r.name),
+      ...(r.requirements === null
+        ? {}
+        : { requirements: JSON.parse(String(r.requirements)) }),
       ...(r.description === null ? {} : { description: String(r.description) }),
       model: String(r.model),
       context: r.context === null ? undefined : Number(r.context),
@@ -108,7 +141,7 @@ export function preset(
   id: string,
   name: string,
   model: string,
-  options?: ModelOptions & { description?: string },
+  options?: Omit<Preset, "name" | "model">,
   edit?: { source: string; copy: boolean },
 ) {
   if (
@@ -119,7 +152,9 @@ export function preset(
   )
     throw Error("INVALID_REQUEST");
   if (options) {
-    const description = options.description;
+    const { description, requirements } = options;
+    if (requirements !== undefined && !validRequirements(requirements))
+      throw Error("INVALID_REQUEST");
     if (
       description !== undefined &&
       (typeof description !== "string" ||
@@ -155,6 +190,12 @@ export function preset(
       options.context ?? null,
       options.effort ?? null,
     );
+    if (requirements && Object.keys(requirements).length)
+      db.prepare("INSERT INTO preset_requirements VALUES(?,?,?)").run(
+        id,
+        name.trim(),
+        JSON.stringify(requirements),
+      );
     if (description?.trim())
       db.prepare("INSERT OR REPLACE INTO preset_notes VALUES(?,?,?)").run(
         id,

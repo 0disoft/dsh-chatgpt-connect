@@ -1,4 +1,5 @@
 import { utcDay, historyStart, retentionDays, weekDays, usagePeriods, } from "./usage-period.js";
+import { recordWorkload, workloads } from "./workload.js";
 import { latencySchema, sample, latency, distribution } from "./latency.js";
 import { progress } from "./budgets.js";
 import { accountingStatement, budget, fields } from "./operations.js";
@@ -44,6 +45,7 @@ requests=requests+1,completed=completed+excluded.completed,failed=failed+exclude
 cancelled=cancelled+excluded.cancelled,limited=limited+excluded.limited,reported=reported+excluded.reported,
 input=input+excluded.input,cached=cached+excluded.cached,output=output+excluded.output,
 reasoning=reasoning+excluded.reasoning,elapsed=elapsed+excluded.elapsed`).run(id, utcDay(now), model, Number(outcome === "completed"), Number(outcome === "failed"), Number(outcome === "cancelled"), Number(outcome === "limited"), Number(!!tokens), tokens?.inputTokens ?? 0, tokens?.cacheReadTokens ?? 0, tokens?.outputTokens ?? 0, tokens?.reasoningTokens ?? 0, elapsedMs);
+    recordWorkload(db, id, utcDay(now), model, attempt);
     if (outcome === "completed") {
         const day = utcDay(now);
         sample(db, id, day, model, "completion", elapsedMs);
@@ -175,6 +177,7 @@ export function report(db, id, days, now, detail = true, recordingIssue) {
     const alerts = fields.filter((k) => limits[k] !== undefined && used[k] >= limits[k]);
     return {
         ...(recordingIssue ? { recordingIssue } : {}),
+        workloads: workloads(db, id, from, through),
         detail,
         latency: hist?.overall,
         previous: previous
