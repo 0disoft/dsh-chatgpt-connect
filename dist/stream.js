@@ -35,13 +35,16 @@ export async function* decode(res, signal, offered, onEvent) {
             text.set(key, block);
             yield { type: "block-start", index: block.index, blockType: "text" };
         }
+        yield appendDelta(block, delta);
+    }
+    function appendDelta(block, delta) {
         // Compact small deltas in bounded batches without rejoining the prefix.
         block.tail.push(delta);
         if (block.tail.length === 128) {
             block.pieces.push(block.tail.join(""));
             block.tail.length = 0;
         }
-        yield { type: "text-delta", index: block.index, text: delta };
+        return { type: "text-delta", index: block.index, text: delta };
     }
     const ended = new Map();
     function* close(key, full) {
@@ -137,12 +140,21 @@ export async function* decode(res, signal, offered, onEvent) {
                 case "response.function_call_arguments.done":
                     yield* tools.fragment(event.output_index, event.item_id, event.arguments, true);
                     break;
-                case "response.output_text.delta":
-                    if (ended.has(key))
-                        invalid();
-                    for (const chunk of append(key, event.delta))
-                        yield chunk;
+                case "response.output_text.delta": {
+                    const block = text.get(key);
+                    if (block) {
+                        if (typeof event.delta !== "string")
+                            invalid();
+                        if (event.delta)
+                            yield appendDelta(block, event.delta);
+                    }
+                    else {
+                        if (ended.has(key))
+                            invalid();
+                        yield* append(key, event.delta);
+                    }
                     break;
+                }
                 case "response.output_text.done":
                     yield* close(key, event.text);
                     break;

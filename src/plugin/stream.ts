@@ -30,10 +30,8 @@ export async function* decode(
   });
   let index = 0;
   const tools = new ToolStream(() => index++, offered);
-  const text = new Map<
-    string,
-    { index: number; pieces: string[]; tail: string[] }
-  >();
+  type TextBlock = { index: number; pieces: string[]; tail: string[] };
+  const text = new Map<string, TextBlock>();
   function* append(key: string, delta: string): Generator<StreamChunk> {
     if (typeof delta !== "string") invalid();
     if (!delta) return;
@@ -43,13 +41,16 @@ export async function* decode(
       text.set(key, block);
       yield { type: "block-start", index: block.index, blockType: "text" };
     }
+    yield appendDelta(block, delta);
+  }
+  function appendDelta(block: TextBlock, delta: string): StreamChunk {
     // Compact small deltas in bounded batches without rejoining the prefix.
     block.tail.push(delta);
     if (block.tail.length === 128) {
       block.pieces.push(block.tail.join(""));
       block.tail.length = 0;
     }
-    yield { type: "text-delta", index: block.index, text: delta };
+    return { type: "text-delta", index: block.index, text: delta };
   }
   const ended = new Map<string, string>();
   function* close(key: string, full?: string): Generator<StreamChunk> {
@@ -141,10 +142,17 @@ export async function* decode(
             true,
           );
           break;
-        case "response.output_text.delta":
-          if (ended.has(key)) invalid();
-          for (const chunk of append(key, event.delta)) yield chunk;
+        case "response.output_text.delta": {
+          const block = text.get(key);
+          if (block) {
+            if (typeof event.delta !== "string") invalid();
+            if (event.delta) yield appendDelta(block, event.delta);
+          } else {
+            if (ended.has(key)) invalid();
+            yield* append(key, event.delta);
+          }
           break;
+        }
         case "response.output_text.done":
           yield* close(key, event.text);
           break;
