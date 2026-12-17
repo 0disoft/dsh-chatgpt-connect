@@ -14,14 +14,15 @@ export class ModelChecks {
         return this.generation;
     }
     entries = new Map();
+    effective = new Map();
     observations = new Map();
     observe(scope, model, outcome) {
-        if (scope === this.scope)
-            this.observations.set(model.id, {
-                at: Date.now(),
-                outcome,
-                effective: signature(model),
-            });
+        if (scope !== this.scope)
+            return;
+        const effective = signature(model);
+        if (this.effective.get(model.id) !== effective)
+            return;
+        this.observations.set(model.id, { at: Date.now(), outcome, effective });
     }
     observed(id) {
         const row = this.observations.get(id);
@@ -68,22 +69,18 @@ export class ModelChecks {
         if (scope !== this.scope)
             this.clear();
         this.scope = scope;
-        if (!this.entries.size && !this.observations.size && !this.store)
-            return;
-        const projected = new Map(effective.map((m) => [m.id, m]));
+        this.effective = new Map(effective.map((m) => [m.id, signature(m)]));
         const matches = (id, entry) => {
-            const model = raw.get(id), current = projected.get(id);
+            const model = raw.get(id);
             return (model &&
-                current &&
                 signature(model) === entry.raw &&
-                signature(current) === entry.effective);
+                this.effective.get(id) === entry.effective);
         };
         for (const [id, entry] of this.entries)
             if (!matches(id, entry))
                 this.entries.delete(id);
         for (const [id, entry] of this.observations) {
-            const model = projected.get(id);
-            if (!model || signature(model) !== entry.effective)
+            if (this.effective.get(id) !== entry.effective)
                 this.observations.delete(id);
         }
         if (!scope || !this.store)
@@ -116,6 +113,7 @@ export class ModelChecks {
     }
     clear() {
         this.entries.clear();
+        this.effective.clear();
         this.observations.clear();
         this.scope = undefined;
         this.generation = crypto.randomUUID();

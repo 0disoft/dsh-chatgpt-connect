@@ -229,3 +229,59 @@ test("batch context is optional for individual checks and rejected on unrelated 
     /INVALID_REQUEST/,
   );
 });
+
+test("late cancellation from a previous model configuration preserves current observations and counts both attempts", async () => {
+  let limit = 1024;
+  const catalog = new Catalog(
+    async () => ({ scope: "fixture", access: "fixture" }),
+    async (_, init) => {
+      if (!init?.body)
+        return Response.json({
+          models: [{ slug: "a", visibility: "list", context_window: limit }],
+        });
+      const event = {
+        type: "response.completed",
+        response: {
+          status: "completed",
+          output: [
+            {
+              type: "message",
+              content: [{ type: "output_text", text: "reply" }],
+            },
+          ],
+        },
+      };
+      return new Response("data: " + JSON.stringify(event) + "\n\n", {
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    },
+  );
+  const outcomes: string[] = [];
+  catalog.onAttempt = (_, attempt) => outcomes.push(attempt.outcome);
+  const start = () =>
+    generate(catalog, {
+      provider,
+      model: "a",
+      messages: [{ role: "user", content: [{ type: "text", text: "hello" }] }],
+    });
+  const old = start();
+  try {
+    assert.equal((await old.next()).done, false);
+    limit = 2048;
+    await catalog.snapshot(true);
+    await Array.fromAsync(start());
+    const current = catalog.checks.observed("a");
+    assert.equal(current?.outcome, "completed");
+    await old.return(undefined);
+    assert.deepEqual(outcomes, ["completed", "cancelled"]);
+    assert.deepEqual(catalog.checks.observed("a"), current);
+    await catalog.snapshot(true);
+    assert.deepEqual(catalog.checks.observed("a"), current);
+    limit = 4096;
+    await catalog.snapshot(true);
+    assert.equal(catalog.checks.observed("a"), undefined);
+  } finally {
+    await old.return(undefined);
+    catalog.dispose();
+  }
+});
