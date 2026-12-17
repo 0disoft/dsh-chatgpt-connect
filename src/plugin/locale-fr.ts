@@ -1,4 +1,17 @@
 export default {
+  "advisor.trigger": "Déclenchement",
+  "advisor.always": "Avant la mise en œuvre",
+  "advisor.smart": "Intelligent",
+  "advisor.manual": "Manuel uniquement",
+  "advisor.preset": "Axe de révision",
+  "advisor.balanced": "Équilibré",
+  "advisor.architect": "Architecture",
+  "advisor.reviewer": "Revue de code",
+  "advisor.performance": "Performances",
+  "advisor.devil": "Contester les hypothèses",
+  "advisor.routing":
+    "Le mode intelligent ignore les petites corrections comme les fautes de frappe. En mode manuel, utilisez /advise. Tapez /advise architect suivi de votre question pour examiner la conception sans la modifier.",
+
   "advisor.limits": "Budget et utilisation du conseiller",
   "advisor.turn": "Essais par tour",
   "advisor.failure": "En cas d’échec ou de limite",

@@ -1,4 +1,17 @@
 export default {
+  "advisor.trigger": "검토 시점",
+  "advisor.always": "구현 전 항상",
+  "advisor.smart": "스마트",
+  "advisor.manual": "수동 전용",
+  "advisor.preset": "검토 관점",
+  "advisor.balanced": "균형",
+  "advisor.architect": "아키텍처",
+  "advisor.reviewer": "코드 리뷰",
+  "advisor.performance": "성능",
+  "advisor.devil": "가정에 반론 제기",
+  "advisor.routing":
+    "스마트는 오타 수정 같은 짧고 단순한 요청을 건너뜁니다. 수동 전용은 /advise로만 검토합니다. 채팅에서 /advise architect 뒤에 질문을 쓰면 변경 없이 설계를 검토합니다.",
+
   "advisor.limits": "조언 예산과 사용량",
   "advisor.turn": "턴당 최대 시도 횟수",
   "advisor.failure": "검토 실패 또는 한도 도달 시",

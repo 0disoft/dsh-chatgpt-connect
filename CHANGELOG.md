@@ -1,5 +1,11 @@
 # Changes
 
+## 0.35.0
+
+- Choose automatic review before implementation, local Smart filtering or manual-only review. Existing registrations keep the previous behavior.
+- Use `/advise [preset] [question]` to queue a read-only DeepSeek consultation under the same limits.
+- Save a review focus or override it once with balanced, architect, reviewer, performance or devil.
+
 ## 0.34.0
 
 - Set per-turn attempts and shared daily request and reported token limits for Advisor Mode. Reject duplicate plans within a turn.

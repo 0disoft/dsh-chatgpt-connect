@@ -1,3 +1,4 @@
+import { presets, triggers, } from "./advisor-routing.js";
 import { randomUUID } from "node:crypto";
 import { bump } from "./operations.js";
 import { historyStart, utcDay, weekDays } from "./usage-period.js";
@@ -24,7 +25,18 @@ export function parsePolicy(raw) {
     }
     const valid = (n, min, max) => typeof n === "number" && Number.isSafeInteger(n) && n >= min && n <= max;
     if (!value ||
-        Object.keys(value).length !== 4 ||
+        typeof value !== "object" ||
+        Array.isArray(value) ||
+        Object.keys(value).some((k) => ![
+            "turn",
+            "calls",
+            "tokens",
+            "continueOnFailure",
+            "trigger",
+            "preset",
+        ].includes(k)) ||
+        ("trigger" in value && !triggers.includes(value.trigger)) ||
+        ("preset" in value && !presets.includes(value.preset)) ||
         !valid(value.turn, 1, 3) ||
         !valid(value.calls, 0, 10000) ||
         !valid(value.tokens, 0, 1000000000) ||
@@ -32,7 +44,7 @@ export function parsePolicy(raw) {
         throw Error("INVALID_MODEL_OPTIONS");
     return value;
 }
-function policy(db, id) {
+export function policy(db, id) {
     const raw = db
         .prepare("SELECT settings FROM advisor_policy WHERE id=?")
         .get(id)?.settings;

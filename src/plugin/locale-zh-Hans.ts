@@ -1,4 +1,17 @@
 export default {
+  "advisor.trigger": "审核时机",
+  "advisor.always": "实施前始终审核",
+  "advisor.smart": "智能",
+  "advisor.manual": "仅手动",
+  "advisor.preset": "审核重点",
+  "advisor.balanced": "均衡",
+  "advisor.architect": "架构",
+  "advisor.reviewer": "代码审查",
+  "advisor.performance": "性能",
+  "advisor.devil": "质疑假设",
+  "advisor.routing":
+    "智能模式会跳过纠正错别字等简短修改。仅手动模式通过 /advise 请求审核。使用 /advise architect 加上问题即可进行只读设计评审。",
+
   "advisor.limits": "顾问预算与用量",
   "advisor.turn": "每轮最多尝试次数",
   "advisor.failure": "审核失败或达到限额时",

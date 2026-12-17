@@ -4,7 +4,7 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [简体中文](docs/zh-Hans.md) · [हिन्दी](docs/hi.md) · [Español](docs/es.md) · [Français](docs/fr.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.34.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.35.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -22,7 +22,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.34.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.35.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Star a model, then select it under **ChatGPT Connect** in chat. The built-in `openai-codex` route uses separate configuration.
@@ -41,9 +41,17 @@ Open **Troubleshoot sign-in and plan sharing** while waiting for consent. A work
 
 Choose a DeepSeek main model in chat. In **Settings → ChatGPT**, star an available reviewer such as GPT-6.3 Astra, select it under **Advisor Mode** and confirm. The default is **Off**. This opt-in applies to all profiles sharing that registration. Switch it off or unstar the reviewer to revoke it. Backups do not enable review.
 
-On the main agent of the built-in DeepSeek Account and official API routes, DeepSeek can inspect files with read, read_image, glob and grep. Before other tools, including shell commands and delegation, it must submit a plan with `request_advice`. Native and PTC tools wait until a subsequent step receives the feedback. DeepSeek decides what to implement. Ordinary answers need no review. By default one failed review blocks implementation for that turn.
+On the main agent of the built-in DeepSeek Account and official API routes, DeepSeek can inspect files with read, read_image, glob and grep. When review is required, before other tools including shell commands and delegation, it must submit a plan with `request_advice`. Native and PTC tools wait until a subsequent step receives the feedback. DeepSeek decides what to implement. Ordinary answers need no review. By default one failed review blocks implementation for that turn.
 
-Open **Advisor budget and usage** to set 1–3 attempts per turn, daily requests and daily tokens. Extra attempts allow a revised plan after a failed review. Identical plans are not resubmitted. Choose **Continue with DeepSeek** to proceed without feedback from the next step on failure or when a limit prevents review. Cancelled turns never switch to solo execution.
+Open **Advisor budget and usage** and choose **Review trigger** and **Review focus**. Save the settings to apply them to new turns.
+
+- **Before implementation** (default) keeps the previous review gate.
+- **Smart** skips short text requests for routine edits such as spelling, button color and font size. It uses local keyword rules in six languages. Ambiguous requests normally retain review, but phrasing can affect classification. Choose the default when mandatory review matters.
+- **Manual only** allows regular tasks to proceed without review. Keep a starred advisor selected and use `/advise` for a read-only consultation in any trigger mode.
+
+Try `/advise`, `/advise What am I missing?` or `/advise architect Check module boundaries`. The first word can override the saved focus for that consultation. Use `balanced` (default), `architect` (design), `reviewer` (code correctness), `performance` (bottlenecks) or `devil` (challenge assumptions). The command queues a DeepSeek turn to prepare the review request. That turn may inspect files and report advice but cannot run shell or editing tools. Normal budgets and plan charges apply.
+
+Use the same panel to set 1–3 attempts per turn, daily requests and daily tokens. Extra attempts allow a revised plan after a failed review. Identical plans are not resubmitted. Choose **Continue with DeepSeek** to proceed without feedback from the next step on failure or when a limit prevents review. Cancelled turns never switch to solo execution.
 
 Daily limits default to zero (unlimited) and reset at 00:00 UTC. Profiles using the same registration on this device share all limits and counts. Each admitted attempt counts, including failures. The token check uses reported input (including cached tokens) and output (including reasoning). A final review can exceed the budget. Missing counts are marked and excluded from token totals. With a token budget, another in-flight review temporarily prevents admission. The separate local usage warnings are unchanged.
 
@@ -235,8 +243,8 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 Windows support awaits native CI and desktop validation. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.34.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.34.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.35.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.35.0.tgz"
 ```
 
 Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
@@ -303,7 +311,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.34.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.35.0.tgz"
 dsh --profile demo --dump-config
 ```
 

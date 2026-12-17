@@ -1,4 +1,17 @@
 export default {
+  "advisor.trigger": "Cuándo revisar",
+  "advisor.always": "Antes de implementar",
+  "advisor.smart": "Inteligente",
+  "advisor.manual": "Solo manual",
+  "advisor.preset": "Enfoque",
+  "advisor.balanced": "Equilibrado",
+  "advisor.architect": "Arquitectura",
+  "advisor.reviewer": "Revisión de código",
+  "advisor.performance": "Rendimiento",
+  "advisor.devil": "Cuestionar supuestos",
+  "advisor.routing":
+    "El modo inteligente omite cambios breves como erratas. El modo manual solo usa /advise. Escribe /advise architect seguido de una pregunta para revisar el diseño sin cambios.",
+
   "advisor.limits": "Presupuesto y uso del asesor",
   "advisor.turn": "Intentos por turno",
   "advisor.failure": "Ante fallos o límites",

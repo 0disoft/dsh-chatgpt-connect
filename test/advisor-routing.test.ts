@@ -1,0 +1,96 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createUserMessage } from "@deepseek-ai/dsh-llm";
+import {
+  parseAdvice,
+  routeReview,
+  presets,
+  focus,
+} from "../src/plugin/advisor-routing.ts";
+import { parsePolicy, defaults } from "../src/plugin/advisor-budget.ts";
+const user = (text: string) =>
+  createUserMessage({
+    source: { kind: "user" },
+    content: [{ type: "text", text }],
+  });
+test("smart review exempts only short routine edits, keeping complex, mixed and ambiguous requests gated", () => {
+  for (const text of [
+    "오타 고쳐 줘",
+    "fix typo",
+    "修正错别字",
+    "वर्तनी सुधारें",
+    "corrige una errata",
+    "corriger une faute de frappe",
+  ]) {
+    assert.equal(routeReview([user(text)], "smart", "balanced"), undefined);
+    assert.equal(
+      routeReview([user(text)], "always", "balanced")?.manual,
+      false,
+    );
+  }
+  for (const text of [
+    "인증 모듈 리팩토링과 문구 수정",
+    "database migration and typo",
+    "new feature",
+    "이거 고쳐줘",
+    "a".repeat(161) + " typo",
+  ]) {
+    assert.deepEqual(routeReview([user(text)], "smart", "reviewer"), {
+      manual: false,
+      preset: "reviewer",
+    });
+  }
+  assert.ok(
+    routeReview(
+      [user("typo"), user("also change this file")],
+      "smart",
+      "balanced",
+    ),
+  );
+});
+test("manual command overrides the trigger and only the explicit first preset word overrides the saved focus", () => {
+  assert.equal(parseAdvice("/adviser"), undefined);
+  assert.equal(
+    routeReview([user("discuss /advise architect")], "manual", "balanced"),
+    undefined,
+  );
+  for (const text of [
+    "/advise",
+    "/advise 기존 계획 검토",
+    "/advise architecture decisions",
+  ])
+    assert.deepEqual(routeReview([user(text)], "manual", "devil"), {
+      manual: true,
+      preset: "devil",
+    });
+  assert.deepEqual(parseAdvice("/advise ARCHITECT  design\nrisks"), {
+    preset: "architect",
+    question: "design\nrisks",
+  });
+  for (const preset of presets) {
+    assert.deepEqual(
+      routeReview([user("/advise " + preset + " typo")], "smart", "balanced"),
+      { manual: true, preset },
+    );
+    assert.ok(focus[preset].length > 20);
+  }
+  assert.equal(new Set(Object.values(focus)).size, 5);
+  const injected = createUserMessage({
+    source: { kind: "chatgpt-connect-advisor", form: "instructions" },
+    content: [{ type: "text", text: "/advise developer" }],
+  });
+  assert.equal(routeReview([injected], "manual", "balanced"), undefined);
+});
+test("0.34 policies retain their defaults and unknown routing options are rejected", () => {
+  assert.deepEqual(parsePolicy(JSON.stringify(defaults)), defaults);
+  for (const field of [
+    { trigger: null },
+    { trigger: "enabled" },
+    { preset: "other" },
+    { preset: ["architect"] },
+  ])
+    assert.throws(
+      () => parsePolicy(JSON.stringify({ ...defaults, ...field })),
+      /INVALID_MODEL_OPTIONS/,
+    );
+});

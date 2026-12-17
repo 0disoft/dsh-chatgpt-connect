@@ -2,7 +2,13 @@
 import { fixture, advisorProbe, response, textResult } from "./agents.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-export const inject = ["llm", "authorization", "agents", "agentTeams"];
+export const inject = [
+  "llm",
+  "authorization",
+  "agents",
+  "agentTeams",
+  "commands",
+];
 export function apply(ctx) {
   const expected = readFileSync(new URL("./expected", import.meta.url), "utf8");
   const provider = "chatgpt-connect";
@@ -152,6 +158,11 @@ async function signedSession(ctx, key) {
             : "Create a file and check its contents.",
         );
         assert.ok(!init.body.includes("LOCAL_ONLY_REQUEST"));
+        if (reviews === 4)
+          assert.match(body.input[0].content, /algorithmic complexity/);
+        if (reviews === 5)
+          assert.match(body.input[0].content, /module boundaries/);
+        assert.ok(!init.body.includes("PRIVATE_QUESTION"));
         reviews++;
         if (reviews === 2 || reviews === 3) return response(textResult(""));
         if (reviews === 4) return response(textResult("REVISED_PLAN_OK"));
@@ -335,11 +346,11 @@ async function signedSession(ctx, key) {
       prefs.advisorPolicy(id, "gpt-6.3-astra", JSON.stringify(limits)),
     );
     advising = false;
-    assert.equal(reviews, 4);
+    assert.equal(reviews, 6);
     const stats = prefs.advisorReport(id).week;
-    assert.equal(stats.calls, 4);
-    assert.equal(stats.success, 2);
-    assert.equal(stats.output, 10);
+    assert.equal(stats.calls, 6);
+    assert.equal(stats.success, 4);
+    assert.equal(stats.output, 20);
     prefs.favorite(id, "gpt-6.3-astra", false);
     assert.equal(prefs.advisor(id), undefined);
     assert.deepEqual(await ctx.llm.listModels(provider), []);

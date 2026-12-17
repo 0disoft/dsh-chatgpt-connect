@@ -71,6 +71,7 @@ export function preferences(dir?: string, persistent = false) {
   };
   return {
     close,
+    reviewPolicy: (id: string) => use((db) => reviews.policy(db, slotId(id))),
     advisorReport: (id: string, now = Date.now()) =>
       use((db) => reviews.advisorReport(db, slotId(id), now)),
     advisorPolicy: (id: string, model: string, raw: string) =>

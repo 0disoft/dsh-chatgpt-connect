@@ -243,6 +243,17 @@ export async function advisorProbe(ctx, ptc, setLimits) {
     ["request_advice", { plan: "Create a file and check its contents." }],
     ["request_advice", { plan: "Revised design with verification." }],
     ["write", { file_path: "retry.txt", content: "revised" }],
+    null,
+    ["write", { file_path: "typo.txt", content: "fixed" }],
+    null,
+    ["write", { file_path: "too-early.txt", content: "forbidden" }],
+    ["request_advice", { plan: "Create a file and check its contents." }],
+    ["write", { file_path: "complex.txt", content: "reviewed" }],
+    null,
+    ["write", { file_path: "manual.txt", content: "manual" }],
+    null,
+    ["request_advice", { plan: "Create a file and check its contents." }],
+    ["write", { file_path: "consult.txt", content: "forbidden" }],
   ];
   let n = 0;
   const observations = [];
@@ -339,6 +350,34 @@ export async function advisorProbe(ctx, ptc, setLimits) {
     assert.match(observations[14], /already submitted/);
     assert.match(observations[15], /REVISED_PLAN_OK/);
     assert.equal(readFileSync(resolve(cwd, "retry.txt"), "utf8"), "revised");
+    const policy = {
+      turn: 1,
+      calls: 0,
+      tokens: 0,
+      continueOnFailure: false,
+      preset: "performance",
+    };
+    setLimits({ ...policy, trigger: "smart" });
+    await followup("README 오타 수정");
+    assert.equal(readFileSync(resolve(cwd, "typo.txt"), "utf8"), "fixed");
+    await followup("데이터베이스 마이그레이션 구현");
+    assert.equal(existsSync(resolve(cwd, "too-early.txt")), false);
+    assert.equal(readFileSync(resolve(cwd, "complex.txt"), "utf8"), "reviewed");
+    setLimits({ ...policy, trigger: "manual" });
+    await followup("Implement a new feature");
+    assert.equal(readFileSync(resolve(cwd, "manual.txt"), "utf8"), "manual");
+    const invocation = await ctx.commands.execute(
+      handle.agent,
+      "/advise architect PRIVATE_QUESTION",
+      [],
+      new AbortController().signal,
+    );
+    assert.equal(invocation?.result.kind, "success");
+    await handle.agent.whenIdle();
+    assert.equal(n, 28);
+    assert.match(observations[25], /read-only \/advise request/);
+    assert.match(observations[26], /read-only consultation/);
+    assert.equal(existsSync(resolve(cwd, "consult.txt")), false);
     console.log("PASS advisor");
   } finally {
     await handle.dispose();

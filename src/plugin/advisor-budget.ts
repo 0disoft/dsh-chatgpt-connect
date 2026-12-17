@@ -1,3 +1,9 @@
+import {
+  presets,
+  triggers,
+  type Preset,
+  type Trigger,
+} from "./advisor-routing.ts";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { TokenUsage } from "@deepseek-ai/dsh-llm";
@@ -17,7 +23,7 @@ export const defaults = {
   tokens: 0,
   continueOnFailure: false,
 };
-export type Policy = typeof defaults;
+export type Policy = typeof defaults & { trigger?: Trigger; preset?: Preset };
 export function parsePolicy(raw: string): Policy {
   let value;
   try {
@@ -29,7 +35,21 @@ export function parsePolicy(raw: string): Policy {
     typeof n === "number" && Number.isSafeInteger(n) && n >= min && n <= max;
   if (
     !value ||
-    Object.keys(value).length !== 4 ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).some(
+      (k) =>
+        ![
+          "turn",
+          "calls",
+          "tokens",
+          "continueOnFailure",
+          "trigger",
+          "preset",
+        ].includes(k),
+    ) ||
+    ("trigger" in value && !triggers.includes(value.trigger)) ||
+    ("preset" in value && !presets.includes(value.preset)) ||
     !valid(value.turn, 1, 3) ||
     !valid(value.calls, 0, 10000) ||
     !valid(value.tokens, 0, 1000000000) ||
@@ -38,7 +58,7 @@ export function parsePolicy(raw: string): Policy {
     throw Error("INVALID_MODEL_OPTIONS");
   return value;
 }
-function policy(db: DatabaseSync, id: string) {
+export function policy(db: DatabaseSync, id: string): Policy {
   const raw = db
     .prepare("SELECT settings FROM advisor_policy WHERE id=?")
     .get(id)?.settings;

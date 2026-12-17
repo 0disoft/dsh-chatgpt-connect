@@ -28,6 +28,7 @@ export function AdvisorLimits({
       </summary>
       {model && (
         <>
+          <p className="cg-muted">{t("advisor.routing")}</p>
           <p className="cg-muted">{t("advisor.rules")}</p>
           <form
             key={JSON.stringify([state.accountId, model, policy])}
@@ -39,6 +40,8 @@ export function AdvisorLimits({
                 false,
                 model,
                 JSON.stringify({
+                  trigger: data.get("trigger"),
+                  preset: data.get("preset"),
                   turn: Number(data.get("turn")),
                   calls: Number(data.get("calls")),
                   tokens: Number(data.get("tokens")),
@@ -47,6 +50,32 @@ export function AdvisorLimits({
               );
             }}
           >
+            <label>
+              {t("advisor.trigger")}
+              <select
+                name="trigger"
+                disabled={disabled}
+                defaultValue={policy.trigger ?? "always"}
+              >
+                <option value="always">{t("advisor.always")}</option>
+                <option value="smart">{t("advisor.smart")}</option>
+                <option value="manual">{t("advisor.manual")}</option>
+              </select>
+            </label>
+            <label>
+              {t("advisor.preset")}
+              <select
+                name="preset"
+                disabled={disabled}
+                defaultValue={policy.preset ?? "balanced"}
+              >
+                <option value="balanced">{t("advisor.balanced")}</option>
+                <option value="architect">{t("advisor.architect")}</option>
+                <option value="reviewer">{t("advisor.reviewer")}</option>
+                <option value="performance">{t("advisor.performance")}</option>
+                <option value="devil">{t("advisor.devil")}</option>
+              </select>
+            </label>
             <label>
               {t("advisor.turn")}
               <input
