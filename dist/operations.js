@@ -90,7 +90,7 @@ export function presets(db, id) {
 export function preset(db, id, name, model, options, edit) {
     if (!name.trim() ||
         name.length > presetLimits.nameLength ||
-        /[\p{Cc}\p{Cf}]/u.test(name) ||
+        /[\p{Cc}\p{Cf}\p{Cs}]/u.test(name) ||
         !model)
         throw Error("INVALID_REQUEST");
     if (options) {

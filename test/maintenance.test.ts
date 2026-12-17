@@ -771,6 +771,29 @@ test("restore rejects unsafe retained sums before replacing readable history", (
   assert.equal(p.usage("dest").totals.total, Number.MAX_SAFE_INTEGER);
 });
 
+test("preset names cannot collide during SQLite UTF-8 conversion", (t) => {
+  const { p } = setup(t);
+  p.preset("dest", "task\uFFFD", "keep", {});
+  const before = p.backup("dest");
+  const options = { only: "presets", merge: true };
+  for (const name of ["task\uD800", "task\uDC00"]) {
+    const bad = { ...before, presets: [{ name, model: "other" }] };
+    for (const apply of [false, true])
+      assert.throws(
+        () => p.restore("dest", bad, apply, false, options),
+        /INVALID_BACKUP/,
+      );
+    assert.throws(() => p.preset("dest", name, "other", {}), /INVALID_REQUEST/);
+    assert.throws(() => p.preset("dest", name, "keep"), /INVALID_REQUEST/);
+    assert.deepEqual(p.backup("dest"), before);
+  }
+  p.preset("work", "task🚀", "other", {});
+  p.restore("dest", p.backup("work"), true, false, options);
+  const models = new Map(p.presets("dest").map((v) => [v.name, v.model]));
+  assert.equal(models.get("task🚀"), "other");
+  assert.equal(models.get("task\uFFFD"), "keep");
+});
+
 test("selective merge recomputes conflicts after another profile edits the destination", (t) => {
   const { dir, p } = setup(t);
   p.preset("work", "extra", "sample", {
