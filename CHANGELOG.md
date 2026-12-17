@@ -1,5 +1,13 @@
 # Changes
 
+## 0.37.2
+
+- Keep connection test feedback tied to the selected model and its latest check.
+- Reject inconsistent usage aggregates and malformed preset names before restoring a backup.
+- Classify tool result turns correctly after tool updates and reduce overhead during long streamed replies.
+- Release unused response bodies after OAuth operations and failed update checks.
+- Verify advisor reservation rollback and pending review expiry across profiles.
+
 ## 0.37.1
 
 - Keep repeated failure advice pending across tool batches and match equivalent JSON arguments regardless of key order.
