@@ -2,6 +2,7 @@ import { createUserMessage } from "@deepseek-ai/dsh-llm";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Catalog } from "../src/plugin/catalog.ts";
@@ -199,6 +200,34 @@ const context = {
   preset: "balanced",
   manual: false,
 } as const;
+test("failed review history insert rolls back reservation and revision before retry", (t) => {
+  const { prefs, dir } = enabled(t);
+  prefs.advisorPolicy("work", "astra", JSON.stringify(limits));
+  const other = preferences(dir);
+  const before = other.advisorReport("work", now);
+  const revision = other.revision("work");
+  const db = new DatabaseSync(join(dir, "preferences.sqlite"));
+  try {
+    db.exec(`CREATE TRIGGER reject_history AFTER INSERT ON advisor_history
+      BEGIN SELECT RAISE(ABORT, 'review history unavailable'); END;`);
+    assert.throws(
+      () => prefs.reserveReview("work", selected, 0, now, context),
+      /review history unavailable/,
+    );
+    assert.equal(other.revision("work"), revision);
+    assert.deepEqual(other.advisorReport("work", now), before);
+    db.exec("DROP TRIGGER reject_history");
+  } finally {
+    db.close();
+  }
+  const { ticket } = other.reserveReview("work", selected, 0, now, context);
+  assert.ok(ticket);
+  const report = prefs.advisorReport("work", now);
+  assert.equal(report.today.calls, 1);
+  assert.equal(report.today.pending, 1);
+  assert.deepEqual(report.history.recent.map((r) => r.request), [ticket.request]);
+});
+
 test("a decision requires a successful review for this registration and model, and user corrections take precedence", (t) => {
   const { prefs } = enabled(t);
   const { ticket } = prefs.reserveReview("work", selected, 0, now, context);
