@@ -75,6 +75,7 @@ export function checkArchive(archive) {
     "package/docs/ko.md",
     "package/docs/zh-Hans.md",
     "package/icon.svg",
+    "package/locale/en.json",
     "package/package.json",
   ]);
   for (const entry of list) {

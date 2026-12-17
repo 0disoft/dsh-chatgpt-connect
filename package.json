@@ -44,6 +44,7 @@
   "icon": "./icon.svg",
   "files": [
     "icon.svg",
+    "locale/en.json",
     "docs/es.md",
     "docs/fr.md",
     "docs/hi.md",
@@ -84,6 +85,7 @@
   "exports": {
     ".": "./dist/index.js",
     "./client": "./dist/client.js",
+    "./locale/en.json": "./locale/en.json",
     "./package.json": "./package.json"
   },
   "description": "Connect a ChatGPT account to DeepSeek Harness with browser sign-in, model discovery and streamed tool calls.",

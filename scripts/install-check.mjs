@@ -54,9 +54,15 @@ for (const target of [archive, source]) {
     assert.equal(manifest.version, pkg.version);
     assert.deepEqual(manifest.engines, pkg.engines);
     assert.equal(manifest.icon, "./icon.svg");
+    assert.equal(manifest.exports["./locale/en.json"], "./locale/en.json");
+    assert.equal(
+      JSON.parse(readFileSync(join(base, "locale/en.json"))).meta.title,
+      "ChatGPT Connect",
+    );
     for (const file of [
       "cordis.patch.yml",
       "icon.svg",
+      "locale/en.json",
       "dist/hosts.json",
       ...readdirSync("dist")
         .filter((f) => f.endsWith(".js"))
