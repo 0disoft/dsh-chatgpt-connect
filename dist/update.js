@@ -17,8 +17,10 @@ export async function checkUpdate(installed, host, send = fetch) {
             credentials: "omit",
             headers: { accept: "application/json" },
         });
-        if (!r.ok || !r.body)
+        if (!r.ok || !r.body) {
+            void r.body?.cancel().catch(() => { });
             throw Error("UPDATE_UNAVAILABLE");
+        }
         const chunks = [];
         let size = 0;
         for await (const chunk of r.body) {

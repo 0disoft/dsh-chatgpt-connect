@@ -23,7 +23,10 @@ export async function checkUpdate(
       credentials: "omit",
       headers: { accept: "application/json" },
     });
-    if (!r.ok || !r.body) throw Error("UPDATE_UNAVAILABLE");
+    if (!r.ok || !r.body) {
+      void r.body?.cancel().catch(() => {});
+      throw Error("UPDATE_UNAVAILABLE");
+    }
     const chunks: Uint8Array[] = [];
     let size = 0;
     for await (const chunk of r.body) {

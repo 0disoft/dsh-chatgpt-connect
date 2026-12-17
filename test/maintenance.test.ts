@@ -180,6 +180,29 @@ const mock =
       plugins: [{ name: "@0disoft/dsh-chatgpt-connect", versions: [pin] }],
     });
   };
+test("update check cancels unfinished error bodies from either endpoint", async () => {
+  for (const failAt of [1, 2]) {
+    let calls = 0;
+    let cancelled = 0;
+    await assert.rejects(
+      checkUpdate("0.18.0", undefined, async () => {
+        if (++calls < failAt) return Response.json(release);
+        return new Response(
+          new ReadableStream({
+            cancel() {
+              cancelled++;
+            },
+          }),
+          { status: 503 },
+        );
+      }),
+      /UPDATE_UNAVAILABLE/,
+    );
+    assert.equal(calls, failAt);
+    assert.equal(cancelled, 1);
+  }
+});
+
 test("update check compares numeric stable versions and reports exact host support", async () => {
   const info = await checkUpdate("0.9.0", "0.3.0-alpha.1", mock());
   assert.equal(info.updateAvailable, true);
