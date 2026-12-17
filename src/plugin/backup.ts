@@ -115,7 +115,7 @@ export function readSnapshot(
             db
               .prepare(
                 "SELECT " +
-                  tables[t] +
+                  tables[t].sql +
                   " FROM " +
                   t +
                   " WHERE id=? AND day BETWEEN ? AND ? ORDER BY day,model",
@@ -212,12 +212,12 @@ export function restoreValidated(
   if (withUsage) {
     db.prepare("DELETE FROM usage_daily WHERE id=?").run(id);
     for (const t of names) {
-      const keys = tables[t].split(",");
+      const keys = tables[t].columns;
       const stmt = db.prepare(
         "INSERT INTO " +
           t +
           "(id," +
-          tables[t] +
+          tables[t].sql +
           ") VALUES(?" +
           ",?".repeat(keys.length) +
           ")",
