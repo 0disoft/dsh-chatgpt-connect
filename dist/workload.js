@@ -8,11 +8,18 @@ export const modes = [
     "probe",
 ];
 export const sizes = ["small", "medium", "large", "unknown"];
+const mediumStart = 4096;
+const largeStart = 32768;
+export const inputRanges = {
+    small: { min: 0, max: mediumStart - 1 },
+    medium: { min: mediumStart, max: largeStart - 1 },
+    large: { min: largeStart, max: Infinity },
+};
 export function inputSize(tokens) {
     if (!tokens)
         return "unknown";
     const n = tokens.inputTokens + (tokens.cacheReadTokens ?? 0);
-    return n < 4096 ? "small" : n < 32768 ? "medium" : "large";
+    return n < mediumStart ? "small" : n < largeStart ? "medium" : "large";
 }
 export const workloadSchema = `
 CREATE TABLE IF NOT EXISTS workload_daily(

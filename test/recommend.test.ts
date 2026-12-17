@@ -247,3 +247,52 @@ test("workload speeds reconcile across modes while allowing older unclassified s
   assert.equal(mixed.models[0].speedSamples, 4);
   assert.equal(evidence(mixed.workloads).get("fast")?.speedN, 3);
 });
+
+test("restored input bins must fit reported input including cache across modes", (t) => {
+  const p = setup(t);
+  const now = Date.now();
+  for (const mode of ["text", "image"] as const)
+    p.record(
+      "work",
+      "fast",
+      {
+        ...sample,
+        mode,
+        tokens: { inputTokens: 4095, cacheReadTokens: 1, outputTokens: 1 },
+      },
+      now,
+    );
+  const saved = p.backup("work", true);
+  p.restore("copy", saved, true, true);
+  const before = p.backup("copy", true);
+  for (const sizes of [
+    ["large", "medium"],
+    ["small", "small"],
+  ]) {
+    const bad = structuredClone(saved);
+    bad.usage!.workload_daily!.forEach((row, i) => (row.size = sizes[i]));
+    for (const apply of [false, true])
+      assert.throws(
+        () => p.restore("copy", bad, apply, true),
+        /INVALID_BACKUP/,
+      );
+  }
+  assert.deepEqual(p.backup("copy", true), before);
+  assert.equal(
+    evidence(p.usage("copy").workloads, { size: "medium" }).get("fast")?.n,
+    2,
+  );
+
+  p.record(
+    "work",
+    "fast",
+    {
+      ...sample,
+      mode: undefined,
+      tokens: { inputTokens: 70000, outputTokens: 1 },
+    },
+    now,
+  );
+  p.restore("copy", p.backup("work", true), true, true);
+  assert.equal(p.usage("copy").totals.input, 78190);
+});

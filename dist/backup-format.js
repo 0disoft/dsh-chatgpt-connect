@@ -1,7 +1,7 @@
 import { historyStart, utcDay } from "./usage-period.js";
 import { bucketMinimum } from "./latency.js";
 import { presetLimits, restoreSections } from "./contract.js";
-import { modes, sizes } from "./workload.js";
+import { inputRanges, modes, sizes } from "./workload.js";
 import { validRequirements, validBudget, } from "./operations.js";
 export const tables = {
     usage_daily: "day,model,requests,completed,failed,cancelled,limited,reported,input,cached,output,reasoning,elapsed",
@@ -81,6 +81,7 @@ export function validate(data, usage) {
 function validateUsage(history, usage) {
     object(history, names);
     const parents = new Map();
+    const inputs = new Map();
     const speeds = new Map();
     const distributions = new Map();
     const cutoff = historyStart();
@@ -166,8 +167,8 @@ function validateUsage(history, usage) {
             const samples = Number(row.n);
             requireValid(parent && samples > 0);
             if (table === "workload_daily") {
-                requireValid(modes.some((m) => m === row.mode) &&
-                    sizes.some((s) => s === row.size));
+                const size = sizes.find((s) => s === row.size);
+                requireValid(size && modes.some((m) => m === row.mode));
                 let count = 0;
                 for (const field of [
                     "completed",
@@ -210,6 +211,17 @@ function validateUsage(history, usage) {
                     (field === "unknown"
                         ? Number(parent.requests) - Number(parent.reported)
                         : Number(parent.reported)));
+                if (size !== "unknown") {
+                    const range = inputs.get(base) ?? { min: 0, max: 0 };
+                    range.min += inputRanges[size].min * samples;
+                    range.max += inputRanges[size].max * samples;
+                    const input = Number(parent.input) + Number(parent.cached);
+                    requireValid(range.min <= input);
+                    // Older reports can contribute input without a workload row.
+                    if (totals.get("work:" + base + "reported") === parent.reported)
+                        requireValid(input <= range.max);
+                    inputs.set(base, range);
+                }
             }
             else if (table === "latency_daily") {
                 const bucket = Number(row.bucket);

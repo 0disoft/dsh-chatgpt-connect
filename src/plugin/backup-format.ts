@@ -1,7 +1,7 @@
 import { historyStart, utcDay } from "./usage-period.ts";
 import { bucketMinimum } from "./latency.ts";
 import { presetLimits, restoreSections } from "./contract.ts";
-import { modes, sizes } from "./workload.ts";
+import { inputRanges, modes, sizes } from "./workload.ts";
 import {
   validRequirements,
   validBudget,
@@ -127,6 +127,7 @@ export function validate(
 function validateUsage(history: unknown, usage: boolean) {
   object(history, names);
   const parents = new Map<string, Record<string, unknown>>();
+  const inputs = new Map<string, { min: number; max: number }>();
   const speeds = new Map<string, { n: number; output: number; ms: number }>();
   const distributions = new Map<
     string,
@@ -237,10 +238,8 @@ function validateUsage(history: unknown, usage: boolean) {
       const samples = Number(row.n);
       requireValid(parent && samples > 0);
       if (table === "workload_daily") {
-        requireValid(
-          modes.some((m) => m === row.mode) &&
-            sizes.some((s) => s === row.size),
-        );
+        const size = sizes.find((s) => s === row.size);
+        requireValid(size && modes.some((m) => m === row.mode));
         let count = 0;
         for (const field of [
           "completed",
@@ -290,6 +289,17 @@ function validateUsage(history: unknown, usage: boolean) {
               ? Number(parent.requests) - Number(parent.reported)
               : Number(parent.reported)),
         );
+        if (size !== "unknown") {
+          const range = inputs.get(base) ?? { min: 0, max: 0 };
+          range.min += inputRanges[size].min * samples;
+          range.max += inputRanges[size].max * samples;
+          const input = Number(parent.input) + Number(parent.cached);
+          requireValid(range.min <= input);
+          // Older reports can contribute input without a workload row.
+          if (totals.get("work:" + base + "reported") === parent.reported)
+            requireValid(input <= range.max);
+          inputs.set(base, range);
+        }
       } else if (table === "latency_daily") {
         const bucket = Number(row.bucket);
         const minimum = bucketMinimum(bucket);
