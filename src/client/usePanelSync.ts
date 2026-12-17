@@ -36,6 +36,7 @@ export function usePanelSync(
                 ),
               )
             : 30000;
+      clearTimeout(timer);
       timer = setTimeout(poll, delay);
     }
     async function poll() {
@@ -46,7 +47,9 @@ export function usePanelSync(
     }
     function visibility() {
       clearTimeout(timer);
-      if (!document.hidden && !requests.busy) void poll();
+      if (document.hidden) return;
+      if (requests.busy) schedule();
+      else void poll();
     }
     schedule();
     document.addEventListener("visibilitychange", visibility);
