@@ -1,3 +1,4 @@
+import { advisorLimits, minimumReviews } from "../plugin/contract.ts";
 import { AdvisorHistory } from "./AdvisorHistory.tsx";
 import type { ConnectionState } from "./useConnection.ts";
 import { weekDays } from "../plugin/usage-period.ts";
@@ -39,9 +40,7 @@ export function AdvisorLimits({
               const turn = form.querySelector('input[name="turn"]');
               if (turn instanceof HTMLInputElement)
                 turn.min = String(
-                  1 +
-                    Number(data.has("postReview")) +
-                    Number(data.has("onRepeat")),
+                  minimumReviews(data.has("postReview"), data.has("onRepeat")),
                 );
             }}
             key={JSON.stringify([state.accountId, model, policy])}
@@ -113,10 +112,8 @@ export function AdvisorLimits({
               {t("advisor.turn")}
               <input
                 type="number"
-                min={
-                  1 + Number(!!policy.postReview) + Number(!!policy.onRepeat)
-                }
-                max={3}
+                min={minimumReviews(policy.postReview, policy.onRepeat)}
+                max={advisorLimits.maxPerTurn}
                 required
                 name="turn"
                 defaultValue={policy.turn}
@@ -127,8 +124,8 @@ export function AdvisorLimits({
               {t("statistics.dayRequests")}
               <input
                 type="number"
-                min={0}
-                max={10000}
+                min={advisorLimits.calls.min}
+                max={advisorLimits.calls.max}
                 required
                 name="calls"
                 defaultValue={policy.calls}
@@ -139,8 +136,8 @@ export function AdvisorLimits({
               {t("statistics.dayTokens")}
               <input
                 type="number"
-                min={0}
-                max={1000000000}
+                min={advisorLimits.tokens.min}
+                max={advisorLimits.tokens.max}
                 required
                 name="tokens"
                 defaultValue={policy.tokens}

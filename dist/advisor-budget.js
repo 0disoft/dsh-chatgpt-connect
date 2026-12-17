@@ -1,3 +1,4 @@
+import { advisorLimits, minimumReviews } from "./contract.js";
 import { presets, triggers, } from "./advisor-routing.js";
 import { describe, history } from "./advisor-history.js";
 import { randomUUID } from "node:crypto";
@@ -40,12 +41,11 @@ export function parsePolicy(raw) {
         ].includes(k)) ||
         ("postReview" in value && typeof value.postReview !== "boolean") ||
         ("onRepeat" in value && typeof value.onRepeat !== "boolean") ||
-        value.turn < 1 + Number(!!value.postReview) + Number(!!value.onRepeat) ||
         ("trigger" in value && !triggers.includes(value.trigger)) ||
         ("preset" in value && !presets.includes(value.preset)) ||
-        !valid(value.turn, 1, 3) ||
-        !valid(value.calls, 0, 10000) ||
-        !valid(value.tokens, 0, 1000000000) ||
+        !valid(value.turn, minimumReviews(value.postReview, value.onRepeat), advisorLimits.maxPerTurn) ||
+        !valid(value.calls, advisorLimits.calls.min, advisorLimits.calls.max) ||
+        !valid(value.tokens, advisorLimits.tokens.min, advisorLimits.tokens.max) ||
         typeof value.continueOnFailure !== "boolean")
         throw Error("INVALID_MODEL_OPTIONS");
     return value;

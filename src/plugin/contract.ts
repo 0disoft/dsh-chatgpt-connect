@@ -16,6 +16,16 @@ export function accountBoundSection(name: string) {
   return name === "alias" || name === "usage";
 }
 
+export const advisorLimits = {
+  maxPerTurn: 3,
+  calls: { min: 0, max: 10_000 },
+  tokens: { min: 0, max: 1_000_000_000 },
+} as const;
+
+export function minimumReviews(postReview = false, onRepeat = false) {
+  return 1 + Number(postReview) + Number(onRepeat);
+}
+
 export const presetLimits = {
   nameLength: 48,
   descriptionLength: 160,
