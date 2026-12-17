@@ -81,6 +81,7 @@ export function validate(data, usage) {
 function validateUsage(history, usage) {
     object(history, names);
     const parents = new Map();
+    const speeds = new Map();
     const distributions = new Map();
     const cutoff = historyStart();
     const totals = new Map();
@@ -188,6 +189,19 @@ function validateUsage(history, usage) {
                     (row.speed_n === 0
                         ? row.output === 0 && row.ms === 0
                         : Number(row.ms) > 0));
+                // Older requests can have speed samples without a workload classification.
+                if (Number(row.speed_n) > 0) {
+                    const remaining = speeds.get(base);
+                    requireValid(remaining && row.size !== "unknown");
+                    remaining.n -= Number(row.speed_n);
+                    remaining.output -= Number(row.output);
+                    remaining.ms -= Number(row.ms);
+                    requireValid(remaining.n >= 0 &&
+                        remaining.output >= 0 &&
+                        (remaining.n === 0
+                            ? remaining.output === 0 && remaining.ms === 0
+                            : remaining.ms > 0));
+                }
                 const field = row.size === "unknown" ? "unknown" : "reported";
                 add("work:" + base + field, samples);
                 requireValid(totals.get("work:" + base + field) <=
@@ -209,6 +223,11 @@ function validateUsage(history, usage) {
                     Number(row.output) <= Number(parent.output) &&
                     Number(row.ms) > 0 &&
                     Number(row.ms) <= Number(parent.elapsed));
+                speeds.set(base, {
+                    n: samples,
+                    output: Number(row.output),
+                    ms: Number(row.ms),
+                });
             }
             else {
                 // Stages partition attempts of the same outcome. Older versions

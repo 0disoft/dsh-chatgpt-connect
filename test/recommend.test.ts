@@ -217,3 +217,33 @@ test("workload rows round-trip, expire and cannot exceed parent aggregates", (t)
   p.usage("work", 30, now + 30 * dayMs);
   assert.deepEqual(p.usage("work", 1, now).workloads, []);
 });
+
+test("workload speeds reconcile across modes while allowing older unclassified samples", (t) => {
+  const p = setup(t);
+  const now = Date.now();
+  for (const mode of ["text", "image", "tools"] as const)
+    p.record("work", "fast", { ...sample, mode }, now);
+  p.record("work", "fast", { outcome: "failed", elapsedMs: 10000 }, now);
+  const file = p.backup("work", true);
+  p.restore("dest", file, true, true);
+  for (const delta of [{ ms: 1200 }, { ms: 900 }, { output: 99 }]) {
+    const bad = structuredClone(file);
+    Object.assign(bad.usage!.workload_daily![0], delta);
+    for (const apply of [false, true])
+      assert.throws(
+        () => p.restore("dest", bad, apply, true),
+        /INVALID_BACKUP/,
+      );
+  }
+  const report = p.usage("dest", 7, now);
+  assert.equal(report.models[0].tps, 100);
+  assert.equal(
+    recommend(models, evidence(report.workloads), "speed")[0].speed,
+    100,
+  );
+  p.record("work", "fast", { ...sample, mode: undefined }, now);
+  p.restore("dest", p.backup("work", true), true, true);
+  const mixed = p.usage("dest", 7, now);
+  assert.equal(mixed.models[0].speedSamples, 4);
+  assert.equal(evidence(mixed.workloads).get("fast")?.speedN, 3);
+});

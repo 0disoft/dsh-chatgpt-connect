@@ -127,6 +127,7 @@ export function validate(
 function validateUsage(history: unknown, usage: boolean) {
   object(history, names);
   const parents = new Map<string, Record<string, unknown>>();
+  const speeds = new Map<string, { n: number; output: number; ms: number }>();
   const distributions = new Map<string, { text: number; completion: number }>();
   const cutoff = historyStart();
   const totals = new Map<string, number>();
@@ -255,6 +256,21 @@ function validateUsage(history: unknown, usage: boolean) {
               ? row.output === 0 && row.ms === 0
               : Number(row.ms) > 0),
         );
+        // Older requests can have speed samples without a workload classification.
+        if (Number(row.speed_n) > 0) {
+          const remaining = speeds.get(base);
+          requireValid(remaining && row.size !== "unknown");
+          remaining.n -= Number(row.speed_n);
+          remaining.output -= Number(row.output);
+          remaining.ms -= Number(row.ms);
+          requireValid(
+            remaining.n >= 0 &&
+              remaining.output >= 0 &&
+              (remaining.n === 0
+                ? remaining.output === 0 && remaining.ms === 0
+                : remaining.ms > 0),
+          );
+        }
         const field = row.size === "unknown" ? "unknown" : "reported";
         add("work:" + base + field, samples);
         requireValid(
@@ -280,6 +296,11 @@ function validateUsage(history: unknown, usage: boolean) {
             Number(row.ms) > 0 &&
             Number(row.ms) <= Number(parent.elapsed),
         );
+        speeds.set(base, {
+          n: samples,
+          output: Number(row.output),
+          ms: Number(row.ms),
+        });
       } else {
         // Stages partition attempts of the same outcome. Older versions
         // can contribute requests without timing samples.
