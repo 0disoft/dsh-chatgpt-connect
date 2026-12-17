@@ -30,6 +30,11 @@ test("all settings headers decode into the expected domain without generic wire 
       doctor: ["diagnostics"],
       configure: ["modelSettings", "a/b", '{"context":100}'],
       repair: ["modelSettings", "a/b"],
+      "advisor-policy": [
+        "modelSettings",
+        "a/b",
+        '{"turn":1,"tokens":0,"calls":5,"continueOnFailure":false}',
+      ],
       advise: ["modelSettings", "a/b"],
       "advisor-off": ["modelSettings", "a/b"],
       favorite: ["modelSettings", "a/b"],
@@ -57,7 +62,8 @@ test("all settings headers decode into the expected domain without generic wire 
       headers[model ? "x-connect-model" : "x-connect-target"] =
         encodeURIComponent(target);
     if (op === "revision") headers["x-connect-since"] = "0";
-    if (op === "configure") headers["x-connect-options"] = value;
+    if (op === "configure" || op === "advisor-policy")
+      headers["x-connect-options"] = value;
     else if (value) headers["x-connect-label"] = encodeURIComponent(value);
     const cmd = domainCommand(parseRequest(headers, "work"));
     assert.equal(cmd.op, op);
@@ -69,7 +75,8 @@ test("all settings headers decode into the expected domain without generic wire 
     if (cmd.domain === "usage") assert.equal(cmd.days, Number(target));
     if (cmd.op === "revision") assert.equal(cmd.since, 0);
     if (cmd.op === "rename") assert.equal(cmd.alias, value);
-    if (cmd.op === "configure") assert.equal(cmd.options, value);
+    if (cmd.op === "configure" || cmd.op === "advisor-policy")
+      assert.equal(cmd.options, value);
     if (cmd.op === "budget") assert.equal(cmd.budget, value);
     if (cmd.domain === "presets")
       assert.equal(cmd.op === "delete-preset" ? cmd.name : cmd.preset, value);

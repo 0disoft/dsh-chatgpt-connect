@@ -40,6 +40,7 @@ const actions = {
     preset: { target: "model", value: "label" },
     "delete-preset": { target: "model", value: "label" },
     budget: { target: "period", value: "label" },
+    "advisor-policy": { target: "model", value: "options" },
     advise: { target: "model" },
     "advisor-off": { target: "model" },
     favorite: { target: "model" },
@@ -227,6 +228,13 @@ export function domainCommand({ op, model, target, label, settings, since, check
         case "logout":
         case "forget":
             return { domain: "account", op };
+        case "advisor-policy":
+            return {
+                domain: "modelSettings",
+                op,
+                modelId: model,
+                options: settings,
+            };
         case "configure":
             return {
                 domain: "modelSettings",

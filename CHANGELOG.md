@@ -1,5 +1,11 @@
 # Changes
 
+## 0.34.0
+
+- Set per-turn attempts and shared daily request and reported token limits for Advisor Mode. Reject duplicate plans within a turn.
+- Choose whether to block implementation or let DeepSeek continue after a failed or unavailable review.
+- Show today's and seven-day advisor usage separately in all six settings languages.
+
 ## 0.33.0
 
 - Add opt-in Advisor Mode for primary DeepSeek agents. Choose a starred ChatGPT model to review a plan before tool-based implementation in Native and PTC mode.

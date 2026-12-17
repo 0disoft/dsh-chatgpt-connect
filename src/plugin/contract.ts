@@ -33,6 +33,7 @@ export interface View {
   changes?: import("./operations.ts").Changes;
   accountId?: string;
   advisor?: string;
+  advisorReport?: ReturnType<import("./preferences.ts").Store["advisorReport"]>;
   prefs?: Preferences;
   accounts?: {
     id: string;
@@ -102,6 +103,7 @@ const actions = {
   preset: { target: "model", value: "label" },
   "delete-preset": { target: "model", value: "label" },
   budget: { target: "period", value: "label" },
+  "advisor-policy": { target: "model", value: "options" },
   advise: { target: "model" },
   "advisor-off": { target: "model" },
   favorite: { target: "model" },
@@ -365,6 +367,13 @@ export function domainCommand({
     case "logout":
     case "forget":
       return { domain: "account", op } as const;
+    case "advisor-policy":
+      return {
+        domain: "modelSettings",
+        op,
+        modelId: model,
+        options: settings,
+      } as const;
     case "configure":
       return {
         domain: "modelSettings",

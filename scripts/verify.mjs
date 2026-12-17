@@ -147,11 +147,14 @@ async function signedSession(ctx, key) {
         assert.equal(body.input[0].role, "developer");
         assert.equal(
           body.input[1].content,
-          "Create a file and check its contents.",
+          reviews === 3
+            ? "Revised design with verification."
+            : "Create a file and check its contents.",
         );
         assert.ok(!init.body.includes("LOCAL_ONLY_REQUEST"));
         reviews++;
-        if (reviews === 2) return response(textResult(""));
+        if (reviews === 2 || reviews === 3) return response(textResult(""));
+        if (reviews === 4) return response(textResult("REVISED_PLAN_OK"));
         return response(textResult("REVIEW_FIXTURE_OK"));
       }
       if (testing) return agents.request(JSON.parse(init.body));
@@ -328,9 +331,15 @@ async function signedSession(ctx, key) {
     const session = await client.session();
     prefs.setAdvisor(id, { model: "gpt-6.3-astra", scope: session.scope });
     advising = true;
-    await advisorProbe(ctx, process.env.PTC_PROBE === "1");
+    await advisorProbe(ctx, process.env.PTC_PROBE === "1", (limits) =>
+      prefs.advisorPolicy(id, "gpt-6.3-astra", JSON.stringify(limits)),
+    );
     advising = false;
-    assert.equal(reviews, 2);
+    assert.equal(reviews, 4);
+    const stats = prefs.advisorReport(id).week;
+    assert.equal(stats.calls, 4);
+    assert.equal(stats.success, 2);
+    assert.equal(stats.output, 10);
     prefs.favorite(id, "gpt-6.3-astra", false);
     assert.equal(prefs.advisor(id), undefined);
     assert.deepEqual(await ctx.llm.listModels(provider), []);

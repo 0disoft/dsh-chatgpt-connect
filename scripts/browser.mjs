@@ -391,6 +391,20 @@ try {
       "gpt-6.3-sol",
   );
   assert.equal(preferences(dir).advisor("work").model, "gpt-6.3-sol");
+  const limits = page.locator(".cg-advisor");
+  await limits.locator("summary").click();
+  await limits.getByLabel("Attempts per turn").fill("2");
+  await limits.getByLabel("Daily requests").fill("5");
+  await limits.getByLabel("Daily tokens budget").fill("12000");
+  await limits.locator("select").selectOption("solo");
+  await limits.getByRole("button", { name: "Save" }).click();
+  await limits.locator("summary").filter({ hasText: "/ 5" }).waitFor();
+  assert.deepEqual(preferences(dir).advisorReport("work").policy, {
+    turn: 2,
+    calls: 5,
+    tokens: 12000,
+    continueOnFailure: true,
+  });
   await advisor.selectOption("");
   await page.waitForFunction(
     () =>

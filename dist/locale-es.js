@@ -1,4 +1,10 @@
 export default {
+    "advisor.limits": "Presupuesto y uso del asesor",
+    "advisor.turn": "Intentos por turno",
+    "advisor.failure": "Ante fallos o límites",
+    "advisor.block": "Detener la implementación",
+    "advisor.solo": "Continuar con DeepSeek",
+    "advisor.rules": "Los límites diarios se reinician a medianoche UTC. Cero significa sin límite. Se suman los tokens de entrada y salida informados. La última solicitud puede exceder el presupuesto. El bloqueo permite revisar el plan si quedan intentos.",
     "advisor.title": "Modo asesor",
     "advisor.off": "Desactivado",
     "advisor.hint": "DeepSeek diseña e implementa. Un asesor revisa el plan antes de los cambios. Marca un modelo favorito abajo.",

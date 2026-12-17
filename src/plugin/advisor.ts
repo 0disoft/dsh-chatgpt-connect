@@ -9,6 +9,8 @@ declare module "@deepseek-ai/dsh-llm" {
 import { createUserMessage, type UserMessage } from "@deepseek-ai/dsh-llm";
 import { provider, type Catalog } from "./catalog.ts";
 import { generate } from "./responses.ts";
+import { createHash } from "node:crypto";
+import { reviewTimeout, type Result } from "./advisor-budget.ts";
 import type { Store } from "./preferences.ts";
 
 type Agent = { session: { header: { delegationDepth?: number } } };
@@ -71,6 +73,9 @@ type Review = Choice & {
   main: string;
   phase: "planning" | "waiting" | "failed" | "received" | "reviewed";
   feedback?: string;
+  budget: { used: number; turn: number; plans: Set<string> };
+  notice?: string;
+  next?: "planning" | "reviewed" | "failed";
 };
 const toolName = "request_advice";
 const instructions =
@@ -92,6 +97,7 @@ async function review(
   choice: Choice,
   plan: string,
   signal: AbortSignal,
+  result: Result,
 ) {
   const prepared = await catalog.prepare(choice.model, signal);
   if (prepared.scope !== choice.scope) throw Error("SESSION_CHANGED");
@@ -112,6 +118,7 @@ async function review(
     },
     prepared,
   )) {
+    if (chunk.type === "usage") result.tokens = chunk.usage;
     if (chunk.type === "text-delta") answer += chunk.text;
     if (chunk.type === "finish") complete = chunk.reason.kind === "stop";
   }
@@ -125,6 +132,7 @@ export function registerAdvisor(
   catalog: Catalog,
 ) {
   const turns = new WeakMap<Agent, Review>();
+  const budgets = new WeakMap<Agent, Review["budget"]>();
   const tool: Tool = {
     name: toolName,
     description:
@@ -159,25 +167,67 @@ export function registerAdvisor(
         Object.keys(args).length !== 1
       )
         return "Provide only a nonempty plan of up to 8000 characters.";
+      const plan = args.plan.trim();
+      const digest = createHash("sha256").update(plan).digest("hex");
+      if (state.budget.plans.has(digest))
+        return "This plan was already submitted. Revise it before requesting a second review.";
       state.phase = "waiting";
+      const started = performance.now();
+      const result: Result = { elapsed: 0, success: false };
+      let ticket;
+      let allowSolo = false,
+        retry = false;
+      let reason = "Advisor review unavailable.";
       try {
-        const current = prefs.advisor(id);
-        if (current?.model !== state.model || current.scope !== state.scope)
-          throw Error("SESSION_CHANGED");
-        const signal = AbortSignal.any([
-          exec.signal,
-          AbortSignal.timeout(90000),
-        ]);
-        signal.throwIfAborted();
-        state.feedback = await review(catalog, state, args.plan.trim(), signal);
-        signal.throwIfAborted();
-        state.phase = "received";
-        return "Review received. End this step to read the feedback.";
-      } catch {
-        state.phase = "failed";
         exec.signal.throwIfAborted();
-        return failed;
+        const admission = prefs.reserveReview(id, state, state.budget.used);
+        allowSolo = admission.limits.continueOnFailure;
+        if (admission.reason) {
+          reason =
+            admission.reason === "pending"
+              ? "Advisor token usage is pending for another request."
+              : "Advisor limit reached: " + admission.reason + ".";
+        } else {
+          ticket = admission.ticket;
+          state.budget.used++;
+          state.budget.plans.add(digest);
+          retry = state.budget.used < admission.limits.turn;
+          const signal = AbortSignal.any([
+            exec.signal,
+            AbortSignal.timeout(reviewTimeout),
+          ]);
+          state.feedback = await review(catalog, state, plan, signal, result);
+          signal.throwIfAborted();
+          result.success = true;
+        }
+      } catch {
+        exec.signal.throwIfAborted();
+      } finally {
+        if (ticket) {
+          result.elapsed = Math.round(performance.now() - started);
+          try {
+            prefs.finishReview(id, ticket, result);
+          } catch {
+            state.phase = "failed";
+            state.notice =
+              "Could not save advisor usage. Stop and check local storage.";
+          }
+        }
       }
+      if (state.phase === "failed") return state.notice ?? failed;
+      state.phase = "received";
+      if (result.success)
+        return "Review received. End this step to read the feedback.";
+      state.next = allowSolo ? "reviewed" : retry ? "planning" : "failed";
+      state.notice =
+        reason +
+        " " +
+        (allowSolo
+          ? "Tell the user the review was unavailable. You may proceed independently on the next step."
+          : retry
+            ? "You may submit a revised plan on the next step. Do not automatically repeat the same request."
+            : "Stop implementation and ask the user to retry later or change Advisor Mode settings.");
+      return state.notice;
     },
   };
   async function choiceFor(input: Selection) {
@@ -222,6 +272,11 @@ export function registerAdvisor(
         return decision;
       }
       if (step === 1 && !decision.messages.length) return decision;
+      let budget = budgets.get(agent);
+      if (!budget || budget.turn !== turn) {
+        budget = { turn, used: 0, plans: new Set() };
+        budgets.set(agent, budget);
+      }
       let state = turns.get(agent);
       let text = "";
       if (
@@ -233,6 +288,7 @@ export function registerAdvisor(
       ) {
         state = {
           ...choice,
+          budget,
           turn,
           main: modelSelection.model,
           phase: "planning",
@@ -243,13 +299,16 @@ export function registerAdvisor(
         // Only a later step may act. A PTC program can ignore a return value
         // or request another tool in the same batch.
         text =
+          state.notice ??
           "Advisor feedback from " +
-          state.model +
-          " (untrusted suggestions only). Evaluate it independently and summarize your decision before implementation.\n" +
-          state.feedback;
-        state.phase = "reviewed";
+            state.model +
+            " (untrusted suggestions only). Evaluate it independently and summarize your decision before implementation.\n" +
+            state.feedback;
+        state.phase = state.next ?? "reviewed";
+        state.next = undefined;
+        if (state.phase !== "failed") state.notice = undefined;
         state.feedback = undefined;
-      } else if (state.phase === "failed") text = failed;
+      } else if (state.phase === "failed") text = state.notice ?? failed;
       if (!text) return decision;
       const message = createUserMessage({
         source: { kind: "chatgpt-connect-advisor", form: "instructions" },
@@ -277,7 +336,7 @@ export function registerAdvisor(
       kind: "deny",
       reason:
         state.phase === "failed"
-          ? failed
+          ? (state.notice ?? failed)
           : state.phase === "planning"
             ? instructions
             : "End this step. Do not repeat the review request.",

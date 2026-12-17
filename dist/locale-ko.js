@@ -1,4 +1,10 @@
 export default {
+    "advisor.limits": "조언 예산과 사용량",
+    "advisor.turn": "턴당 최대 시도 횟수",
+    "advisor.failure": "검토 실패 또는 한도 도달 시",
+    "advisor.block": "구현 중단",
+    "advisor.solo": "DeepSeek 단독 진행",
+    "advisor.rules": "일일 한도는 UTC 자정에 초기화되며 0은 무제한입니다. 보고된 입력·출력 토큰 합계가 예산에 도달하면 다음 요청을 차단합니다. 마지막 요청은 예산을 넘길 수 있습니다. 구현 중단을 선택해도 시도 횟수가 남으면 수정한 계획을 다시 제출할 수 있습니다.",
     "advisor.title": "어드바이저 모드",
     "advisor.off": "꺼짐",
     "advisor.hint": "DeepSeek이 설계와 구현을 주도합니다. 변경 전 선택한 조언자가 계획을 검토합니다. 먼저 모델에 ☆를 눌러 즐겨찾기에 추가하세요.",

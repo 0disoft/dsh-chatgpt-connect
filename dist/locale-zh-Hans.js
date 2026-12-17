@@ -1,4 +1,10 @@
 export default {
+    "advisor.limits": "顾问预算与用量",
+    "advisor.turn": "每轮最多尝试次数",
+    "advisor.failure": "审核失败或达到限额时",
+    "advisor.block": "停止实施",
+    "advisor.solo": "由 DeepSeek 独立继续",
+    "advisor.rules": "每日限额于 UTC 零点重置，0 表示不限。按已报告的输入和输出令牌总数计算，最后一次请求可能超出预算。选择停止实施后，若仍有尝试次数，可以重新提交修改后的方案。",
     "advisor.title": "顾问模式",
     "advisor.off": "关闭",
     "advisor.hint": "DeepSeek 负责设计和实现。顾问在修改前审查方案。请先在下方收藏模型。",

@@ -1,3 +1,4 @@
+import { AdvisorLimits } from "./Advisor.tsx";
 import { Recommendations } from "./Recommendations.tsx";
 import { Capabilities } from "./Capabilities.tsx";
 import { ConnectionTest } from "./ConnectionTest.tsx";
@@ -73,6 +74,7 @@ export function Models({
               </select>
             </label>
             <p className="cg-muted">{t("advisor.hint")}</p>
+            <AdvisorLimits t={t} state={state} run={run} disabled={disabled} />
           </section>
           <div className="cg-row">
             <strong>

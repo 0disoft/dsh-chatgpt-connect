@@ -215,7 +215,7 @@ export function fixture(ptc) {
 
 // Only in the disposable smoke profile. The real DeepSeek API-key adapter
 // is disabled here. Drive the actual agent loop without contacting a provider.
-export async function advisorProbe(ctx, ptc) {
+export async function advisorProbe(ctx, ptc, setLimits) {
   const { ConnectAdapter } =
     await import("./node_modules/@0disoft/dsh-chatgpt-connect/dist/index.js");
   const { decode } =
@@ -235,6 +235,14 @@ export async function advisorProbe(ctx, ptc) {
     ["request_advice", { plan: "Create a file and check its contents." }],
     ["request_advice", { plan: "Create a file and check its contents." }],
     ["write", { file_path, content: "failed review" }],
+    null,
+    ["request_advice", { plan: "Create a file and check its contents." }],
+    ["write", { file_path: "solo.txt", content: "solo" }],
+    null,
+    ["request_advice", { plan: "Create a file and check its contents." }],
+    ["request_advice", { plan: "Create a file and check its contents." }],
+    ["request_advice", { plan: "Revised design with verification." }],
+    ["write", { file_path: "retry.txt", content: "revised" }],
   ];
   let n = 0;
   const observations = [];
@@ -312,6 +320,25 @@ export async function advisorProbe(ctx, ptc) {
     assert.equal(n, 9);
     assert.match(observations[6], /Advisor review unavailable/);
     assert.equal(readFileSync(resolve(cwd, file_path), "utf8"), "reviewed");
+    async function followup(text) {
+      handle.agent.followup({
+        id: randomUUID(),
+        role: "user",
+        source: { kind: "user" },
+        content: [{ type: "text", text }],
+      });
+      await handle.agent.whenIdle();
+    }
+    setLimits({ turn: 1, calls: 2, tokens: 0, continueOnFailure: true });
+    await followup("SOLO_TASK");
+    assert.match(observations[10], /Advisor limit reached: calls/);
+    assert.equal(readFileSync(resolve(cwd, "solo.txt"), "utf8"), "solo");
+    setLimits({ turn: 2, calls: 0, tokens: 0, continueOnFailure: false });
+    await followup("REVISED_TASK");
+    assert.match(observations[13], /submit a revised plan/);
+    assert.match(observations[14], /already submitted/);
+    assert.match(observations[15], /REVISED_PLAN_OK/);
+    assert.equal(readFileSync(resolve(cwd, "retry.txt"), "utf8"), "revised");
     console.log("PASS advisor");
   } finally {
     await handle.dispose();

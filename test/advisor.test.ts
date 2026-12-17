@@ -87,3 +87,105 @@ test("only a primary DeepSeek agent with matching login and opt-in receives requ
   prefs.setAdvisor("work");
   assert.equal(await check(), false);
 });
+
+const selected = { model: "astra", scope: "login" };
+function enabled(t: import("node:test").TestContext) {
+  const env = fixture(t);
+  env.prefs.favorite("work", "astra", true);
+  env.prefs.setAdvisor("work", selected);
+  return env;
+}
+const limits = { turn: 2, calls: 2, tokens: 100, continueOnFailure: false };
+const now = Date.UTC(2026, 11, 17, 23, 59, 59);
+test("shared daily reservations, per-turn cutoff, idempotent totals and midnight UTC rollover", (t) => {
+  const { prefs, dir } = enabled(t);
+  const other = preferences(dir);
+  prefs.advisorPolicy("work", "astra", JSON.stringify(limits));
+  assert.equal(other.reserveReview("work", selected, 2, now).reason, "turn");
+  const first = prefs.reserveReview("work", selected, 0, now);
+  assert.ok(first.ticket);
+  assert.equal(other.reserveReview("work", selected, 0, now).reason, "pending");
+  const result = {
+    success: true,
+    elapsed: 100,
+    tokens: {
+      inputTokens: 45,
+      cacheReadTokens: 20,
+      outputTokens: 40,
+      reasoningTokens: 10,
+    },
+  };
+  other.finishReview("work", first.ticket, result);
+  prefs.finishReview("work", first.ticket, result);
+  assert.equal(prefs.reserveReview("work", selected, 0, now).reason, "tokens");
+  const today = prefs.advisorReport("work", now).today;
+  assert.deepEqual(today, {
+    calls: 1,
+    success: 1,
+    input: 65,
+    output: 40,
+    duration: 100,
+    missing: 0,
+    pending: 0,
+  });
+  assert.equal(other.advisorReport("default", now).today.calls, 0);
+  const tomorrow = now + 1000;
+  const next = other.reserveReview("work", selected, 0, tomorrow);
+  assert.ok(next.ticket);
+  other.finishReview("work", next.ticket, { success: false, elapsed: 200 });
+  const report = prefs.advisorReport("work", tomorrow);
+  assert.equal(report.today.missing, 1);
+  assert.equal(report.week.duration, 150);
+  assert.equal(report.week.calls, 2);
+  assert.equal(report.week.success, 1);
+  prefs.clearUsage("work");
+  assert.equal(other.advisorReport("work", tomorrow).week.calls, 0);
+  assert.deepEqual(other.advisorReport("work", tomorrow).policy, limits);
+});
+test("attempts without reported tokens still consume the daily request limit across profiles", (t) => {
+  const { prefs, dir } = enabled(t);
+  prefs.advisorPolicy(
+    "work",
+    "astra",
+    JSON.stringify({ ...limits, tokens: 0 }),
+  );
+  const other = preferences(dir);
+  assert.ok(prefs.reserveReview("work", selected, 0).ticket);
+  assert.ok(other.reserveReview("work", selected, 0).ticket);
+  assert.equal(prefs.reserveReview("work", selected, 0).reason, "calls");
+  assert.equal(prefs.advisorReport("work").today.calls, 2);
+  prefs.forget("work");
+  assert.equal(other.advisorReport("work").today.calls, 0);
+  assert.equal(other.advisorReport("work").policy.calls, 0);
+});
+test("invalid limits and stale selections do not change the current registration", (t) => {
+  const { prefs } = enabled(t);
+  for (const invalid of [
+    { tokens: -1 },
+    { turn: 0 },
+    { turn: 4 },
+    { calls: 1.2 },
+    { calls: 10001 },
+    { tokens: 1e10 },
+    { extra: true },
+    { continueOnFailure: "true" },
+  ])
+    assert.throws(
+      () =>
+        prefs.advisorPolicy(
+          "work",
+          "astra",
+          JSON.stringify({ ...limits, ...invalid }),
+        ),
+      /INVALID_MODEL_OPTIONS/,
+    );
+  assert.throws(
+    () => prefs.advisorPolicy("work", "other", JSON.stringify(limits)),
+    /SESSION_CHANGED/,
+  );
+  assert.throws(
+    () => prefs.reserveReview("work", { ...selected, scope: "other" }, 0),
+    /SESSION_CHANGED/,
+  );
+  assert.equal(prefs.advisorReport("work").today.calls, 0);
+});

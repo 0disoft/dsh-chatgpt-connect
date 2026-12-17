@@ -1,0 +1,130 @@
+import type { ConnectionState } from "./useConnection.ts";
+import { weekDays } from "../plugin/usage-period.ts";
+
+export function AdvisorLimits({
+  t,
+  state,
+  run,
+  disabled,
+}: Pick<ConnectionState, "t" | "state" | "run" | "disabled">) {
+  const report = state?.advisorReport;
+  if (!report) return null;
+  const { policy, today, week } = report;
+  const model = state.advisor;
+  const format = (n: number) => n.toLocaleString(t.locale);
+  const reached =
+    (policy.calls > 0 && today.calls >= policy.calls) ||
+    (policy.tokens > 0 && today.input + today.output >= policy.tokens);
+  if (!model && !week.calls) return null;
+  return (
+    <details className="cg-tune cg-advisor">
+      <summary>
+        {t("advisor.limits")} · {t("usage.today")} {format(today.calls)}
+        {policy.calls > 0 && " / " + format(policy.calls)} ·{" "}
+        {format(today.input + today.output)}
+        {policy.tokens > 0 && " / " + format(policy.tokens)}{" "}
+        {t("statistics.tokens")}
+        {reached && " · " + t("usage.reached")}
+      </summary>
+      {model && (
+        <>
+          <p className="cg-muted">{t("advisor.rules")}</p>
+          <form
+            key={JSON.stringify([state.accountId, model, policy])}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const data = new FormData(e.currentTarget);
+              void run(
+                "advisor-policy",
+                false,
+                model,
+                JSON.stringify({
+                  turn: Number(data.get("turn")),
+                  calls: Number(data.get("calls")),
+                  tokens: Number(data.get("tokens")),
+                  continueOnFailure: data.get("failure") === "solo",
+                }),
+              );
+            }}
+          >
+            <label>
+              {t("advisor.turn")}
+              <input
+                type="number"
+                min={1}
+                max={3}
+                required
+                name="turn"
+                defaultValue={policy.turn}
+                disabled={disabled}
+              />
+            </label>
+            <label>
+              {t("statistics.dayRequests")}
+              <input
+                type="number"
+                min={0}
+                max={10000}
+                required
+                name="calls"
+                defaultValue={policy.calls}
+                disabled={disabled}
+              />
+            </label>
+            <label>
+              {t("statistics.dayTokens")}
+              <input
+                type="number"
+                min={0}
+                max={1000000000}
+                required
+                name="tokens"
+                defaultValue={policy.tokens}
+                disabled={disabled}
+              />
+            </label>
+            <label>
+              {t("advisor.failure")}
+              <select
+                name="failure"
+                disabled={disabled}
+                defaultValue={policy.continueOnFailure ? "solo" : "block"}
+              >
+                <option value="block">{t("advisor.block")}</option>
+                <option value="solo">{t("advisor.solo")}</option>
+              </select>
+            </label>
+            <button disabled={disabled}>{t("profiles.save")}</button>
+          </form>
+        </>
+      )}
+      {[today, week].map((row, i) => (
+        <div className="cg-compare" key={i}>
+          <b>{i ? t("usage.days", weekDays) : t("usage.today")} · UTC</b>
+          <div className="cg-row">
+            <span>
+              {t("usage.requests")} {format(row.calls)}
+            </span>
+            <span>
+              {t("statistics.success")} {format(row.success)}
+            </span>
+            <span>
+              {t("usage.duration")} {format(row.duration)} ms
+            </span>
+          </div>
+          <div className="cg-row">
+            <span>
+              {t("usage.uncached")} + {t("usage.cached")} {format(row.input)}
+            </span>
+            <span>
+              {t("usage.output")} {format(row.output)}
+            </span>
+          </div>
+          {row.missing > 0 && (
+            <small>{t("usage.unreported", row.missing)}</small>
+          )}
+        </div>
+      ))}
+    </details>
+  );
+}

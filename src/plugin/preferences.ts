@@ -1,3 +1,4 @@
+import * as reviews from "./advisor-budget.ts";
 import { transfer, history, restore } from "./transfer.ts";
 import { defaultUsageDays, utcDay } from "./usage-period.ts";
 import type { RestoreOptions } from "./restore.ts";
@@ -70,6 +71,31 @@ export function preferences(dir?: string, persistent = false) {
   };
   return {
     close,
+    advisorReport: (id: string, now = Date.now()) =>
+      use((db) => reviews.advisorReport(db, slotId(id), now)),
+    advisorPolicy: (id: string, model: string, raw: string) =>
+      use((db) =>
+        transaction(db, () => reviews.setPolicy(db, slotId(id), model, raw)),
+      ),
+    reserveReview: (
+      id: string,
+      choice: { model: string; scope: string },
+      used: number,
+      now = Date.now(),
+    ) =>
+      use((db) =>
+        transaction(db, () =>
+          reviews.reserve(db, slotId(id), choice, used, now),
+        ),
+      ),
+    finishReview: (
+      id: string,
+      ticket: reviews.Ticket,
+      result: reviews.Result,
+    ) =>
+      use((db) =>
+        transaction(db, () => reviews.settle(db, slotId(id), ticket, result)),
+      ),
     advisor: (id: string) =>
       use((db) => {
         const row = db
@@ -319,6 +345,10 @@ export function preferences(dir?: string, persistent = false) {
       use((db) => {
         transaction(db, () => {
           db.prepare("DELETE FROM usage_daily WHERE id=?").run(slotId(id));
+          if (
+            db.prepare("DELETE FROM advisor_attempt WHERE id=?").run(id).changes
+          )
+            ops.bump(db, id);
           db.prepare(
             "DELETE FROM restore_history WHERE id=? AND sections LIKE '%usage%'",
           ).run(id);
@@ -346,6 +376,8 @@ export function preferences(dir?: string, persistent = false) {
             .run(slotId(id)).changes;
           let removedOther = false;
           for (const table of [
+            "advisor_policy",
+            "advisor_attempt",
             "advisor",
             "restore_history",
             "local_limits",

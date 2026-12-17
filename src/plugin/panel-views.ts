@@ -129,6 +129,7 @@ export async function completeView(
 ) {
   if (!data.switched && !data.report && !data.url) {
     if (data.connected) {
+      data.advisorReport = prefs.advisorReport(id);
       data.presets = prefs.presets(id);
       data.changes = prefs.changes(id);
     }

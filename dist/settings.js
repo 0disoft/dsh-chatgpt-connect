@@ -74,6 +74,10 @@ export async function updateModel(command, panel, prefs, catalog, signal) {
     const { op, modelId: model } = command;
     if (!model)
         throw Error("UNKNOWN_MODEL");
+    if (op === "advisor-policy") {
+        prefs.advisorPolicy(panel.id, model, command.options);
+        return;
+    }
     if (op === "advisor-off") {
         prefs.setAdvisor(panel.id);
         return;

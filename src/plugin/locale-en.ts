@@ -1,4 +1,12 @@
 export default {
+  "advisor.limits": "Advisor budget and usage",
+  "advisor.turn": "Attempts per turn",
+  "advisor.failure": "On failure or limit",
+  "advisor.block": "Block implementation",
+  "advisor.solo": "Continue with DeepSeek",
+  "advisor.rules":
+    "Daily limits reset at midnight UTC. Zero means unlimited. Reported input and output tokens count toward the budget. The last request may exceed it. Blocking still allows a revised plan after failure if attempts remain.",
+
   "advisor.title": "Advisor Mode",
   "advisor.off": "Off",
   "advisor.hint":

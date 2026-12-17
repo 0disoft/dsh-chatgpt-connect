@@ -1,4 +1,12 @@
 export default {
+  "advisor.limits": "Budget et utilisation du conseiller",
+  "advisor.turn": "Essais par tour",
+  "advisor.failure": "En cas d’échec ou de limite",
+  "advisor.block": "Bloquer la mise en œuvre",
+  "advisor.solo": "Continuer avec DeepSeek",
+  "advisor.rules":
+    "Les limites sont réinitialisées à minuit UTC. Zéro signifie illimité. Les jetons d’entrée et de sortie déclarés sont cumulés. La dernière demande peut dépasser le budget. En cas de blocage, un plan révisé reste possible si des essais sont disponibles.",
+
   "advisor.title": "Mode conseiller",
   "advisor.off": "Désactivé",
   "advisor.hint":

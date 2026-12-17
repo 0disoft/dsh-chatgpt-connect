@@ -1,3 +1,4 @@
+import { reviewSchema } from "./advisor-budget.ts";
 import { workloadSchema } from "./workload.ts";
 import { operationalSchema } from "./operations.ts";
 import { DatabaseSync } from "node:sqlite";
@@ -73,10 +74,10 @@ function migrate(db: DatabaseSync) {
     // Additive tables leave the version marker readable by older profiles.
     const installed = db
       .prepare(
-        "SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name IN ('model_checks','workload_daily','preset_requirements','restore_history','advisor')",
+        "SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name IN ('model_checks','workload_daily','preset_requirements','restore_history','advisor','advisor_policy','advisor_attempt')",
       )
       .get()?.n;
-    return installed === 5 ? 5 : 2;
+    return installed === 7 ? 5 : 2;
   }
   if (current() === 5) return;
   transaction(db, () => {
@@ -99,7 +100,8 @@ CREATE TABLE connect_schema(version INTEGER PRIMARY KEY);
 INSERT INTO connect_schema VALUES(2);`,
       );
     db.exec(
-      workloadSchema +
+      reviewSchema +
+        workloadSchema +
         `CREATE TABLE IF NOT EXISTS preset_requirements(
       id TEXT,name TEXT,requirements TEXT NOT NULL,PRIMARY KEY(id,name),
       FOREIGN KEY(id,name) REFERENCES model_presets(id,name) ON DELETE CASCADE) WITHOUT ROWID;

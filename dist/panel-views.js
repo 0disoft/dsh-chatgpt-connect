@@ -85,6 +85,7 @@ export function panelViews(auth, catalog, manager, registered, flow, prefs, pane
 export async function completeView(data, id, list, prefs) {
     if (!data.switched && !data.report && !data.url) {
         if (data.connected) {
+            data.advisorReport = prefs.advisorReport(id);
             data.presets = prefs.presets(id);
             data.changes = prefs.changes(id);
         }

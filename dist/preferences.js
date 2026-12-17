@@ -1,3 +1,4 @@
+import * as reviews from "./advisor-budget.js";
 import { transfer, history, restore } from "./transfer.js";
 import { defaultUsageDays, utcDay } from "./usage-period.js";
 import { snapshot } from "./backup.js";
@@ -44,6 +45,10 @@ export function preferences(dir, persistent = false) {
     };
     return {
         close,
+        advisorReport: (id, now = Date.now()) => use((db) => reviews.advisorReport(db, slotId(id), now)),
+        advisorPolicy: (id, model, raw) => use((db) => transaction(db, () => reviews.setPolicy(db, slotId(id), model, raw))),
+        reserveReview: (id, choice, used, now = Date.now()) => use((db) => transaction(db, () => reviews.reserve(db, slotId(id), choice, used, now))),
+        finishReview: (id, ticket, result) => use((db) => transaction(db, () => reviews.settle(db, slotId(id), ticket, result))),
         advisor: (id) => use((db) => {
             const row = db
                 .prepare("SELECT model,scope FROM advisor WHERE id=?")
@@ -169,6 +174,8 @@ export function preferences(dir, persistent = false) {
         clearUsage: (id) => use((db) => {
             transaction(db, () => {
                 db.prepare("DELETE FROM usage_daily WHERE id=?").run(slotId(id));
+                if (db.prepare("DELETE FROM advisor_attempt WHERE id=?").run(id).changes)
+                    ops.bump(db, id);
                 db.prepare("DELETE FROM restore_history WHERE id=? AND sections LIKE '%usage%'").run(id);
             });
             issues.delete(id);
@@ -192,6 +199,8 @@ export function preferences(dir, persistent = false) {
                     .run(slotId(id)).changes;
                 let removedOther = false;
                 for (const table of [
+                    "advisor_policy",
+                    "advisor_attempt",
                     "advisor",
                     "restore_history",
                     "local_limits",
