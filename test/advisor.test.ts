@@ -294,7 +294,7 @@ type Listener<E extends Registration[0]> = Extract<
   [E, unknown]
 >[1];
 
-test("cancelling a nested PTC review preserves the next-step policy and charges one attempt", async (t) => {
+function advisorHooks(t: import("node:test").TestContext) {
   const { prefs, catalog } = enabled(t);
   let preStep: Listener<"agent/pre-step"> | undefined;
   let gate: Listener<"tools/pre-execute"> | undefined;
@@ -321,13 +321,61 @@ test("cancelling a nested PTC review preserves the next-step policy and charges 
   const agent = { session: { header: {} } };
   const signal = new AbortController().signal;
   const modelSelection = { provider: "deepseek-account", model: "flash" };
+  const permission = async (name: string) =>
+    (await check({ agent, signal, name }, async () => ({ kind: "allow" })))
+      .kind;
+  return { prefs, agent, signal, modelSelection, enter, permission, advice };
+}
+
+test("smart review re-evaluates new user instructions within a skipped turn", async (t) => {
+  const { prefs, agent, signal, modelSelection, enter, permission } =
+    advisorHooks(t);
+  prefs.advisorPolicy(
+    "work",
+    "astra",
+    JSON.stringify({ ...limits, trigger: "smart" }),
+  );
+  const step = async (step: number, text?: string) => {
+    const messages = text
+      ? [
+          createUserMessage({
+            source: { kind: "user" },
+            content: [{ type: "text", text }],
+          }),
+        ]
+      : [];
+    const result = await enter(
+      { agent, signal, modelSelection, turn: 1, step },
+      async () => ({ kind: "enter", messages }),
+    );
+    assert.equal(result.kind, "enter");
+    return result.messages.map((m) => m.source.kind);
+  };
+  assert.deepEqual(await step(1, "Fix a typo"), ["user"]);
+  assert.equal(await permission("write"), "allow");
+  assert.deepEqual(await step(2), []);
+  assert.equal(await permission("write"), "allow");
+  assert.deepEqual(await step(3, "Also fix punctuation"), ["user"]);
+  assert.equal(await permission("write"), "allow");
+  assert.deepEqual(await step(4, "Implement a database migration"), [
+    "user",
+    "chatgpt-connect-advisor",
+  ]);
+  assert.equal(await permission("request_advice"), "allow");
+  assert.equal(await permission("read"), "allow");
+  assert.equal(await permission("write"), "deny");
+  assert.deepEqual(await step(5), []);
+  assert.equal(await permission("write"), "deny");
+  assert.equal(prefs.advisorReport("work").today.calls, 0);
+});
+
+test("cancelling a nested PTC review preserves the next-step policy and charges one attempt", async (t) => {
+  const { prefs, agent, signal, modelSelection, enter, permission, advice } =
+    advisorHooks(t);
   const message = createUserMessage({
     source: { kind: "user" },
     content: [{ type: "text", text: "Implement a change" }],
   });
-  const permission = async (name: string) =>
-    (await check({ agent, signal, name }, async () => ({ kind: "allow" })))
-      .kind;
   for (const [turn, continueOnFailure] of [
     [1, false],
     [2, true],
