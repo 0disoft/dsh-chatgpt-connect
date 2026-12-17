@@ -239,6 +239,35 @@ test("restore cannot charge tokens for a day and model without usage reports", (
   assert.deepEqual(p.usage("dest").alerts, []);
 });
 
+test("restore requires at least one millisecond per classified and legacy speed sample", (t) => {
+  const { p } = setup(t);
+  for (let i = 0; i < 4; i++)
+    p.record("mixed", "a", {
+      outcome: "completed",
+      elapsedMs: 10,
+      textMs: 9,
+      mode: i < 2 ? "text" : undefined,
+      tokens: { inputTokens: 1, outputTokens: 10 },
+    });
+  const data = p.backup("mixed", true);
+  const usage = data.usage!;
+  const [speed] = usage.speed_daily;
+  const [work] = usage.workload_daily!;
+  p.restore("dest", data, true, true);
+  assert.equal(p.usage("dest").models[0].tps, 10000);
+  const before = p.backup("dest", true);
+  for (const change of [
+    { speed_daily: [{ ...speed, ms: 3 }], workload_daily: [] },
+    { workload_daily: [{ ...work, ms: 1 }] },
+    { workload_daily: [{ ...work, ms: 3 }] },
+  ]) {
+    const bad = { ...data, usage: { ...usage, ...change } };
+    for (const apply of [false, true])
+      assert.throws(() => p.restore("dest", bad, apply, true), /INVALID_BACKUP/);
+  }
+  assert.deepEqual(p.backup("dest", true), before);
+});
+
 test("restore bounds timing and speed samples by the matching daily attempts", (t) => {
   const { p } = setup(t);
   const data = p.backup("work", true);

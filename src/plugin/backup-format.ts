@@ -265,7 +265,7 @@ function validateUsage(history: unknown, usage: boolean) {
             (row.text_n !== 0 || row.text_ms === 0) &&
             (row.speed_n === 0
               ? row.output === 0 && row.ms === 0
-              : Number(row.ms) > 0),
+              : Number(row.ms) >= Number(row.speed_n)),
         );
         // Older requests can have speed samples without a workload classification.
         if (Number(row.speed_n) > 0) {
@@ -279,7 +279,7 @@ function validateUsage(history: unknown, usage: boolean) {
               remaining.output >= 0 &&
               (remaining.n === 0
                 ? remaining.output === 0 && remaining.ms === 0
-                : remaining.ms > 0),
+                : remaining.ms >= remaining.n),
           );
         }
         const field = row.size === "unknown" ? "unknown" : "reported";
@@ -325,7 +325,7 @@ function validateUsage(history: unknown, usage: boolean) {
           samples <= Number(parent.completed) &&
             samples <= Number(parent.reported) &&
             Number(row.output) <= Number(parent.output) &&
-            Number(row.ms) > 0 &&
+            Number(row.ms) >= samples &&
             Number(row.ms) <= Number(parent.elapsed),
         );
         speeds.set(base, {
