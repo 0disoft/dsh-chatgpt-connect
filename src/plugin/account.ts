@@ -77,6 +77,7 @@ export function account(
           token_type_hint: "refresh_token",
           client_id: client,
         });
+        void r.body?.cancel().catch(() => {});
         if (r.status === 200) return true;
         if (r.status < 500) return false;
       } catch {}
@@ -129,7 +130,10 @@ export function account(
         redirect_uri: pending.redirect,
         resource: api,
       });
-      if (!response.ok) throw Error("EXCHANGE_FAILED");
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => {});
+        throw Error("EXCHANGE_FAILED");
+      }
       const t = await tokenResponse(response);
       try {
         const id = await verify(t.id_token, client, pending.nonce);

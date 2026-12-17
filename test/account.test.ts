@@ -87,6 +87,40 @@ function fixture(store = memory()) {
   });
   return { manager, events, options, store };
 }
+test("discard unused exchange and revoke bodies before returning or retrying", async () => {
+  const { manager, store } = fixture();
+  const events: string[] = [];
+  const statuses = [503, 503, 200];
+  const client = account(store, {
+    post: async (path) => {
+      const status = statuses.shift();
+      events.push(path);
+      return new Response(
+        new ReadableStream({
+          cancel() {
+            events.push("cancel:" + status);
+          },
+        }),
+        { status },
+      );
+    },
+    delay: async () => {
+      events.push("delay");
+    },
+  });
+  await assert.rejects(client.login(consent), /EXCHANGE_FAILED/);
+  assert.deepEqual(events, ["token", "cancel:503"]);
+  await manager.login(consent);
+  assert.equal((await client.logout()).revoked, true);
+  assert.deepEqual(events.slice(2), [
+    "revoke",
+    "cancel:503",
+    "delay",
+    "revoke",
+    "cancel:200",
+  ]);
+});
+
 test("login, redacted status, logout and reauthorization", async () => {
   const { manager, events, store } = fixture();
   assert.deepEqual(await manager.status(), { connected: false });
