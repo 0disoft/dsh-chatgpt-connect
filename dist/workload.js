@@ -25,17 +25,24 @@ CREATE TABLE IF NOT EXISTS workload_daily(
 CREATE TRIGGER IF NOT EXISTS clear_workload AFTER DELETE ON usage_daily BEGIN
  DELETE FROM workload_daily WHERE id=OLD.id AND day=OLD.day AND model=OLD.model;
 END;`;
-export function recordWorkload(db, id, day, model, a) {
+export function speedSample({ outcome, tokens, textMs, elapsedMs }) {
+    if (outcome === "completed" &&
+        tokens &&
+        textMs !== undefined &&
+        elapsedMs > textMs)
+        return { output: tokens.outputTokens, ms: elapsedMs - textMs };
+    return null;
+}
+export function recordWorkload(db, id, day, model, a, speed = speedSample(a)) {
     if (!a.mode)
         return;
     const done = a.outcome === "completed";
     const timed = done && a.textMs !== undefined;
-    const ms = timed && a.tokens && a.elapsedMs > a.textMs ? a.elapsedMs - a.textMs : 0;
     accountingStatement(db, `INSERT INTO workload_daily VALUES(?,?,?,?,?,1,?,?,?,?,?,?,?,?,?)
  ON CONFLICT(id,day,model,mode,size) DO UPDATE SET n=n+1,
  completed=completed+excluded.completed, failed=failed+excluded.failed, limited=limited+excluded.limited,
  cancelled=cancelled+excluded.cancelled,text_n=text_n+excluded.text_n,text_ms=text_ms+excluded.text_ms,
- speed_n=speed_n+excluded.speed_n,output=output+excluded.output,ms=ms+excluded.ms`).run(id, day, model, a.mode, inputSize(a.tokens), Number(done), Number(a.outcome === "failed"), Number(a.outcome === "limited"), Number(a.outcome === "cancelled"), Number(timed), timed ? a.textMs : 0, Number(ms > 0), ms ? a.tokens.outputTokens : 0, ms);
+ speed_n=speed_n+excluded.speed_n,output=output+excluded.output,ms=ms+excluded.ms`).run(id, day, model, a.mode, inputSize(a.tokens), Number(done), Number(a.outcome === "failed"), Number(a.outcome === "limited"), Number(a.outcome === "cancelled"), Number(timed), timed ? a.textMs : 0, Number(speed !== null), speed?.output ?? 0, speed?.ms ?? 0);
 }
 export function workloads(db, id, from, through) {
     return db

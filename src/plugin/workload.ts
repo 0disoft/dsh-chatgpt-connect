@@ -29,18 +29,28 @@ CREATE TABLE IF NOT EXISTS workload_daily(
 CREATE TRIGGER IF NOT EXISTS clear_workload AFTER DELETE ON usage_daily BEGIN
  DELETE FROM workload_daily WHERE id=OLD.id AND day=OLD.day AND model=OLD.model;
 END;`;
+export function speedSample({ outcome, tokens, textMs, elapsedMs }: Attempt) {
+  if (
+    outcome === "completed" &&
+    tokens &&
+    textMs !== undefined &&
+    elapsedMs > textMs
+  )
+    return { output: tokens.outputTokens, ms: elapsedMs - textMs };
+  return null;
+}
+
 export function recordWorkload(
   db: DatabaseSync,
   id: string,
   day: string,
   model: string,
   a: Attempt,
+  speed = speedSample(a),
 ) {
   if (!a.mode) return;
   const done = a.outcome === "completed";
   const timed = done && a.textMs !== undefined;
-  const ms =
-    timed && a.tokens && a.elapsedMs > a.textMs! ? a.elapsedMs - a.textMs! : 0;
   accountingStatement(
     db,
     `INSERT INTO workload_daily VALUES(?,?,?,?,?,1,?,?,?,?,?,?,?,?,?)
@@ -60,9 +70,9 @@ export function recordWorkload(
     Number(a.outcome === "cancelled"),
     Number(timed),
     timed ? a.textMs! : 0,
-    Number(ms > 0),
-    ms ? a.tokens!.outputTokens : 0,
-    ms,
+    Number(speed !== null),
+    speed?.output ?? 0,
+    speed?.ms ?? 0,
   );
 }
 export type Workload = {

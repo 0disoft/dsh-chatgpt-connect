@@ -1,5 +1,5 @@
 import { utcDay, historyStart, retentionDays, weekDays, usagePeriods, } from "./usage-period.js";
-import { recordWorkload, workloads } from "./workload.js";
+import { recordWorkload, speedSample, workloads } from "./workload.js";
 import { latencySchema, sample, latency, distribution } from "./latency.js";
 import { progress } from "./budgets.js";
 import { accountingStatement, budget, fields } from "./operations.js";
@@ -31,13 +31,10 @@ function prune(db, now) {
 export function record(db, id, model, attempt, now) {
     const { outcome, tokens, elapsedMs } = attempt;
     prune(db, now);
-    // Match numerator and denominator only on timed completions with text and usage.
-    if (outcome === "completed" &&
-        tokens &&
-        attempt.textMs !== undefined &&
-        elapsedMs > attempt.textMs) {
+    const speed = speedSample(attempt);
+    if (speed) {
         accountingStatement(db, `INSERT INTO speed_daily VALUES(?,?,?,1,?,?)
-  ON CONFLICT(id,day,model) DO UPDATE SET n=n+1,output=output+excluded.output,ms=ms+excluded.ms`).run(id, utcDay(now), model, tokens.outputTokens, elapsedMs - attempt.textMs);
+  ON CONFLICT(id,day,model) DO UPDATE SET n=n+1,output=output+excluded.output,ms=ms+excluded.ms`).run(id, utcDay(now), model, speed.output, speed.ms);
     }
     accountingStatement(db, `INSERT INTO usage_daily VALUES(?,?,?,1,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id,day,model) DO UPDATE SET
@@ -45,7 +42,7 @@ requests=requests+1,completed=completed+excluded.completed,failed=failed+exclude
 cancelled=cancelled+excluded.cancelled,limited=limited+excluded.limited,reported=reported+excluded.reported,
 input=input+excluded.input,cached=cached+excluded.cached,output=output+excluded.output,
 reasoning=reasoning+excluded.reasoning,elapsed=elapsed+excluded.elapsed`).run(id, utcDay(now), model, Number(outcome === "completed"), Number(outcome === "failed"), Number(outcome === "cancelled"), Number(outcome === "limited"), Number(!!tokens), tokens?.inputTokens ?? 0, tokens?.cacheReadTokens ?? 0, tokens?.outputTokens ?? 0, tokens?.reasoningTokens ?? 0, elapsedMs);
-    recordWorkload(db, id, utcDay(now), model, attempt);
+    recordWorkload(db, id, utcDay(now), model, attempt, speed);
     if (outcome === "completed") {
         const day = utcDay(now);
         sample(db, id, day, model, "completion", elapsedMs);

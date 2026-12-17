@@ -5,7 +5,7 @@ import {
   weekDays,
   usagePeriods,
 } from "./usage-period.ts";
-import { recordWorkload, workloads, type Mode } from "./workload.ts";
+import { recordWorkload, speedSample, workloads, type Mode } from "./workload.ts";
 import { latencySchema, sample, latency, distribution } from "./latency.ts";
 import { progress } from "./budgets.ts";
 import { accountingStatement, budget, fields } from "./operations.ts";
@@ -65,24 +65,13 @@ export function record(
 ) {
   const { outcome, tokens, elapsedMs } = attempt;
   prune(db, now);
-  // Match numerator and denominator only on timed completions with text and usage.
-  if (
-    outcome === "completed" &&
-    tokens &&
-    attempt.textMs !== undefined &&
-    elapsedMs > attempt.textMs
-  ) {
+  const speed = speedSample(attempt);
+  if (speed) {
     accountingStatement(
       db,
       `INSERT INTO speed_daily VALUES(?,?,?,1,?,?)
   ON CONFLICT(id,day,model) DO UPDATE SET n=n+1,output=output+excluded.output,ms=ms+excluded.ms`,
-    ).run(
-      id,
-      utcDay(now),
-      model,
-      tokens.outputTokens,
-      elapsedMs - attempt.textMs,
-    );
+    ).run(id, utcDay(now), model, speed.output, speed.ms);
   }
   accountingStatement(
     db,
@@ -107,7 +96,7 @@ reasoning=reasoning+excluded.reasoning,elapsed=elapsed+excluded.elapsed`,
     tokens?.reasoningTokens ?? 0,
     elapsedMs,
   );
-  recordWorkload(db, id, utcDay(now), model, attempt);
+  recordWorkload(db, id, utcDay(now), model, attempt, speed);
   if (outcome === "completed") {
     const day = utcDay(now);
     sample(db, id, day, model, "completion", elapsedMs);
