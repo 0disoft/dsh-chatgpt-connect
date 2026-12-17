@@ -88,3 +88,20 @@ test("nonzero shell exits are tracked by command and exit code, ignoring descrip
     assert.equal(flow.take(false), "diagnosis");
   }
 });
+test("a matched pair stays pending across later results in the same step", () => {
+  const flow = new FollowUps({ postReview: true, onRepeat: true });
+  for (let i = 0; i < 2; i++)
+    flow.observe(
+      "bash",
+      { command: "npm test" },
+      {
+        isError: false,
+        value: { exitCode: 1 },
+      },
+    );
+  flow.observe("edit", {}, success);
+  assert.equal(flow.take(false), "diagnosis");
+  assert.equal(flow.take(false), undefined);
+  assert.equal(flow.take(true), "implementation");
+  assert.equal(flow.take(true), undefined);
+});

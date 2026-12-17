@@ -58,7 +58,7 @@ export class FollowUps {
                 (name === "str_replace_editor" &&
                     ["create", "insert", "str_replace"].includes(String(field(args, "command"))))))
             this.changed = true;
-        if (!this.options.onRepeat || this.diagnosed)
+        if (!this.options.onRepeat || this.repeated)
             return;
         const key = failure(name, args, result);
         this.repeated = !!key && key === this.previous;

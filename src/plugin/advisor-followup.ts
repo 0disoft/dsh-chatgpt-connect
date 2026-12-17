@@ -75,7 +75,7 @@ export class FollowUps {
           )))
     )
       this.changed = true;
-    if (!this.options.onRepeat || this.diagnosed) return;
+    if (!this.options.onRepeat || this.repeated) return;
     const key = failure(name, args, result);
     this.repeated = !!key && key === this.previous;
     this.previous = key;
