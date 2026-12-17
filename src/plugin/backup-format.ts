@@ -1,5 +1,5 @@
 import { historyStart, utcDay } from "./usage-period.ts";
-import { validBucket } from "./latency.ts";
+import { bucketMinimum } from "./latency.ts";
 import { presetLimits, restoreSections } from "./contract.ts";
 import { modes, sizes } from "./workload.ts";
 import {
@@ -130,7 +130,13 @@ function validateUsage(history: unknown, usage: boolean) {
   const speeds = new Map<string, { n: number; output: number; ms: number }>();
   const distributions = new Map<
     string,
-    { text: number; completion: number; balance: Map<number, number> }
+    {
+      text: number;
+      completion: number;
+      minMs: number;
+      maxMs: number;
+      balance: Map<number, number>;
+    }
   >();
   const cutoff = historyStart();
   const totals = new Map<string, number>();
@@ -283,16 +289,19 @@ function validateUsage(history: unknown, usage: boolean) {
               : Number(parent.reported)),
         );
       } else if (table === "latency_daily") {
+        const bucket = Number(row.bucket);
+        const minimum = bucketMinimum(bucket);
         requireValid(
           (row.kind === "text" || row.kind === "completion") &&
-            validBucket(Number(row.bucket)),
+            minimum !== undefined,
         );
         const counts = distributions.get(base) ?? {
           text: 0,
           completion: 0,
+          minMs: 0,
+          maxMs: 0,
           balance: new Map<number, number>(),
         };
-        const bucket = Number(row.bucket);
         counts.balance.set(
           bucket,
           (counts.balance.get(bucket) ?? 0) +
@@ -300,6 +309,14 @@ function validateUsage(history: unknown, usage: boolean) {
         );
         counts[row.kind] += samples;
         requireValid(counts[row.kind] <= Number(parent.completed));
+        if (row.kind === "completion") {
+          counts.minMs += minimum * samples;
+          counts.maxMs += bucket * samples;
+          requireValid(counts.minMs <= Number(parent.elapsed));
+          // Failures and older requests without bins also contribute elapsed time.
+          if (counts.completion === parent.requests)
+            requireValid(counts.maxMs >= Number(parent.elapsed));
+        }
         distributions.set(base, counts);
       } else if (table === "speed_daily") {
         requireValid(

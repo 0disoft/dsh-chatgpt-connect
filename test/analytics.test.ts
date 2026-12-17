@@ -87,6 +87,32 @@ test("restore matches each first text to a distinct completion at or after it", 
     assert.deepEqual(p.usage("dest").latency, before);
   }
 });
+test("completion bins must admit the recorded elapsed time, allowing partial coverage", (t) => {
+  const p = fixture(t);
+  for (const elapsedMs of [11, 12, 0])
+    p.record("work", "a", { ...ok, elapsedMs });
+  const data = p.backup("work", true);
+  const bins = data.usage!.latency_daily!;
+  p.restore("dest", data, true, true);
+  const before = p.usage("dest").latency;
+  assert.equal(before?.completion.n, 3);
+
+  // Two samples in the 12 ms bin account for 22–24 ms, plus one zero.
+  for (const bucket of [10, 15]) {
+    const latency_daily = bins.map((row) =>
+      row.bucket === 12 ? { ...row, bucket } : row,
+    );
+    const bad = { ...data, usage: { ...data.usage!, latency_daily } };
+    for (const apply of [false, true]) {
+      assert.throws(() => p.restore("dest", bad, apply, true), /INVALID_BACKUP/);
+      assert.deepEqual(p.usage("dest").latency, before);
+    }
+  }
+  p.record("work", "a", { outcome: "failed", elapsedMs: 500 });
+  p.restore("dest", p.backup("work", true), true, true);
+  assert.equal(p.usage("dest").totals.elapsed, 523);
+  assert.deepEqual(p.usage("dest").latency, before);
+});
 test("legacy restore never manufactures percentiles and invalid bins cannot replace data", (t) => {
   const p = fixture(t);
   p.record("work", "a", ok);

@@ -20,7 +20,11 @@ const bounds = [
   ).flat(),
   Number.MAX_SAFE_INTEGER,
 ];
-export const validBucket = (n: number) => bounds.includes(n);
+export function bucketMinimum(bucket: number) {
+  const index = bounds.indexOf(bucket);
+  if (index < 0) return undefined;
+  return index === 0 ? 0 : bounds[index - 1] + 1;
+}
 export const latencySchema = `
 CREATE TABLE IF NOT EXISTS latency_daily(
  id TEXT NOT NULL,day TEXT NOT NULL,model TEXT NOT NULL,kind TEXT NOT NULL,

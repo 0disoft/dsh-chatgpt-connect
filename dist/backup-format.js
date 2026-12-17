@@ -1,5 +1,5 @@
 import { historyStart, utcDay } from "./usage-period.js";
-import { validBucket } from "./latency.js";
+import { bucketMinimum } from "./latency.js";
 import { presetLimits, restoreSections } from "./contract.js";
 import { modes, sizes } from "./workload.js";
 import { validRequirements, validBudget, } from "./operations.js";
@@ -210,18 +210,29 @@ function validateUsage(history, usage) {
                         : Number(parent.reported)));
             }
             else if (table === "latency_daily") {
+                const bucket = Number(row.bucket);
+                const minimum = bucketMinimum(bucket);
                 requireValid((row.kind === "text" || row.kind === "completion") &&
-                    validBucket(Number(row.bucket)));
+                    minimum !== undefined);
                 const counts = distributions.get(base) ?? {
                     text: 0,
                     completion: 0,
+                    minMs: 0,
+                    maxMs: 0,
                     balance: new Map(),
                 };
-                const bucket = Number(row.bucket);
                 counts.balance.set(bucket, (counts.balance.get(bucket) ?? 0) +
                     (row.kind === "completion" ? samples : -samples));
                 counts[row.kind] += samples;
                 requireValid(counts[row.kind] <= Number(parent.completed));
+                if (row.kind === "completion") {
+                    counts.minMs += minimum * samples;
+                    counts.maxMs += bucket * samples;
+                    requireValid(counts.minMs <= Number(parent.elapsed));
+                    // Failures and older requests without bins also contribute elapsed time.
+                    if (counts.completion === parent.requests)
+                        requireValid(counts.maxMs >= Number(parent.elapsed));
+                }
                 distributions.set(base, counts);
             }
             else if (table === "speed_daily") {
