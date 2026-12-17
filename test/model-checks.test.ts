@@ -285,3 +285,45 @@ test("late cancellation from a previous model configuration preserves current ob
     catalog.dispose();
   }
 });
+
+test("a transient settings read failure cannot discard or overwrite saved checks", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "checks-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const prefs = preferences(dir);
+  prefs.configure("work", "a", { context: 512 });
+  const catalog = new Catalog(
+    async () => ({ scope: "fixture", access: "fixture" }),
+    async () =>
+      Response.json({
+        models: [{ slug: "a", visibility: "list", context_window: 1024 }],
+      }),
+  );
+  t.after(() => catalog.dispose());
+  const store = prefs.probeStore("work", "host");
+  catalog.checks.store = store;
+  catalog.revision = () => prefs.revision("work");
+  catalog.options = () => prefs.options("work");
+  const { model } = await catalog.resolve("a");
+  const raw = catalog.advertised("a");
+  assert.ok(raw);
+  catalog.checks.begin(raw, model, "text")(true);
+  const saved = store.load();
+  assert.equal(saved.length, 1);
+  catalog.options = () => {
+    throw Error("SQLITE_BUSY");
+  };
+  const fallback = (await catalog.snapshot(true)).models[0];
+  assert.equal(fallback.context?.contextWindow, 1024);
+  assert.equal(catalog.checks.get("a"), undefined);
+  assert.deepEqual(store.load(), saved);
+  catalog.checks.begin(raw, fallback, "text")(false);
+  assert.deepEqual(store.load(), saved);
+  catalog.options = () => prefs.options("work");
+  catalog.syncPreferences();
+  assert.equal((await catalog.resolve("a")).model.context?.contextWindow, 512);
+  assert.equal(catalog.checks.get("a")?.text?.passed, true);
+  prefs.configure("work", "a", {});
+  catalog.syncPreferences();
+  assert.equal(catalog.checks.get("a"), undefined);
+  assert.equal(store.load().length, 0);
+});

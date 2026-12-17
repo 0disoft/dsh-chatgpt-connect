@@ -9,6 +9,7 @@ function signature(model) {
 export class ModelChecks {
     store;
     scope;
+    preferencesLoaded = false;
     generation = crypto.randomUUID();
     get context() {
         return this.generation;
@@ -41,7 +42,7 @@ export class ModelChecks {
                 throw Error("SESSION_CHANGED");
             const at = Date.now();
             entry.results[kind] = { passed, at };
-            if (this.scope && this.store) {
+            if (this.preferencesLoaded && this.scope && this.store) {
                 try {
                     this.store.save({
                         scope: this.scope,
@@ -65,10 +66,12 @@ export class ModelChecks {
         const entry = this.entries.get(id);
         return entry ? { ...entry.results } : undefined;
     }
-    reconcile(raw, effective, scope) {
+    reconcile(raw, effective, scope, preferencesLoaded = true) {
         if (scope !== this.scope)
             this.clear();
         this.scope = scope;
+        // Temporary catalog defaults cannot invalidate or replace saved checks.
+        this.preferencesLoaded = preferencesLoaded;
         this.effective = new Map(effective.map((m) => [m.id, signature(m)]));
         const matches = (id, entry) => {
             const model = raw.get(id);
@@ -83,7 +86,7 @@ export class ModelChecks {
             if (this.effective.get(id) !== entry.effective)
                 this.observations.delete(id);
         }
-        if (!scope || !this.store)
+        if (!preferencesLoaded || !scope || !this.store)
             return;
         try {
             const stale = [];
@@ -116,6 +119,7 @@ export class ModelChecks {
         this.effective.clear();
         this.observations.clear();
         this.scope = undefined;
+        this.preferencesLoaded = false;
         this.generation = crypto.randomUUID();
     }
 }

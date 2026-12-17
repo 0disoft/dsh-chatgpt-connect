@@ -34,6 +34,7 @@ type Observation = {
 export class ModelChecks {
   store?: ProbeStore;
   private scope?: string;
+  private preferencesLoaded = false;
   private generation = crypto.randomUUID();
   get context() {
     return this.generation;
@@ -63,7 +64,7 @@ export class ModelChecks {
       if (this.entries.get(id) !== entry) throw Error("SESSION_CHANGED");
       const at = Date.now();
       entry.results[kind] = { passed, at };
-      if (this.scope && this.store) {
+      if (this.preferencesLoaded && this.scope && this.store) {
         try {
           this.store.save({
             scope: this.scope,
@@ -90,9 +91,12 @@ export class ModelChecks {
     raw: ReadonlyMap<string, Model>,
     effective: Model[],
     scope?: string,
+    preferencesLoaded = true,
   ) {
     if (scope !== this.scope) this.clear();
     this.scope = scope;
+    // Temporary catalog defaults cannot invalidate or replace saved checks.
+    this.preferencesLoaded = preferencesLoaded;
     this.effective = new Map(effective.map((m) => [m.id, signature(m)]));
     const matches = (id: string, entry: Pick<Entry, "raw" | "effective">) => {
       const model = raw.get(id);
@@ -108,7 +112,7 @@ export class ModelChecks {
       if (this.effective.get(id) !== entry.effective)
         this.observations.delete(id);
     }
-    if (!scope || !this.store) return;
+    if (!preferencesLoaded || !scope || !this.store) return;
     try {
       const stale: Row[] = [];
       for (const row of this.store.load()) {
@@ -140,6 +144,7 @@ export class ModelChecks {
     this.effective.clear();
     this.observations.clear();
     this.scope = undefined;
+    this.preferencesLoaded = false;
     this.generation = crypto.randomUUID();
   }
 }

@@ -76,9 +76,9 @@ export class Catalog {
     } catch (error) {
       if (local) throw error;
       this.applied = undefined;
-      return models;
+      return { models, preferencesLoaded: false };
     }
-    return projectModels(models, values);
+    return { models: projectModels(models, values), preferencesLoaded: true };
   }
   private applied?: number;
   revision?: () => number;
@@ -90,7 +90,7 @@ export class Catalog {
   }
   reconfigure(revision?: number) {
     if (this.original) {
-      const models = this.project(this.original, true, revision);
+      const { models } = this.project(this.original, true, revision);
       this.checks.reconcile(this.byId, models, this.identity.scope);
       this.cache.models = models;
       this.notify();
@@ -222,10 +222,10 @@ export class Catalog {
       try {
         this.onDiscovery?.(original);
       } catch {}
-      const models = this.project(original);
+      const { models, preferencesLoaded } = this.project(original);
       this.original = original;
       this.byId = new Map(original.map((m) => [m.id, m]));
-      this.checks.reconcile(this.byId, models, this.identity.scope);
+      this.checks.reconcile(this.byId, models, this.identity.scope, preferencesLoaded);
       if (this.cache.store(models)) this.notify();
       return { auth: current, models };
     } catch (error) {
