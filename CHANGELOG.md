@@ -1,5 +1,12 @@
 # Changes
 
+## 0.37.1
+
+- Keep repeated failure advice pending across tool batches and match equivalent JSON arguments regardless of key order.
+- Resume the configured review policy after a nested PTC call is cancelled.
+- Preserve model checks during temporary settings read failures and ignore late results from previous model configurations.
+- Resume status polling on tab return and reduce overhead when streaming text.
+
 ## 0.37.0
 
 - Track review stage, model pair, preset, timing, token usage and optional DeepSeek disposition locally, without copying review content.
