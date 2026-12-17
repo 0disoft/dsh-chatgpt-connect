@@ -212,7 +212,14 @@ function validateUsage(history, usage) {
             else if (table === "latency_daily") {
                 requireValid((row.kind === "text" || row.kind === "completion") &&
                     validBucket(Number(row.bucket)));
-                const counts = distributions.get(base) ?? { text: 0, completion: 0 };
+                const counts = distributions.get(base) ?? {
+                    text: 0,
+                    completion: 0,
+                    balance: new Map(),
+                };
+                const bucket = Number(row.bucket);
+                counts.balance.set(bucket, (counts.balance.get(bucket) ?? 0) +
+                    (row.kind === "completion" ? samples : -samples));
                 counts[row.kind] += samples;
                 requireValid(counts[row.kind] <= Number(parent.completed));
                 distributions.set(base, counts);
@@ -252,6 +259,12 @@ function validateUsage(history, usage) {
             }
         }
     }
-    for (const counts of distributions.values())
-        requireValid(counts.text <= counts.completion);
+    // Each first text needs a distinct completion in the same or a later bin.
+    for (const { balance } of distributions.values()) {
+        let available = 0;
+        for (const [, delta] of [...balance].sort(([a], [b]) => b - a)) {
+            available += delta;
+            requireValid(available >= 0);
+        }
+    }
 }

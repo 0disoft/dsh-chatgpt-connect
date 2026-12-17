@@ -65,6 +65,28 @@ test("nearest rank uses completed samples, including zero ms and independent tex
   assert.match(rows[1], /"a",/);
   assert.equal(rows[0].split(",").length, rows[1].split(",").length);
 });
+test("restore matches each first text to a distinct completion at or after it", (t) => {
+  const p = fixture(t);
+  p.record("work", "a", { ...ok, elapsedMs: 0, textMs: undefined });
+  p.record("work", "a", { ...ok, elapsedMs: 10, textMs: 5 });
+  p.record("work", "a", { ...ok, elapsedMs: 1000, textMs: 1000 });
+  const data = p.backup("work", true);
+  const bins = data.usage!.latency_daily!;
+  bins.reverse();
+  p.restore("dest", data, true, true);
+  const before = p.usage("dest").latency;
+  assert.deepEqual(before, p.usage("work").latency);
+
+  // Both texts would now need the only completion above 10 ms.
+  const latency_daily = bins.map((row) =>
+    row.kind === "text" && row.bucket === 5 ? { ...row, bucket: 20 } : row,
+  );
+  const bad = { ...data, usage: { ...data.usage!, latency_daily } };
+  for (const apply of [false, true]) {
+    assert.throws(() => p.restore("dest", bad, apply, true), /INVALID_BACKUP/);
+    assert.deepEqual(p.usage("dest").latency, before);
+  }
+});
 test("legacy restore never manufactures percentiles and invalid bins cannot replace data", (t) => {
   const p = fixture(t);
   p.record("work", "a", ok);
