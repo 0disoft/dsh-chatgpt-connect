@@ -376,7 +376,7 @@ export function registerAdvisor(
           result.success = true;
         }
       } catch {
-        exec.signal.throwIfAborted();
+        state.feedback = undefined;
       } finally {
         if (ticket) {
           result.elapsed = Math.round(performance.now() - started);
@@ -389,7 +389,10 @@ export function registerAdvisor(
           }
         }
       }
-      if (state.phase === "failed") return state.notice ?? failed;
+      if (state.phase === "failed") {
+        exec.signal.throwIfAborted();
+        return state.notice ?? failed;
+      }
       state.phase = "received";
       if (result.success && ticket) {
         state.pendingReport = ticket;
@@ -404,6 +407,9 @@ export function registerAdvisor(
           : retry
             ? "You may submit a revised plan on the next step. Do not automatically repeat the same request."
             : "Stop implementation and ask the user to retry later or change Advisor Mode settings.");
+      // A PTC subcall can be cancelled while the outer turn continues.
+      // Publish the failure transition before propagating cancellation.
+      exec.signal.throwIfAborted();
       return state.notice;
     },
   };

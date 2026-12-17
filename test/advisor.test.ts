@@ -1,3 +1,4 @@
+import { createUserMessage } from "@deepseek-ai/dsh-llm";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -278,4 +279,91 @@ test("history lists the newest 30 but aggregates the entire UTC week and separat
   );
   prefs.forget("work");
   assert.deepEqual(prefs.advisorReport("work", now).history.recent, []);
+});
+
+type Registration = AdvisorHost["on"] extends {
+  (...args: infer A): unknown;
+  (...args: infer B): unknown;
+  (...args: infer C): unknown;
+  (...args: infer D): unknown;
+}
+  ? A | B | C | D
+  : never;
+type Listener<E extends Registration[0]> = Extract<
+  Registration,
+  [E, unknown]
+>[1];
+
+test("cancelling a nested PTC review preserves the next-step policy and charges one attempt", async (t) => {
+  const { prefs, catalog } = enabled(t);
+  let preStep: Listener<"agent/pre-step"> | undefined;
+  let gate: Listener<"tools/pre-execute"> | undefined;
+  let advice: Parameters<AdvisorHost["tools"]["register"]>[0] | undefined;
+  registerAdvisor(
+    {
+      tools: {
+        register(tool) {
+          if (tool.name === "request_advice") advice = tool;
+        },
+      },
+      on(...[event, listener]: Registration) {
+        if (event === "agent/pre-step") preStep = listener;
+        if (event === "tools/pre-execute") gate = listener;
+      },
+    },
+    prefs,
+    "work",
+    catalog,
+  );
+  assert.ok(preStep && gate && advice);
+  const enter = preStep,
+    check = gate;
+  const agent = { session: { header: {} } };
+  const signal = new AbortController().signal;
+  const modelSelection = { provider: "deepseek-account", model: "flash" };
+  const message = createUserMessage({
+    source: { kind: "user" },
+    content: [{ type: "text", text: "Implement a change" }],
+  });
+  const permission = async (name: string) =>
+    (await check({ agent, signal, name }, async () => ({ kind: "allow" })))
+      .kind;
+  for (const [turn, continueOnFailure] of [
+    [1, false],
+    [2, true],
+  ] as const) {
+    prefs.advisorPolicy(
+      "work",
+      "astra",
+      JSON.stringify({ ...limits, continueOnFailure }),
+    );
+    const step = (step: number) =>
+      enter({ agent, signal, turn, step, modelSelection }, async () => ({
+        kind: "enter",
+        messages: step === 1 ? [message] : [],
+      }));
+    await step(1);
+    const run = new AbortController();
+    const pending = advice.execute(
+      { plan: "first" },
+      { agent, signal: run.signal, name: advice.name, parent: {} },
+    );
+    run.abort(Error("run_code settled"));
+    await assert.rejects(pending, /run_code settled/);
+    assert.equal(await permission("write"), "deny");
+    const next = await step(2);
+    assert.ok(next.kind === "enter" && next.messages.length === 1);
+    assert.equal(
+      await permission("request_advice"),
+      continueOnFailure ? "deny" : "allow",
+    );
+    assert.equal(
+      await permission("write"),
+      continueOnFailure ? "allow" : "deny",
+    );
+    const today = prefs.advisorReport("work").today;
+    assert.equal(today.calls, turn);
+    assert.equal(today.pending, 0);
+    assert.equal(today.success, 0);
+  }
 });
