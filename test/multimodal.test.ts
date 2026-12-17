@@ -335,6 +335,7 @@ test("optional attachment service can disappear and recover without changing the
     },
   );
   const adapter = new ConnectAdapter(false, c);
+  c.favorites = () => [model.id];
   for (const available of [false, true, false, true]) {
     c.attachments = available
       ? () => fixture()

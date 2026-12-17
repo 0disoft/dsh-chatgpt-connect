@@ -50,14 +50,19 @@ export class ConnectAdapter extends LlmAdapter {
             ];
         try {
             const snapshot = await this.catalog.snapshot();
-            const images = this.catalog.imageInputAvailable;
-            const models = snapshot.models.map((m) => this.catalog.hostModel(m, images));
+            let favorites;
             try {
-                const order = this.catalog.order?.() ?? [];
-                rankModels(models, order);
+                favorites = this.catalog.favorites?.() ?? [];
             }
-            catch { } // A preference read failure must not hide usable models.
-            return models;
+            catch {
+                return [];
+            }
+            const ids = new Set(favorites);
+            const images = this.catalog.imageInputAvailable;
+            const models = snapshot.models
+                .filter((m) => ids.has(m.id))
+                .map((m) => this.catalog.hostModel(m, images));
+            return rankModels(models, favorites);
         }
         catch (error) {
             if (error instanceof LlmError)
@@ -147,10 +152,7 @@ export function apply(ctx, config = {}) {
         if (save(model, attempt) && attempt.outcome === "completed")
             revisions.changed();
     };
-    catalog.order = () => {
-        const p = prefs.read(binding.accountId);
-        return [...p.favorites, ...p.recent];
-    };
+    catalog.favorites = () => prefs.read(binding.accountId).favorites;
     ctx.effect?.(() => {
         const stop = watchPreferences(catalog, revisions);
         return () => {

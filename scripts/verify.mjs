@@ -258,18 +258,24 @@ async function signedSession(ctx, key) {
     const client = account(store);
     assert.equal(await client.access(), "fixture-second");
     const provider = "chatgpt-connect";
+    const { preferences } =
+      await import("./node_modules/@0disoft/dsh-chatgpt-connect/dist/preferences.js");
+    const prefs = preferences();
+    const id = key.split("/")[1];
+    prefs.recent(id, "gpt-6.3-astra");
+    assert.deepEqual(await ctx.llm.listModels(provider), []);
+    prefs.favorite(id, "gpt-6.3-astra", true);
     const models = await ctx.llm.listModels(provider);
     assert.equal(models.length, 1);
+    assert.equal(models[0].id, "gpt-6.3-astra");
     assert.ok(models[0].inputModalities.includes("image"));
-    const attachment = await ctx
-      .get("attachments")
-      .saveImage({
-        mediaType: "image/png",
-        data: Buffer.from(
-          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-          "base64",
-        ),
-      });
+    const attachment = await ctx.get("attachments").saveImage({
+      mediaType: "image/png",
+      data: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    });
     const chunks = await Array.fromAsync(
       ctx.llm.stream({
         provider,
@@ -302,6 +308,8 @@ async function signedSession(ctx, key) {
     testing = true;
     await agents.run(ctx);
     testing = false;
+    prefs.favorite(id, "gpt-6.3-astra", false);
+    assert.deepEqual(await ctx.llm.listModels(provider), []);
     assert.equal((await client.logout(true)).revoked, true);
     assert.equal(await store.read(), null);
     assert.deepEqual(calls, [

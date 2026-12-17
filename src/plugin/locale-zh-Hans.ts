@@ -118,7 +118,8 @@ export default {
   "models.sync": "同步模型",
   "models.updated": "上次同步",
   "models.search": "搜索模型",
-  "models.order": "收藏和最近用过的模型优先显示。选择名称即可测试。",
+  "models.order":
+    "聊天中只显示收藏的模型。点击此处的模型名称即可选择测试对象。",
   "models.filters": "模型筛选",
   "models.imagesOnly": "仅支持图片",
   "models.minContext": "最小上下文",
@@ -181,7 +182,7 @@ export default {
   "setup.sync": "前往模型同步",
   "setup.test": "前往响应测试",
   "setup.failed": "失败",
-  "setup.choose": "在对话中选择 chatgpt-connect 模型",
+  "setup.choose": "先收藏模型，再在聊天中从 chatgpt-connect 选择该模型",
   "setup.response": "响应检查",
   "setup.title": "设置 ChatGPT",
   "setup.route":

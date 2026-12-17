@@ -93,7 +93,7 @@ export class Catalog {
       this.notify();
     }
   }
-  order?: () => string[];
+  favorites?: () => string[];
   onAttempt?: (model: string, attempt: import("./meter.ts").Attempt) => void;
 
   enter() {

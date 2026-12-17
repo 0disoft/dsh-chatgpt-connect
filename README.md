@@ -25,7 +25,7 @@ sha256sum -c SHA256SUMS
 dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.32.2.tgz"
 ```
 
-Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Select a model on the `chatgpt-connect` route. The built-in `openai-codex` route uses separate configuration.
+Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Star a model, then select it under **ChatGPT Connect** in chat. The built-in `openai-codex` route uses separate configuration.
 
 The setup guide separates installation and provider checks, sign-in, plan sharing, model discovery, text response and tool results. The last two checks are optional and apply to the selected test model. A listed model has not necessarily passed a request. Text uses one plan request and tools use up to two. Run diagnostics to check Harness, provider registration and the OS keyring without inference. The guide collapses once the account and catalog are ready. Only the account list's open/closed preference is kept in tab storage. Returning to settings reads the current profile again.
 
@@ -45,7 +45,7 @@ Open **Settings → ChatGPT → Add or switch accounts**. Give the registration 
 
 **Switch** verifies the destination account and its visible model list before saving it as this profile's default through the Harness configuration editor. Wait for active work to finish first. Switching keeps existing chats and their history intact. Start a fresh chat before sending data to a different workspace. Other running profiles have independent tasks and cannot be checked by this profile. Sign-out or deletion of a shared registration affects them too.
 
-The star beside a model pins it in the plugin list. Favorites and up to five recent models come first. Selecting a model name sets the response test target. Successful calls also update recent models. Your chat selection is still controlled by Harness. The plugin keeps account aliases, model ID preferences and CLI overrides in a private local SQLite database under `~/.config/dsh-chatgpt-connect`. Use non-sensitive labels. Credentials remain in the OS keyring.
+The chat picker shows only starred models available to the active registration. With no favorites, no ChatGPT Connect models appear in chat. Settings still lists all available models, with favorites and up to five recent models first. Selecting a model name sets the response test target. Successful calls also update recent models. Your chat selection is still controlled by Harness. The plugin keeps account aliases, model ID preferences and CLI overrides in a private local SQLite database under `~/.config/dsh-chatgpt-connect`. Use non-sensitive labels. Credentials remain in the OS keyring.
 
 For manual setup, merge this item into the target profile's `cordis.patch.yml`. Keep unrelated settings intact.
 

@@ -122,7 +122,7 @@ export default {
   "models.updated": "Last synced",
   "models.search": "Search models",
   "models.order":
-    "Favorites and recent models appear first. Select a name to use it for testing.",
+    "Only starred models appear in chat. Select a name here to test it.",
   "models.filters": "Model filters",
   "models.imagesOnly": "Images only",
   "models.minContext": "Minimum context",
@@ -186,7 +186,7 @@ export default {
   "setup.sync": "Go to model sync",
   "setup.test": "Go to response test",
   "setup.failed": "Failed",
-  "setup.choose": "Choose a chatgpt-connect model in chat",
+  "setup.choose": "Star a model, then select it under chatgpt-connect in chat",
   "setup.response": "Response check",
   "setup.title": "ChatGPT setup",
   "setup.route":

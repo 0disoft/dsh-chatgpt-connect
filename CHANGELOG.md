@@ -2,6 +2,7 @@
 
 ## 0.32.2
 
+- Show only available favorites in the chat picker. Star models in Settings → ChatGPT to add them. Keep the full catalog in settings and preserve existing model selections.
 - Display ChatGPT Connect in the Harness plugin list.
 - Accept DSH and its LLM peer from 0.2.2-rc.5 onward. Keep runtime interface checks and track tested releases separately, including experimental 0.3.0-rc.2.
 

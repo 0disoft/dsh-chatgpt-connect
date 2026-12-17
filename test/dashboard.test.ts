@@ -125,7 +125,7 @@ test("work beginning after admission prevents the profile write", async () => {
   const release = c.enter();
   release();
 });
-test("prioritize favorites then recent models without offering hidden IDs or mutating the catalog", async () => {
+test("list only available favorites while keeping the full catalog and existing selections", async () => {
   const c = new Catalog(
     async () => ({ scope: "one", access: "test" }),
     async () =>
@@ -136,18 +136,26 @@ test("prioritize favorites then recent models without offering hidden IDs or mut
         })),
       }),
   );
-  c.order = () => ["gamma", "hidden", "beta", "gamma"];
+  c.favorites = () => ["gamma", "hidden", "beta", "gamma"];
   const adapter = new ConnectAdapter(false, c);
   assert.deepEqual(
     (await adapter.listModels()).map((m) => m.id),
-    ["gamma", "beta", "alpha"],
+    ["gamma", "beta"],
   );
   assert.deepEqual(
     (await c.snapshot()).models.map((m) => m.id),
     ["alpha", "beta", "gamma"],
   );
-  c.order = () => {
+  c.favorites = () => [];
+  assert.deepEqual(await adapter.listModels(), []);
+  assert.equal((await adapter.resolveModel(provider, "alpha")).id, "alpha");
+  c.favorites = () => ["beta"];
+  assert.deepEqual(
+    (await adapter.listModels()).map((m) => m.id),
+    ["beta"],
+  );
+  c.favorites = () => {
     throw Error("read");
   };
-  assert.equal((await adapter.listModels()).length, 3);
+  assert.deepEqual(await adapter.listModels(), []);
 });

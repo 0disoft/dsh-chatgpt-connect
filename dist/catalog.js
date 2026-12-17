@@ -79,7 +79,7 @@ export class Catalog {
             this.notify();
         }
     }
-    order;
+    favorites;
     onAttempt;
     enter() {
         if (this.changing || this.disposed)

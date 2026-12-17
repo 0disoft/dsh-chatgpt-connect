@@ -127,7 +127,7 @@ export default {
   "models.updated": "Dernière synchronisation",
   "models.search": "Rechercher un modèle",
   "models.order":
-    "Les favoris et les modèles récents apparaissent en premier. Sélectionnez un nom pour le tester.",
+    "Seuls les favoris apparaissent dans la discussion. Sélectionnez un nom ici pour tester le modèle.",
   "models.filters": "Filtres de modèles",
   "models.imagesOnly": "Images uniquement",
   "models.minContext": "Contexte minimal",
@@ -192,7 +192,8 @@ export default {
   "setup.sync": "Accéder à la synchronisation",
   "setup.test": "Accéder au test de réponse",
   "setup.failed": "Échec",
-  "setup.choose": "Choisissez un modèle chatgpt-connect dans la discussion",
+  "setup.choose":
+    "Ajoutez un modèle aux favoris, puis choisissez-le sous chatgpt-connect dans la discussion",
   "setup.response": "Test de réponse",
   "setup.title": "Configuration de ChatGPT",
   "setup.route":
