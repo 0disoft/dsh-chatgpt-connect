@@ -6,6 +6,12 @@ import { payload } from "./payload.js";
 import { monitor } from "./timing.js";
 import { decode } from "./stream.js";
 export { payload, decode };
+function isToolResult(item) {
+    return (typeof item === "object" &&
+        item !== null &&
+        "type" in item &&
+        item.type === "function_call_output");
+}
 export async function* generate(catalog, options, prepared) {
     const leave = catalog.enter();
     try {
@@ -24,7 +30,7 @@ export async function* generate(catalog, options, prepared) {
         // Keep only the ID in the accounting closure during generation.
         const modelId = body.model;
         const withImage = urls.size > 0;
-        let toolTurn = options.messages.at(-1)?.role === "tool";
+        let toolTurn = isToolResult(body.input.at(-1));
         urls.clear();
         const clock = monitor(signal);
         let saved = false, tokens;

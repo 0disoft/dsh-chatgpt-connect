@@ -4,7 +4,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  createAssistantMessage,
   createDeveloperMessage,
+  createToolResultMessage,
+  ToolCallId,
   ReasoningEffortId,
   IMAGE_OFFLOAD_REQUIRED_CODE,
   type ImageBlock,
@@ -409,4 +412,29 @@ test("usage classification separates offered tools from calls, images and explic
     generate(c, { ...options(), tools }, { model, scope: "one", probe: true }),
   );
   assert.deepEqual(modes, ["text", "image", "tools", "call", "mixed", "probe"]);
+
+  call = false;
+  const id = ToolCallId("call_lookup");
+  const result = [
+    createAssistantMessage({
+      source: { provider, model: model.id },
+      content: [{ type: "tool-call", id, name: "lookup", arguments: "{}" }],
+    }),
+    createToolResultMessage({
+      callId: id,
+      content: [{ type: "text", text: "found" }],
+      isError: false,
+    }),
+  ];
+  const removal = createDeveloperMessage({
+    source: { kind: "user" },
+    content: [{ type: "tool-removal", toolName: "lookup" }],
+  });
+  for (const input of [options(), options(image)]) {
+    const messages = [...input.messages, ...result];
+    const updated = { ...input, messages: [...messages, removal] };
+    await Array.fromAsync(generate(c, { ...input, messages }));
+    await Array.fromAsync(generate(c, updated));
+  }
+  assert.deepEqual(modes.slice(6), ["call", "call", "mixed", "mixed"]);
 });
