@@ -1,3 +1,5 @@
+import { acceptsHost } from "./harness.ts";
+import valid from "semver/functions/valid.js";
 const repo = "0disoft/dsh-chatgpt-connect";
 const project = "https://github.com/" + repo;
 function stable(v: string) {
@@ -68,9 +70,10 @@ export async function checkUpdate(
       throw Error("UPDATE_INVALID");
     const supported = row.engines.dsh.split(" || ");
     if (
-      !supported.every((v: string) =>
-        /^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/.test(v),
-      )
+      !supported.every((v: string) => {
+        const version = v.startsWith(">=") ? v.slice(2) : v;
+        return valid(version) === version;
+      })
     )
       throw Error("UPDATE_INVALID");
     const difference = b.findIndex((part, i) => part !== a[i]);
@@ -80,7 +83,7 @@ export async function checkUpdate(
       updateAvailable: difference !== -1 && b[difference] > a[difference],
       notes,
       supported,
-      hostCompatible: host ? supported.includes(host) : null,
+      hostCompatible: host ? acceptsHost(host, row.engines.dsh) : null,
     };
   } catch (e) {
     throw Error(

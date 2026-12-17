@@ -1,3 +1,4 @@
+import { acceptsHost } from "../dist/harness.js";
 import { dsh, isolated, installedCli } from "./platform.mjs";
 // Verify an actual profile transition, including unrelated rows and settings.
 // The previous local artifact may be supplied by CI or by a separate build.
@@ -82,9 +83,8 @@ try {
   const host = run("--version").trim();
   // Historical manifests list exact versions. A new host must refuse an
   // incompatible downgrade and leave the installed plugin intact.
-  const acceptsHost = (pkg) => pkg.engines.dsh.split(" || ").includes(host);
-  assert.ok(acceptsHost(manifest));
-  const upgrade = previous && acceptsHost(old);
+  assert.ok(acceptsHost(host, manifest.engines.dsh));
+  const upgrade = previous && acceptsHost(host, old.engines.dsh);
   plugin("add", upgrade ? start : archive);
   const before = fingerprint();
   writeFileSync(patch, sentinel);
@@ -150,13 +150,7 @@ try {
       assert.equal(readFileSync(patch, "utf8"), selected);
       assert.equal((await store.read()).revision, "original");
     }
-    const host = run("--version").trim();
-    // Historical manifests list exact versions. A new host must refuse an
-    // incompatible downgrade and leave the installed plugin intact.
-    const acceptsHost = (pkg) => pkg.engines.dsh.split(" || ").includes(host);
-    assert.ok(acceptsHost(manifest));
-    const upgrade = previous && acceptsHost(old);
-    plugin("add", upgrade ? start : archive);
+    plugin("add", start);
     if (store) {
       assert.equal(readFileSync(patch, "utf8"), selected);
       assert.match(run("--profile", "web", "--dump-config"), /mode: profile/);

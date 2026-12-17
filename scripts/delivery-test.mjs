@@ -51,6 +51,7 @@ try {
     "LICENSE",
     "cordis.patch.yml",
     "icon.svg",
+    "locale",
     file,
     "SHA256SUMS",
   ])
@@ -65,6 +66,7 @@ try {
     "LICENSE",
     "cordis.patch.yml",
     "icon.svg",
+    "locale",
   );
   git(
     "-c",

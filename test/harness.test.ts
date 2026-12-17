@@ -36,6 +36,7 @@ test("offline compatibility CLI handles unlisted versions without loading a host
     "0.2.2-rc.5",
     "0.3.0-alpha.1",
     "0.3.0-rc.1",
+    "0.3.0-rc.2",
     "99.99.99",
   ]) {
     const r = spawnSync(
@@ -45,6 +46,7 @@ test("offline compatibility CLI handles unlisted versions without loading a host
     );
     assert.equal(r.status, version === "99.99.99" ? 1 : 0, r.stderr);
     assert.equal(JSON.parse(r.stdout).status, support(version));
+    assert.equal(JSON.parse(r.stdout).eligible, true);
   }
 });
 test("release preflight rejects a mismatched tag before creating checksums", () => {
@@ -62,7 +64,7 @@ test("candidate preparation synchronizes only the disposable host matrix, CI and
     "scripts/discover.mjs",
     "scripts/matrix.mjs",
     "src/plugin/hosts.json",
-    "src/plugin/harness.ts",
+    "src/plugin/host-policy.ts",
     "package.json",
     "package-lock.json",
   ])
@@ -94,7 +96,7 @@ test("candidate preparation synchronizes only the disposable host matrix, CI and
     JSON.parse(readFileSync(join(cwd, file), "utf8"));
   const lock = read("package-lock.json");
   for (const pkg of [read("package.json"), lock.packages[""]]) {
-    assert.equal(pkg.engines.dsh, versions.join(" || "));
+    assert.equal(pkg.engines.dsh, ">=0.2.2-rc.5");
     assert.equal(pkg.peerDependencies["@deepseek-ai/dsh-llm"], pkg.engines.dsh);
   }
   lock.packages[""].engines.dsh = "*";

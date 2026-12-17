@@ -14,7 +14,7 @@ import { restoreFlags } from "./restore.js";
 import { checkUpdate } from "./update.js";
 import { backupLimit, readBackupFile, writeBackupFile } from "./backup.js";
 import { csv } from "./export.js";
-import { matrix, support, inspectHarness, supported } from "./harness.js";
+import { acceptsHost, matrix, support, inspectHarness, supported, } from "./harness.js";
 import { preferences, recorder } from "./preferences.js";
 import { hostRoot, moduleVersion } from "./platform.js";
 import { openBrowser } from "./browser.js";
@@ -112,7 +112,7 @@ async function diagnostics(command, args, explicit) {
             !/^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/i.test(dsh.version))
             throw Error("UNAVAILABLE");
         harness = { version: dsh.version, status: support(dsh.version) };
-        if (harness.status === "unverified")
+        if (!acceptsHost(dsh.version))
             throw Error("UNAVAILABLE");
         const llm = pathToFileURL(createRequire(path).resolve("@deepseek-ai/dsh-llm")).href;
         registerHooks({
@@ -306,7 +306,12 @@ async function main() {
             throw Error("UNAVAILABLE");
         const version = args[0] ?? json(join(dir, "package.json")).version;
         const status = support(version);
-        console.log(JSON.stringify({ version, status, matrix }));
+        console.log(JSON.stringify({
+            version,
+            status,
+            eligible: acceptsHost(version),
+            matrix,
+        }));
         if (status === "unverified")
             process.exitCode = 1;
         return;

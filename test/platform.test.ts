@@ -81,6 +81,17 @@ test("web and CLI probes reject missing exports, unknown versions and mixed inst
     offloadedImageText() {},
   };
   assert.ok(supported(inspectHarness("0.3.0-alpha.1", api)));
+  assert.ok(supported(inspectHarness("0.2.2-rc.5", api)));
+  assert.ok(!supported(inspectHarness("0.2.2-rc.4", api)));
+  assert.ok(!supported(inspectHarness(undefined, api)));
+  assert.ok(!supported(inspectHarness("invalid", api)));
+  for (const v of ["0.3.0-rc.3", "1.0.0", "2.1.0-beta.1"]) {
+    const info = inspectHarness(v, api);
+    assert.equal(info.status, "unverified");
+    assert.ok(supported(info));
+    assert.ok(!supported(inspectHarness(v, {})));
+    assert.ok(!supported(inspectHarness(v, api, "0.3.0-rc.1")));
+  }
   assert.equal(inspectHarness("0.2.2-rc.5", {}).status, "unsupported");
   assert.equal(inspectHarness(undefined, api).status, "unverified");
   assert.equal(

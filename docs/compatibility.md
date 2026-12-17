@@ -3,8 +3,8 @@
 | Classification | Harness | Behavior |
 | --- | --- | --- |
 | Verified | 0.2.2-rc.5 | Browser admission through the connection service and the original image byte target |
-| Experimental | 0.3.0-alpha.1, 0.3.0-rc.1 | Authenticated owner peer, separate image target and hard limit |
-| Unverified | Any other version | CLI reports the version and exits with status 1. The manifest excludes installation |
+| Experimental | 0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2 | Authenticated owner peer, separate image target and hard limit |
+| Unverified | Any other version | The compatibility command reports eligibility separately and exits with status 1 for unverified versions. DSH >=0.2.2-rc.5 can load the plugin subject to runtime API checks. |
 | Unsupported | Missing mandatory interfaces | Diagnostic fails or the adapter refuses registration |
 
 The matrix refers to Ubuntu x64 local testing with simulated identity and inference services. Experimental contracts can change. All listed versions use the current tool projection. Run `npm run inspect:dsh` to exercise the installed PTC transport. Check an arbitrary version without importing its code with `node src/plugin/cli.ts compatibility 0.3.0-alpha.1`.
@@ -61,7 +61,7 @@ Only SQLite busy and locked errors receive a second recording attempt, with a 50
 
 ## Candidate monitoring
 
-The DSH release watch runs Tuesday and Friday at 03:37 UTC. It checks npm distribution tags and versions newer than the latest qualified publication. The six most recent unlisted candidates run in separate Linux jobs. Dispatch an exact unlisted version to check an additional release. The workflow patches the package range and support map only in a disposable archive, runs synthetic contract, sign-in, agent, tool, browser and market probes, and writes a review recommendation. Review the first failed step on failure. The workflow cannot promote a version. Qualify Windows separately and update the matrix, package ranges and compatibility workflow together.
+The DSH release watch runs Tuesday and Friday at 03:37 UTC. It checks npm distribution tags and versions newer than the latest qualified publication. The six most recent unlisted candidates run in separate Linux jobs. Dispatch an exact unlisted version to check an additional release. The workflow patches the support map only in a disposable archive, runs synthetic contract, sign-in, agent, tool, browser and market probes, and writes a review recommendation. Review the first failed step on failure. The workflow cannot promote a version. Qualify Windows separately and update the test matrix after qualification.
 
 Run `node scripts/discover.mjs` to list candidates without installing them. The synthetic fixtures in `test/fixtures/responses.json` exercise wire parsing offline. They cannot detect changes that have not yet been represented by a fixture or the installed host.
 

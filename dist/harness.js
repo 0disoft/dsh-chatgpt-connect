@@ -1,4 +1,5 @@
-import hosts from "./hosts.json" with { type: "json" };
+import { matrix, hostRange } from "./host-policy.js";
+import satisfies from "semver/functions/satisfies.js";
 export const provider = "chatgpt-connect";
 export function attachmentService(source) {
     try {
@@ -10,7 +11,10 @@ export function attachmentService(source) {
         // Optional services may be unavailable while the host reloads.
     }
 }
-export const matrix = hosts;
+export { matrix };
+export function acceptsHost(version, range = hostRange) {
+    return satisfies(version, range, { includePrerelease: true });
+}
 export function support(version, interfacesAvailable = true) {
     if (!interfacesAvailable)
         return "unsupported";
@@ -85,5 +89,5 @@ export function inspectHarness(version, api, runtimeVersion = version) {
     return { version: version ?? "unknown", status };
 }
 export function supported(info) {
-    return info.status === "verified" || info.status === "experimental";
+    return info.status !== "unsupported" && acceptsHost(info.version);
 }

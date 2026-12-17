@@ -1,7 +1,8 @@
 import type { IncomingMessage } from "node:http";
 import type { LlmRuntime } from "@deepseek-ai/dsh-llm";
 import type { Attachments } from "./images.ts";
-import hosts from "./hosts.json" with { type: "json" };
+import { matrix, hostRange } from "./host-policy.ts";
+import satisfies from "semver/functions/satisfies.js";
 
 export const provider = "chatgpt-connect";
 export function attachmentService(source?: () => Attachments | undefined) {
@@ -12,7 +13,10 @@ export function attachmentService(source?: () => Attachments | undefined) {
     // Optional services may be unavailable while the host reloads.
   }
 }
-export const matrix = hosts;
+export { matrix };
+export function acceptsHost(version: string, range = hostRange) {
+  return satisfies(version, range, { includePrerelease: true });
+}
 export function support(version: string, interfacesAvailable = true) {
   if (!interfacesAvailable) return "unsupported";
   return Object.hasOwn(matrix, version)
@@ -115,5 +119,5 @@ export function inspectHarness(
 }
 export type HarnessReport = ReturnType<typeof inspectHarness>;
 export function supported(info: HarnessReport) {
-  return info.status === "verified" || info.status === "experimental";
+  return info.status !== "unsupported" && acceptsHost(info.version);
 }

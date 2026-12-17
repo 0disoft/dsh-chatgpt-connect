@@ -995,3 +995,29 @@ test("copy confirmation rejects changed mode, sections and catalog warnings with
   });
   assert.equal(p.history("dest").length, 1);
 });
+
+test("update checks accept open DSH ranges including future prereleases and retain the minimum", async () => {
+  const send = mock(release, { ...row, engines: { dsh: ">=0.2.2-rc.5" } });
+  for (const host of ["0.2.2-rc.5", "0.3.0-rc.2", "0.4.0-alpha.1", "3.0.0"])
+    assert.equal(
+      (await checkUpdate("0.18.0", host, send)).hostCompatible,
+      true,
+    );
+  assert.equal(
+    (await checkUpdate("0.18.0", "0.2.2-rc.4", send)).hostCompatible,
+    false,
+  );
+  assert.equal(
+    (await checkUpdate("0.18.0", "0.3.0-rc.2", mock())).hostCompatible,
+    false,
+  );
+  for (const dsh of ["*", ">=", ">=bad"])
+    await assert.rejects(
+      checkUpdate(
+        "0.18.0",
+        "0.3.0-rc.2",
+        mock(release, { ...row, engines: { dsh } }),
+      ),
+      /UPDATE_INVALID/,
+    );
+});

@@ -1,4 +1,4 @@
-import { matrix } from "../src/plugin/harness.ts";
+import { matrix } from "../src/plugin/host-policy.ts";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";

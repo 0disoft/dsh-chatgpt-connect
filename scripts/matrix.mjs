@@ -1,9 +1,8 @@
-import { matrix } from "../src/plugin/harness.ts";
+import { matrix, hostRange as range } from "../src/plugin/host-policy.ts";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
 const versions = Object.keys(matrix);
-const range = versions.join(" || ");
 const pkg = JSON.parse(readFileSync("package.json"));
 const lock = JSON.parse(readFileSync("package-lock.json"));
 const peer = "@deepseek-ai/dsh-llm";

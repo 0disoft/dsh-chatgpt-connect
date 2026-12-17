@@ -6,7 +6,13 @@ import { restoreFlags } from "./restore.ts";
 import { checkUpdate } from "./update.ts";
 import { backupLimit, readBackupFile, writeBackupFile } from "./backup.ts";
 import { csv } from "./export.ts";
-import { matrix, support, inspectHarness, supported } from "./harness.ts";
+import {
+  acceptsHost,
+  matrix,
+  support,
+  inspectHarness,
+  supported,
+} from "./harness.ts";
 import { preferences, recorder } from "./preferences.ts";
 import { hostRoot, moduleVersion } from "./platform.ts";
 import { openBrowser } from "./browser.ts";
@@ -116,7 +122,7 @@ async function diagnostics(command: string, args: string[], explicit?: string) {
     )
       throw Error("UNAVAILABLE");
     harness = { version: dsh.version, status: support(dsh.version) };
-    if (harness.status === "unverified") throw Error("UNAVAILABLE");
+    if (!acceptsHost(dsh.version)) throw Error("UNAVAILABLE");
     const llm = pathToFileURL(
       createRequire(path).resolve("@deepseek-ai/dsh-llm"),
     ).href;
@@ -308,7 +314,14 @@ async function main() {
     if (!args.length && !dir) throw Error("UNAVAILABLE");
     const version = args[0] ?? json(join(dir!, "package.json")).version;
     const status = support(version);
-    console.log(JSON.stringify({ version, status, matrix }));
+    console.log(
+      JSON.stringify({
+        version,
+        status,
+        eligible: acceptsHost(version),
+        matrix,
+      }),
+    );
     if (status === "unverified") process.exitCode = 1;
     return;
   }

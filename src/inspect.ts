@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
-import { inspectHarness, support } from "./plugin/harness.ts";
+import { acceptsHost, inspectHarness, support } from "./plugin/harness.ts";
 import assert from "node:assert/strict";
 
 const root = hostRoot()!;
@@ -20,7 +20,7 @@ function dep(path: string) {
 const harness = JSON.parse(
   readFileSync(resolve(root, "package.json"), "utf8"),
 ).version;
-assert.notEqual(support(harness), "unverified", "Unverified DSH version");
+assert.ok(acceptsHost(harness), "DSH version below minimum or invalid");
 const runtimePath = createRequire(resolve(root, "package.json")).resolve(
   "@deepseek-ai/dsh-llm",
 );
