@@ -286,8 +286,18 @@ function validateUsage(history: unknown, usage: boolean) {
         const outcome = String(row.outcome);
         const group = JSON.stringify([base, outcome]);
         const total = (stageCounts.get(group) ?? 0) + samples;
+        // First-event time overlaps time to first text, so bound it separately.
+        const first = "first:" + base;
+        const duration = "duration:" + base;
+        add(first, Number(row.first_ms));
+        add(duration, Number(row.text_ms) + Number(row.generation_ms));
         requireValid(
           total <= Number(parent[outcome]) &&
+            totals.get(first)! <= Number(parent.elapsed) &&
+            totals.get(duration)! <= Number(parent.elapsed) &&
+            (row.first_n !== 0 || row.first_ms === 0) &&
+            (row.text_n !== 0 ||
+              (row.text_ms === 0 && row.generation_ms === 0)) &&
             Number(row.first_n) <= samples &&
             Number(row.text_n) <= samples,
         );

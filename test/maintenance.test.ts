@@ -232,6 +232,10 @@ test("restore bounds timing and speed samples by the matching daily attempts", (
     { speed_daily: [{ ...speed, output: 3 }] },
     { speed_daily: [{ ...speed, ms: 111 }] },
     { stream_daily: [{ ...stream, text_n: 25 }] },
+    { stream_daily: [{ ...stream, first_n: 0 }] },
+    { stream_daily: [{ ...stream, text_n: 0 }] },
+    { stream_daily: [{ ...stream, first_ms: 111 }] },
+    { stream_daily: [{ ...stream, generation_ms: 101 }] },
     { stream_daily: [{ ...stream, first_n: 2 }] },
     { stream_daily: [{ ...stream, outcome: "failed" }] },
     { stream_daily: [stream, { ...stream, stage: "total" }] },
@@ -250,6 +254,32 @@ test("restore bounds timing and speed samples by the matching daily attempts", (
   assert.equal(model.requests, 2);
   assert.equal(model.textSamples, 1);
   assert.equal(model.speedSamples, 1);
+});
+
+test("restored stream durations share one daily elapsed total across outcomes", (t) => {
+  const { p } = setup(t);
+  p.record("work", "private-model", {
+    outcome: "cancelled",
+    stage: "total",
+    elapsedMs: 20,
+    firstMs: 3,
+    textMs: 5,
+  });
+  const file = p.backup("work", true);
+  p.restore("copy", file, true, true);
+  assert.equal(p.usage("copy").totals.elapsed, 130);
+  const row = file.usage!.stream_daily.find((r) => r.outcome === "cancelled");
+  assert.ok(row);
+  row.generation_ms = 16;
+  for (const apply of [false, true])
+    assert.throws(() => p.restore("copy", file, apply, true), /INVALID_BACKUP/);
+  assert.equal(
+    p
+      .backup("copy", true)
+      .usage?.stream_daily.find((r) => r.outcome === "cancelled")
+      ?.generation_ms,
+    15,
+  );
 });
 
 test("speed samples can equal both daily totals when text starts at zero", (t) => {
