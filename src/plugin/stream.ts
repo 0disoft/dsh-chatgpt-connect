@@ -143,7 +143,7 @@ export async function* decode(
           break;
         case "response.output_text.delta":
           if (ended.has(key)) invalid();
-          yield* append(key, event.delta);
+          for (const chunk of append(key, event.delta)) yield chunk;
           break;
         case "response.output_text.done":
           yield* close(key, event.text);
