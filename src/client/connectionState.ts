@@ -1,6 +1,14 @@
 import type { View } from "../plugin/contract.ts";
 import type { PanelAction } from "../plugin/contract.ts";
+export function selectedModel(state: View | undefined, chosen: string) {
+  return (
+    state?.models.find((m) => m.id === chosen) ??
+    state?.models.find((m) => m.id === state.prefs?.recent[0]) ??
+    state?.models[0]
+  );
+}
 type State = {
+  probeKind?: "text" | "tool";
   state?: View;
   report?: View["report"];
   busy: string;
@@ -37,6 +45,15 @@ export function transition(prev: State, event: Event): State {
     case "manage":
       return { ...prev, managing: event.value };
     case "chosen":
+      return {
+        ...prev,
+        chosen: event.value,
+        error: prev.error === "MISMATCH" ? "" : prev.error,
+        notice:
+          prev.notice === "verified" || prev.notice === "tool-verified"
+            ? ""
+            : prev.notice,
+      };
     case "query":
     case "notice":
       return { ...prev, [event.type]: event.value };
@@ -60,48 +77,54 @@ export function transition(prev: State, event: Event): State {
         data.connected !== prev.state?.connected ||
         op === "logout" ||
         op === "forget";
-      const probe =
-        prev.notice === "verified"
-          ? "text"
-          : prev.notice === "tool-verified"
+      const probeKind =
+        data.verified !== undefined
+          ? op === "test-tool"
             ? "tool"
-            : undefined;
+            : "text"
+          : prev.probeKind;
+      const selected = selectedModel(data, reset ? "" : prev.chosen);
+      const check = probeKind && selected?.checks?.[probeKind];
+      const currentProbe =
+        !reset &&
+        check &&
+        selected?.id === selectedModel(prev.state, prev.chosen)?.id &&
+        check.at === (data.checkedAt ?? prev.state?.checkedAt);
       const staleProbe =
-        probe &&
-        !data.models.some(
-          (m) =>
-            m.checks?.[probe]?.passed &&
-            m.checks[probe]?.at === prev.state?.checkedAt,
-        );
+        (prev.notice === "verified" || prev.notice === "tool-verified") &&
+        !(currentProbe && check.passed);
       const keep =
         quiet &&
         !reset &&
         !data.error &&
-        ["REVOCATION_UNCONFIRMED", "MISMATCH"].includes(prev.error);
+        (prev.error === "REVOCATION_UNCONFIRMED" ||
+          (prev.error === "MISMATCH" && currentProbe && !check.passed));
       return {
         ...prev,
         state:
           reset || data.checkedAt !== undefined
             ? data
             : { ...data, checkedAt: prev.state?.checkedAt },
+        probeKind: currentProbe ? probeKind : undefined,
         retrySeconds: data.retrySeconds,
         managing: prev.managing || op === "accounts",
         report: quiet && !reset ? prev.report : undefined,
         chosen: reset ? "" : prev.chosen,
         query: reset ? "" : prev.query,
-        notice: data.verified
-          ? op === "test-tool"
-            ? "tool-verified"
-            : "verified"
-          : op === "sync" && !data.error
-            ? "synced"
-            : reset || staleProbe
-              ? ""
-              : prev.notice,
+        notice:
+          data.verified && currentProbe && check.passed
+            ? op === "test-tool"
+              ? "tool-verified"
+              : "verified"
+            : op === "sync" && !data.error
+              ? "synced"
+              : reset || staleProbe
+                ? ""
+                : prev.notice,
         error:
           data.revoked === false
             ? "REVOCATION_UNCONFIRMED"
-            : data.verified === false
+            : data.verified === false && currentProbe && !check.passed
               ? "MISMATCH"
               : keep
                 ? prev.error

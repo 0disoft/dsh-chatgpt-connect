@@ -276,3 +276,61 @@ test("schema upgrades run once and reject unknown extensions without changing ro
     db.close();
   }
 });
+
+test("probe feedback follows the selected model and the exact check across panel refreshes", () => {
+  for (const op of ["test", "test-tool"] as const) {
+    const kind = op === "test" ? "text" : "tool";
+    for (const passed of [true, false]) {
+      const model = (id: string) => ({
+        id,
+        name: id,
+        efforts: [],
+        image: false,
+        checks: { [kind]: { at: 42, passed } },
+      });
+      const data = {
+        accountId: "work",
+        connected: true,
+        pending: false,
+        models: [model("a"), model("b")],
+        prefs: { alias: "", favorites: [], recent: ["a"] },
+      };
+      const checked = transition(
+        { ...initialState, state: data },
+        {
+          type: "result",
+          op,
+          quiet: false,
+          data: { ...data, verified: passed, checkedAt: 42 },
+        },
+      );
+      const poll = { type: "result", op: "local", quiet: true, data } as const;
+      const refreshed = transition(checked, poll);
+      assert.equal(refreshed.error, passed ? "" : "MISMATCH");
+      assert.equal(
+        refreshed.notice,
+        passed ? (op === "test" ? "verified" : "tool-verified") : "",
+      );
+      const manual = transition(refreshed, { type: "chosen", value: "b" });
+      for (const next of [
+        manual,
+        transition(manual, poll),
+        transition(refreshed, {
+          ...poll,
+          data: { ...data, prefs: { ...data.prefs, recent: ["b"] } },
+        }),
+        transition(refreshed, {
+          ...poll,
+          data: {
+            ...data,
+            models: [{ ...model("a"), checks: {} }, model("b")],
+          },
+        }),
+      ]) {
+        assert.equal(next.notice, "");
+        assert.equal(next.error, "");
+      }
+      assert.deepEqual(manual.state?.models, data.models);
+    }
+  }
+});

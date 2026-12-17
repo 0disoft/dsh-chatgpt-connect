@@ -1,3 +1,4 @@
+import { selectedModel } from "./connectionState.ts";
 import { useMemo } from "react";
 import { rankModels, type View } from "../plugin/contract.ts";
 export function useModelList(
@@ -7,13 +8,7 @@ export function useModelList(
 ) {
   const models = state?.models,
     prefs = state?.prefs;
-  const selected = useMemo(
-    () =>
-      models?.find((m) => m.id === chosen) ??
-      models?.find((m) => m.id === prefs?.recent[0]) ??
-      models?.[0],
-    [models, chosen, prefs],
-  );
+  const selected = useMemo(() => selectedModel(state, chosen), [state, chosen]);
   const ordered = useMemo(
     () =>
       rankModels(
