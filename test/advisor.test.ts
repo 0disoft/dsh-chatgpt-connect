@@ -146,6 +146,39 @@ test("shared daily reservations, per-turn cutoff, idempotent totals and midnight
   assert.equal(other.advisorReport("work", tomorrow).week.calls, 0);
   assert.deepEqual(other.advisorReport("work", tomorrow).policy, limits);
 });
+test("unfinished reviews release the token gate at 90 seconds but still count toward daily calls", (t) => {
+  const { prefs, dir } = enabled(t);
+  const other = preferences(dir);
+  const start = Date.UTC(2026, 11, 17, 12);
+  const expires = start + 90_000;
+  prefs.advisorPolicy("work", "astra", JSON.stringify(limits));
+  const first = prefs.reserveReview("work", selected, 0, start);
+  assert.ok(first.ticket);
+  assert.equal(
+    other.reserveReview("work", selected, 0, expires - 1).reason,
+    "pending",
+  );
+  assert.equal(other.advisorReport("work", expires - 1).today.pending, 1);
+  const expired = other.advisorReport("work", expires).today;
+  assert.equal(expired.pending, 0);
+  assert.equal(expired.calls, 1);
+  assert.equal(expired.missing, 1);
+
+  const next = other.reserveReview("work", selected, 0, expires);
+  assert.ok(next.ticket);
+  assert.notEqual(next.ticket.request, first.ticket.request);
+  other.finishReview("work", next.ticket, {
+    success: true,
+    elapsed: 10,
+    tokens: { inputTokens: 2, outputTokens: 1 },
+  });
+  assert.equal(prefs.advisorReport("work", expires + 10).today.calls, 2);
+  assert.equal(
+    prefs.reserveReview("work", selected, 0, expires + 10).reason,
+    "calls",
+  );
+});
+
 test("attempts without reported tokens still consume the daily request limit across profiles", (t) => {
   const { prefs, dir } = enabled(t);
   prefs.advisorPolicy(
