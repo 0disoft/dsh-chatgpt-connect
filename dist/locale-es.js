@@ -1,4 +1,8 @@
 export default {
+    "advisor.title": "Modo asesor",
+    "advisor.off": "Desactivado",
+    "advisor.hint": "DeepSeek diseña e implementa. Un asesor revisa el plan antes de los cambios. Marca un modelo favorito abajo.",
+    "advisor.confirm": "¿Enviar el plan de DeepSeek a OpenAI en todos los perfiles que usan este registro? Puede incluir código o detalles de la tarea y consume cuota.",
     "transfer.reloadList": "Volver a cargar cuentas e historial de restauración",
     "transfer.title": "Copia y restauración de ajustes",
     "transfer.download": "Descargar copia",

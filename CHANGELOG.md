@@ -1,5 +1,10 @@
 # Changes
 
+## 0.33.0
+
+- Add opt-in Advisor Mode for primary DeepSeek agents. Choose a starred ChatGPT model to review a plan before tool-based implementation in Native and PTC mode.
+- Keep review requests separate from the main conversation and tool definitions. Return feedback to DeepSeek for the final decision. Block implementation when review fails.
+
 ## 0.32.2
 
 - Show only available favorites in the chat picker. Star models in Settings → ChatGPT to add them. Keep the full catalog in settings and preserve existing model selections.

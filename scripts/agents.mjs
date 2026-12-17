@@ -4,12 +4,12 @@ import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const textResult = (text) => ({
+export const textResult = (text) => ({
   type: "message",
   role: "assistant",
   content: [{ type: "output_text", text }],
 });
-function response(item) {
+export function response(item) {
   const events = [];
   if (item.type === "function_call") {
     const { arguments: args } = item;
@@ -211,4 +211,109 @@ export function fixture(ptc) {
     }
   }
   return { request, run };
+}
+
+// Only in the disposable smoke profile. The real DeepSeek API-key adapter
+// is disabled here. Drive the actual agent loop without contacting a provider.
+export async function advisorProbe(ctx, ptc) {
+  const { ConnectAdapter } =
+    await import("./node_modules/@0disoft/dsh-chatgpt-connect/dist/index.js");
+  const { decode } =
+    await import("./node_modules/@0disoft/dsh-chatgpt-connect/dist/stream.js");
+  const { existsSync } = await import("node:fs");
+  const provider = ptc ? "deepseek-account" : "deepseek-official",
+    model = "deepseek-v4.1-flash";
+  const cwd = resolve(process.cwd(), "advisor-" + randomUUID());
+  mkdirSync(cwd, { recursive: true });
+  const file_path = "reviewed.txt";
+  const calls = [
+    ["write", { file_path, content: "too early" }],
+    ["request_advice", { plan: "Create a file and check its contents." }],
+    ["write", { file_path, content: "reviewed" }],
+    null,
+    ["write", { file_path, content: "new turn" }],
+    ["request_advice", { plan: "Create a file and check its contents." }],
+    ["request_advice", { plan: "Create a file and check its contents." }],
+    ["write", { file_path, content: "failed review" }],
+  ];
+  let n = 0;
+  const observations = [];
+  class Main extends ConnectAdapter {
+    providerInfo() {
+      return { id: provider, name: "Fixture DeepSeek" };
+    }
+    async listModels() {
+      return [await this.resolveModel()];
+    }
+    async resolveModel() {
+      return { provider, id: model, name: "Flash fixture" };
+    }
+    async prepareCall() {
+      return {
+        model: await this.resolveModel(),
+        stream: (options) => this.stream(options),
+      };
+    }
+    async *stream(options) {
+      observations.push(JSON.stringify(options.messages));
+      const i = n++;
+      if (i === 1 || i === 2)
+        assert.equal(existsSync(resolve(cwd, file_path)), false);
+      if (!calls[i])
+        return yield* decode(response(textResult("done")), options.signal);
+      const [name, args] = calls[i];
+      const invoke = "await tools." + name + "(" + JSON.stringify(args) + ")";
+      const program = options.tools
+        .find((t) => t.name === "run_code")
+        ?.description.includes("inspect(...values)")
+        ? "inspect(" + invoke + ")"
+        : "return " + invoke;
+      yield* decode(
+        response({
+          type: "function_call",
+          id: "fc_adv" + i,
+          call_id: "call_adv" + i,
+          status: "completed",
+          name: ptc ? "run_code" : name,
+          arguments: JSON.stringify(
+            ptc ? { code: program, description: "Check " + name } : args,
+          ),
+        }),
+        options.signal,
+        options.tools,
+      );
+    }
+  }
+  ctx.llm.registerAdapter([provider], new Main());
+  const handle = await ctx.agents.create({
+    sessionId: "session-" + randomUUID(),
+    meta: { cwd },
+    agentOptions: { provider, model },
+  });
+  try {
+    handle.agent.followup({
+      id: randomUUID(),
+      role: "user",
+      source: { kind: "user" },
+      content: [{ type: "text", text: "LOCAL_ONLY_REQUEST" }],
+    });
+    await handle.agent.whenIdle();
+    assert.match(observations[0] ?? "", /Advisor Mode/);
+    assert.match(observations[1] ?? "", /request_advice/);
+    assert.match(observations[2] ?? "", /REVIEW_FIXTURE_OK/);
+    assert.equal(readFileSync(resolve(cwd, file_path), "utf8"), "reviewed");
+    handle.agent.followup({
+      id: randomUUID(),
+      role: "user",
+      source: { kind: "user" },
+      content: [{ type: "text", text: "SECOND_TASK" }],
+    });
+    await handle.agent.whenIdle();
+    assert.equal(n, 9);
+    assert.match(observations[6], /Advisor review unavailable/);
+    assert.equal(readFileSync(resolve(cwd, file_path), "utf8"), "reviewed");
+    console.log("PASS advisor");
+  } finally {
+    await handle.dispose();
+  }
 }

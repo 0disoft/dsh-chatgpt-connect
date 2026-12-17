@@ -365,12 +365,38 @@ try {
     .filter({ hasText: "업무용" })
     .getByText(/d•••@example.com/)
     .waitFor();
+  const advisor = page.getByRole("combobox", {
+    name: "Advisor Mode",
+    exact: true,
+  });
+  assert.ok(await advisor.isDisabled());
   await click("Favorite GPT-6.3 Sol");
   await page.waitForSelector('.cg-star[aria-pressed="true"]');
   assert.equal(
     await page.locator(".cg-list b").first().textContent(),
     "GPT-6.3 Sol",
   );
+  assert.deepEqual(await advisor.locator("option").allTextContents(), [
+    "Off",
+    "GPT-6.3 Sol",
+  ]);
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await advisor.selectOption("gpt-6.3-sol");
+  assert.equal(await advisor.inputValue(), "");
+  page.once("dialog", (dialog) => dialog.accept());
+  await advisor.selectOption("gpt-6.3-sol");
+  await page.waitForFunction(
+    () =>
+      document.querySelector('select[aria-label="Advisor Mode"]')?.value ===
+      "gpt-6.3-sol",
+  );
+  assert.equal(preferences(dir).advisor("work").model, "gpt-6.3-sol");
+  await advisor.selectOption("");
+  await page.waitForFunction(
+    () =>
+      document.querySelector('select[aria-label="Advisor Mode"]')?.value === "",
+  );
+  assert.equal(preferences(dir).advisor("work"), undefined);
   const row = page.locator(".cg-list > div").first();
   await row.getByText(/Images/).waitFor();
   assert.equal(await page.locator(".cg-list form").count(), 0);

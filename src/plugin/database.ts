@@ -73,10 +73,10 @@ function migrate(db: DatabaseSync) {
     // Additive tables leave the version marker readable by older profiles.
     const installed = db
       .prepare(
-        "SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name IN ('model_checks','workload_daily','preset_requirements','restore_history')",
+        "SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name IN ('model_checks','workload_daily','preset_requirements','restore_history','advisor')",
       )
       .get()?.n;
-    return installed === 4 ? 5 : 2;
+    return installed === 5 ? 5 : 2;
   }
   if (current() === 5) return;
   transaction(db, () => {
@@ -103,6 +103,11 @@ INSERT INTO connect_schema VALUES(2);`,
         `CREATE TABLE IF NOT EXISTS preset_requirements(
       id TEXT,name TEXT,requirements TEXT NOT NULL,PRIMARY KEY(id,name),
       FOREIGN KEY(id,name) REFERENCES model_presets(id,name) ON DELETE CASCADE) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS advisor(id TEXT PRIMARY KEY,model TEXT NOT NULL,scope TEXT NOT NULL) WITHOUT ROWID;
+    CREATE TRIGGER IF NOT EXISTS advisor_insert AFTER INSERT ON prefs BEGIN
+      DELETE FROM advisor WHERE id=NEW.id AND model NOT IN (SELECT value FROM json_each(NEW.favorites)); END;
+    CREATE TRIGGER IF NOT EXISTS advisor_update AFTER UPDATE OF favorites ON prefs BEGIN
+      DELETE FROM advisor WHERE id=NEW.id AND model NOT IN (SELECT value FROM json_each(NEW.favorites)); END;
     CREATE TABLE IF NOT EXISTS restore_history(
       seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL,at INTEGER NOT NULL,
       sections TEXT NOT NULL,mode TEXT NOT NULL,prior TEXT NOT NULL,digest TEXT NOT NULL);

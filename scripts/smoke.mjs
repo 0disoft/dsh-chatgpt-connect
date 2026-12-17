@@ -90,6 +90,9 @@ try {
           ? `- id: chatgpt-connect\n  config:\n    mode: profile\n    accountId: work\n- id: ${executor}-native\n  disabled: true\n- id: ${executor}-ptc\n  disabled: false\n`
           : "") +
         "- id: session-title-llm\n  disabled: true\n" +
+        (process.env.TEST_KEYRING === "1" && (ptc || mode === "account")
+          ? `- id: ${ptc ? "llm-deepseek-account" : "llm-deepseek"}\n  disabled: true\n`
+          : "") +
         observer,
     );
     writeFileSync(join(profile, "expected"), ptc ? "account" : mode);
@@ -111,8 +114,9 @@ try {
     if ((ptc || mode === "account") && process.env.TEST_KEYRING === "1") {
       assert.ok(output.includes("PASS signed session"));
       assert.ok(output.includes("PASS agent loop"));
+      assert.ok(output.includes("PASS advisor"));
       console.log(
-        "Harness file edit, shell, child activation, task claim and completion passed",
+        "Harness advisor gate, file edit, shell, child activation, task claim and completion passed",
       );
     }
     console.log("Harness profile passed:", mode);

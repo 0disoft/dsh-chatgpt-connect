@@ -39,6 +39,41 @@ export function Models({
       {" "}
       {active && (
         <>
+          <section className="cg-card">
+            <label className="cg-row">
+              <strong>{t("advisor.title")}</strong>
+              <select
+                aria-label={t("advisor.title")}
+                disabled={
+                  disabled || (!state.advisor && !state.prefs?.favorites.length)
+                }
+                value={state.advisor ?? ""}
+                onChange={(event) => {
+                  const next = event.currentTarget.value;
+                  if (!next && state.advisor)
+                    void run("advisor-off", false, state.advisor);
+                  else if (next && window.confirm(t("advisor.confirm")))
+                    void run("advise", false, next);
+                }}
+              >
+                <option value="">{t("advisor.off")}</option>
+                {state.advisor &&
+                  !state.models.some((m) => m.id === state.advisor) && (
+                    <option value={state.advisor}>
+                      {state.advisor} · {t("account.unavailable")}
+                    </option>
+                  )}
+                {state.models
+                  .filter((m) => state.prefs?.favorites.includes(m.id))
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <p className="cg-muted">{t("advisor.hint")}</p>
+          </section>
           <div className="cg-row">
             <strong>
               {t("models.title")} · {state.models.length}

@@ -32,6 +32,7 @@ export interface View {
   presets?: import("./operations.ts").Preset[];
   changes?: import("./operations.ts").Changes;
   accountId?: string;
+  advisor?: string;
   prefs?: Preferences;
   accounts?: {
     id: string;
@@ -101,6 +102,8 @@ const actions = {
   preset: { target: "model", value: "label" },
   "delete-preset": { target: "model", value: "label" },
   budget: { target: "period", value: "label" },
+  advise: { target: "model" },
+  "advisor-off": { target: "model" },
   favorite: { target: "model" },
   unfavorite: { target: "model" },
   recent: { target: "model" },
@@ -369,6 +372,8 @@ export function domainCommand({
         modelId: model,
         options: settings,
       } as const;
+    case "advise":
+    case "advisor-off":
     case "favorite":
     case "unfavorite":
     case "recent":

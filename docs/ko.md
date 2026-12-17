@@ -11,6 +11,16 @@ dsh-chatgpt-connect --help --lang ko
 
 DeepSeek Harness에서 ChatGPT 계정을 브라우저로 연결해 모델을 선택하는 독립 플러그인입니다. 워크스페이스 정책과 플랜에 따라 사용 가능한 모델이 달라집니다.
 
+## 어드바이저 모드
+
+1. 채팅에서 DeepSeek을 선택합니다. 예를 들어 DeepSeek V4.1 Flash를 그대로 사용합니다.
+2. 설정 → ChatGPT에서 GPT-6.3 Astra 등 사용할 조언자 모델 옆의 ☆를 누릅니다.
+3. 어드바이저 모드에서 해당 모델을 선택하고 전송에 동의합니다. 기본값은 꺼짐이며 같은 계정 등록을 쓰는 모든 프로필에 적용됩니다. 끄거나 별표를 해제하면 연결이 풀립니다.
+
+DeepSeek 계정 및 공식 API 경로의 메인 에이전트가 설계와 구현을 맡습니다. 일반 질문은 바로 답할 수 있습니다. 파일 읽기와 검색은 허용하고, 셸 실행·파일 변경·작업 위임 등은 `request_advice`로 계획을 제출하고 다음 단계에서 피드백을 받은 뒤 진행합니다. 일반 모드와 PTC 모드 모두 적용됩니다. 검토 실패 시 해당 턴의 변경은 차단됩니다. 새 턴에서 다시 시도하거나 모드를 끌 수 있습니다.
+
+OpenAI에는 검토 지시와 DeepSeek이 작성한 계획(최대 8,000자)을 보냅니다. 계획에 작업 내용이나 코드가 포함될 수 있으므로 공유 가능한 프로젝트에서 사용하세요. 조언자에게 도구 권한은 제공하지 않습니다. 검토는 플랜 사용량을 소비하며 지원하는 모델에서는 Medium 추론을 사용합니다. 피드백은 DeepSeek 대화에 기록됩니다.
+
 ## 처음 연결하기
 
 연결 가이드는 현재 단계에 따라 로그인, 동기화 또는 응답 검사 버튼으로 이동합니다. 진단 실행은 추론 요청 없이 하네스, 공급자 등록 및 키링 상태를 확인합니다. 모델이 준비되면 가이드가 접힙니다. 기본 `openai-codex` 경로에는 별도의 설정이 필요합니다. 계정 목록을 열어 둔 상태는 해당 탭에만 기억하며 설정을 다시 열면 현재 프로필을 조회합니다.
@@ -20,7 +30,7 @@ DeepSeek Harness에서 ChatGPT 계정을 브라우저로 연결해 모델을 선
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.32.2.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.33.0.tgz"
 dsh web --host 127.0.0.1 --port 3081
 ```
 
@@ -50,8 +60,8 @@ dsh web --host 127.0.0.1 --port 3081
 PowerShell에서 설치 파일의 SHA256을 확인한 뒤 설치합니다. 설치한 프로필의 CLI에서 `login --browser`를 실행하면 기본 브라우저를 엽니다. Windows 실기기 검증은 아직 진행 전입니다.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.32.2.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.32.2.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.33.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.33.0.tgz"
 ```
 
 긴 인증 정보는 암호화한 뒤 자격 증명 관리자에 나눠 저장합니다. 이전 버전은 이 형식을 읽지 못하므로 다운그레이드하기 전에 현재 버전에서 로그아웃하세요. 삭제된 계정을 가리키던 CLI는 자동으로 다른 계정을 사용하지 않습니다. `account use <id>`로 계정을 선택하거나 `account reset`으로 프로필 기본값을 사용하세요.

@@ -40,6 +40,8 @@ const actions = {
     preset: { target: "model", value: "label" },
     "delete-preset": { target: "model", value: "label" },
     budget: { target: "period", value: "label" },
+    advise: { target: "model" },
+    "advisor-off": { target: "model" },
     favorite: { target: "model" },
     unfavorite: { target: "model" },
     recent: { target: "model" },
@@ -232,6 +234,8 @@ export function domainCommand({ op, model, target, label, settings, since, check
                 modelId: model,
                 options: settings,
             };
+        case "advise":
+        case "advisor-off":
         case "favorite":
         case "unfavorite":
         case "recent":

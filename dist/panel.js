@@ -32,6 +32,8 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
         catalog.clear();
         if (panel && op === "forget")
             prefs.forget(panel.id);
+        else if (panel)
+            prefs.setAdvisor(panel.id);
         return {
             connected: false,
             pending: flow.pending,

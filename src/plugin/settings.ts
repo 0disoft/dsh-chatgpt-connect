@@ -112,6 +112,15 @@ export async function updateModel(
 ) {
   const { op, modelId: model } = command;
   if (!model) throw Error("UNKNOWN_MODEL");
+  if (op === "advisor-off") {
+    prefs.setAdvisor(panel.id);
+    return;
+  }
+  if (op === "advise") {
+    const { auth } = await catalog.resolve(model, signal, true);
+    prefs.setAdvisor(panel.id, { model, scope: auth.scope });
+    return;
+  }
   if (op === "delete-preset") {
     prefs.preset(panel.id, command.name, model);
     return;

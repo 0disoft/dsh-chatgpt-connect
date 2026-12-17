@@ -1,4 +1,11 @@
 export default {
+  "advisor.title": "顾问模式",
+  "advisor.off": "关闭",
+  "advisor.hint":
+    "DeepSeek 负责设计和实现。顾问在修改前审查方案。请先在下方收藏模型。",
+  "advisor.confirm":
+    "要为使用此账号配置的所有配置文件启用吗？DeepSeek 编写的方案将发送给 OpenAI，可能包含任务详情或代码，并消耗套餐额度。",
+
   "transfer.reloadList": "重新加载账户和恢复历史",
   "transfer.title": "设置备份与恢复",
   "transfer.download": "下载备份",

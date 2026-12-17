@@ -1,3 +1,4 @@
+import { registerAdvisor } from "./advisor.js";
 import { rankModels } from "./contract.js";
 import { priceImages, target } from "./images.js";
 import { preferences, recorder } from "./preferences.js";
@@ -139,6 +140,7 @@ export function apply(ctx, config = {}) {
     if (config.mode === "mock" || config.mode === "disconnected")
         return;
     const prefs = preferences(undefined, true);
+    ctx.inject?.(["tools"], (child) => registerAdvisor(child, prefs, binding.accountId, catalog));
     const version = moduleVersion(import.meta.resolve("@deepseek-ai/dsh-llm"), "@deepseek-ai/dsh-llm");
     if (version)
         catalog.checks.store = prefs.probeStore(binding.accountId, version);

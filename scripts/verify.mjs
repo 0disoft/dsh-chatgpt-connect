@@ -1,5 +1,5 @@
 // Loaded only in the disposable CLI process created by smoke.mjs.
-import { fixture } from "./agents.mjs";
+import { fixture, advisorProbe, response, textResult } from "./agents.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 export const inject = ["llm", "authorization", "agents", "agentTeams"];
@@ -111,7 +111,9 @@ async function signedSession(ctx, key) {
   let params, callback;
   const calls = [];
   const agents = fixture(process.env.PTC_PROBE === "1");
-  let testing = false;
+  let testing = false,
+    advising = false,
+    reviews = 0;
   globalThis.fetch = async (url, init) => {
     const target = new URL(url);
     if (target.origin === "https://api.openai.com") {
@@ -137,6 +139,21 @@ async function signedSession(ctx, key) {
         });
       }
       assert.equal(target.pathname, "/v1/responses");
+      if (advising) {
+        const body = JSON.parse(init.body);
+        assert.equal(body.input.length, 2);
+        assert.equal(body.model, "gpt-6.3-astra");
+        assert.equal(body.reasoning.effort, "medium");
+        assert.equal(body.input[0].role, "developer");
+        assert.equal(
+          body.input[1].content,
+          "Create a file and check its contents.",
+        );
+        assert.ok(!init.body.includes("LOCAL_ONLY_REQUEST"));
+        reviews++;
+        if (reviews === 2) return response(textResult(""));
+        return response(textResult("REVIEW_FIXTURE_OK"));
+      }
       if (testing) return agents.request(JSON.parse(init.body));
       calls.push("responses");
       const body = JSON.parse(init.body);
@@ -308,7 +325,14 @@ async function signedSession(ctx, key) {
     testing = true;
     await agents.run(ctx);
     testing = false;
+    const session = await client.session();
+    prefs.setAdvisor(id, { model: "gpt-6.3-astra", scope: session.scope });
+    advising = true;
+    await advisorProbe(ctx, process.env.PTC_PROBE === "1");
+    advising = false;
+    assert.equal(reviews, 2);
     prefs.favorite(id, "gpt-6.3-astra", false);
+    assert.equal(prefs.advisor(id), undefined);
     assert.deepEqual(await ctx.llm.listModels(provider), []);
     assert.equal((await client.logout(true)).revoked, true);
     assert.equal(await store.read(), null);

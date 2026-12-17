@@ -389,6 +389,7 @@ async function runSession(
   else {
     const result = await session.logout(command === "forget");
     if (command === "forget") prefs.forget(binding.accountId);
+    else prefs.setAdvisor(binding.accountId);
     console.log(JSON.stringify(result));
     if (result.revoked === false) {
       console.error(t("cli.revoke"));

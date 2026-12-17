@@ -30,6 +30,8 @@ test("all settings headers decode into the expected domain without generic wire 
       doctor: ["diagnostics"],
       configure: ["modelSettings", "a/b", '{"context":100}'],
       repair: ["modelSettings", "a/b"],
+      advise: ["modelSettings", "a/b"],
+      "advisor-off": ["modelSettings", "a/b"],
       favorite: ["modelSettings", "a/b"],
       unfavorite: ["modelSettings", "a/b"],
       recent: ["modelSettings", "a/b"],

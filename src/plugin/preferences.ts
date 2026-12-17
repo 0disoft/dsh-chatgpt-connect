@@ -70,6 +70,35 @@ export function preferences(dir?: string, persistent = false) {
   };
   return {
     close,
+    advisor: (id: string) =>
+      use((db) => {
+        const row = db
+          .prepare("SELECT model,scope FROM advisor WHERE id=?")
+          .get(slotId(id));
+        if (
+          typeof row?.model === "string" &&
+          typeof row.scope === "string" &&
+          read(db, id).favorites.includes(row.model)
+        )
+          return { model: row.model, scope: row.scope };
+      }),
+    setAdvisor: (id: string, choice?: { model: string; scope: string }) =>
+      use((db) =>
+        transaction(db, () => {
+          slotId(id);
+          if (choice) {
+            if (!read(db, id).favorites.includes(choice.model))
+              throw Error("UNKNOWN_MODEL");
+            db.prepare(
+              "INSERT OR REPLACE INTO advisor(id,model,scope) VALUES(?,?,?)",
+            ).run(id, choice.model, choice.scope);
+          } else if (
+            !db.prepare("DELETE FROM advisor WHERE id=?").run(id).changes
+          )
+            return;
+          ops.bump(db, id);
+        }),
+      ),
     history: (id: string) =>
       use((db) => transaction(db, () => history(db, slotId(id)))),
     transfer: (
@@ -317,6 +346,7 @@ export function preferences(dir?: string, persistent = false) {
             .run(slotId(id)).changes;
           let removedOther = false;
           for (const table of [
+            "advisor",
             "restore_history",
             "local_limits",
             "model_presets",

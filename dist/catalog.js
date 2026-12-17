@@ -15,6 +15,9 @@ export class Catalog {
     cache = new CatalogCache();
     identity;
     send;
+    async registrationScope(signal) {
+        return this.identity.scope ?? (await observe(this.identity.credentials(), signal))?.scope;
+    }
     get updated() {
         return this.cache.updated;
     }

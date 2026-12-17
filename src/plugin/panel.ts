@@ -65,6 +65,7 @@ export function controls(
     } else result = await (await manager()).logout(op === "forget");
     catalog.clear();
     if (panel && op === "forget") prefs.forget(panel.id);
+    else if(panel)prefs.setAdvisor(panel.id);
     return {
       connected: false,
       pending: flow.pending,

@@ -1,4 +1,11 @@
 export default {
+  "advisor.title": "Advisor Mode",
+  "advisor.off": "Off",
+  "advisor.hint":
+    "DeepSeek designs and implements. A starred advisor reviews the plan before changes. Star a model below to make it available.",
+  "advisor.confirm":
+    "Send DeepSeek’s plan to OpenAI across all profiles sharing this registration? Plans may contain task details or code and use your plan allowance.",
+
   "transfer.reloadList": "Reload accounts and restore history",
   "transfer.title": "Settings backup and restore",
   "transfer.download": "Download backup",

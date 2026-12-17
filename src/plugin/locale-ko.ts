@@ -1,4 +1,11 @@
 export default {
+  "advisor.title": "어드바이저 모드",
+  "advisor.off": "꺼짐",
+  "advisor.hint":
+    "DeepSeek이 설계와 구현을 주도합니다. 변경 전 선택한 조언자가 계획을 검토합니다. 먼저 모델에 ☆를 눌러 즐겨찾기에 추가하세요.",
+  "advisor.confirm":
+    "같은 계정 등록을 쓰는 모든 프로필에서 DeepSeek이 작성한 계획을 OpenAI로 전송합니다. 작업 내용이나 코드가 포함될 수 있고 플랜 사용량이 차감됩니다. 켤까요?",
+
   "transfer.reloadList": "계정 목록과 복원 이력 다시 불러오기",
   "transfer.title": "설정 백업 및 복원",
   "transfer.download": "백업 다운로드",

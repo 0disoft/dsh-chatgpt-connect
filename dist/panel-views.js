@@ -33,6 +33,11 @@ export function panelViews(auth, catalog, manager, registered, flow, prefs, pane
             base.checkContext = catalog.checks.context;
             if (!result.auth)
                 return { connected: false, pending, models: [] };
+            if (panel) {
+                const choice = prefs.advisor(panel.id);
+                if (choice?.scope === result.auth.scope)
+                    base.advisor = choice.model;
+            }
             Object.assign(base, modelView(catalog, prefs, panel, result.models));
             base.updated = catalog.updated;
             if (catalog.stale)

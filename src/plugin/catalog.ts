@@ -26,6 +26,9 @@ export class Catalog {
   private readonly cache = new CatalogCache();
   private readonly identity: CatalogSession;
   readonly send: typeof fetch;
+  async registrationScope(signal:AbortSignal){
+    return this.identity.scope ?? (await observe(this.identity.credentials(),signal))?.scope;
+  }
   get updated() {
     return this.cache.updated;
   }

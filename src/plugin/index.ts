@@ -1,3 +1,4 @@
+import { registerAdvisor, type AdvisorHost } from "./advisor.ts";
 import { rankModels } from "./contract.ts";
 import { type Attachments, priceImages, target } from "./images.ts";
 import { preferences, recorder } from "./preferences.ts";
@@ -26,7 +27,10 @@ type Host = {
   get?: (key: "attachments") => Attachments | undefined;
   llm?: Partial<Registry>;
   emit?: (event: "llm/models-updated", provider: string) => void;
-  inject?: (services: string[], callback: (ctx: WebContext) => void) => void;
+  inject?: {
+    (services: ["tools"], callback: (ctx: AdvisorHost) => void): void;
+    (services: string[], callback: (ctx: WebContext) => void): void;
+  };
   effect?: (fn: () => () => void) => unknown;
   logger: { warn: (message: string) => void };
 };
@@ -182,6 +186,9 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
 
   if (config.mode === "mock" || config.mode === "disconnected") return;
   const prefs = preferences(undefined, true);
+  ctx.inject?.(["tools"], (child) =>
+    registerAdvisor(child, prefs, binding.accountId, catalog),
+  );
   const version = moduleVersion(
     import.meta.resolve("@deepseek-ai/dsh-llm"),
     "@deepseek-ai/dsh-llm",
