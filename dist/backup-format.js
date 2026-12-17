@@ -206,7 +206,9 @@ function validateUsage(history, usage) {
             else if (table === "speed_daily") {
                 requireValid(samples <= Number(parent.completed) &&
                     samples <= Number(parent.reported) &&
-                    Number(row.ms) > 0);
+                    Number(row.output) <= Number(parent.output) &&
+                    Number(row.ms) > 0 &&
+                    Number(row.ms) <= Number(parent.elapsed));
             }
             else {
                 // Stages partition attempts of the same outcome. Older versions

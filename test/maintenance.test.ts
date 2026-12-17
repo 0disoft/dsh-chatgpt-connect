@@ -229,6 +229,8 @@ test("restore bounds timing and speed samples by the matching daily attempts", (
   const [speed] = usage.speed_daily;
   for (const change of [
     { speed_daily: [{ ...speed, n: 50 }] },
+    { speed_daily: [{ ...speed, output: 3 }] },
+    { speed_daily: [{ ...speed, ms: 111 }] },
     { stream_daily: [{ ...stream, text_n: 25 }] },
     { stream_daily: [{ ...stream, first_n: 2 }] },
     { stream_daily: [{ ...stream, outcome: "failed" }] },
@@ -248,6 +250,19 @@ test("restore bounds timing and speed samples by the matching daily attempts", (
   assert.equal(model.requests, 2);
   assert.equal(model.textSamples, 1);
   assert.equal(model.speedSamples, 1);
+});
+
+test("speed samples can equal both daily totals when text starts at zero", (t) => {
+  const { p } = setup(t);
+  p.record("source", "model", {
+    outcome: "completed",
+    textMs: 0,
+    elapsedMs: 100,
+    tokens: { inputTokens: 8, outputTokens: 2 },
+  });
+  const file = p.backup("source", true);
+  p.restore("dest", file, true, true);
+  assert.equal(p.usage("dest").models[0].tps, 20);
 });
 
 test("CLI restore rejects malformed UTF-8 before decoding or writing settings", (t) => {
