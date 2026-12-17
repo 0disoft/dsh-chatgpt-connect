@@ -105,3 +105,13 @@ test("a matched pair stays pending across later results in the same step", () =>
   assert.equal(flow.take(true), "implementation");
   assert.equal(flow.take(true), undefined);
 });
+test("matching failures ignore JSON field order but preserve array order and values", () => {
+  const flow = new FollowUps({ onRepeat: true });
+  flow.observe("lookup", { filters: { path: "a", ids: [1, 2] } }, missing);
+  flow.observe("lookup", { filters: { path: "a", ids: [2, 1] } }, missing);
+  assert.equal(flow.take(false), undefined);
+  flow.observe("lookup", { filters: { path: "b", ids: [2, 1] } }, missing);
+  assert.equal(flow.take(false), undefined);
+  flow.observe("lookup", { filters: { ids: [2, 1], path: "b" } }, missing);
+  assert.equal(flow.take(false), "diagnosis");
+});

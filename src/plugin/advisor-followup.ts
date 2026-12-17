@@ -32,6 +32,12 @@ function field(value: unknown, key: string): unknown {
   if (!value || typeof value !== "object") return;
   return Object.getOwnPropertyDescriptor(value, key)?.value;
 }
+function orderedFields(_key: string, value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
+}
 function failure(name: string, args: unknown, result: Outcome) {
   const command = field(args, "command");
   const exit = field(result.value, "exitCode");
@@ -45,7 +51,12 @@ function failure(name: string, args: unknown, result: Outcome) {
   if (status === undefined) return;
   // Keep a fingerprint only. Neither arguments nor tool output are copied into review requests.
   return createHash("sha256")
-    .update(JSON.stringify([name, shell.has(name) ? command : args, status]))
+    .update(
+      JSON.stringify(
+        [name, shell.has(name) ? command : args, status],
+        orderedFields,
+      ),
+    )
     .digest("hex");
 }
 export class FollowUps {
