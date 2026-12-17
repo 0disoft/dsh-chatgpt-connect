@@ -226,6 +226,8 @@ function validateUsage(history: unknown, usage: boolean) {
               Number(row.cancelled) ===
               row.requests &&
             Number(row.reported) <= Number(row.requests) &&
+            (row.reported !== 0 ||
+              (row.input === 0 && row.cached === 0 && row.output === 0)) &&
             Number(row.reasoning) <= Number(row.output),
         );
         parents.set(base, row);

@@ -221,6 +221,24 @@ test("update check rejects drafts, foreign links, missing assets and unpinned so
   );
 });
 
+test("restore cannot charge tokens for a day and model without usage reports", (t) => {
+  const { p } = setup(t);
+  p.record("work", "unreported", { outcome: "failed", elapsedMs: 11 });
+  p.budget("work", { dayTokens: 400 });
+  const data = p.backup("work", true);
+  p.restore("dest", data, true, true);
+  const before = p.backup("dest", true);
+  const row = data.usage!.usage_daily.find((r) => r.model === "unreported")!;
+  for (const field of ["input", "cached", "output"]) {
+    row[field] = 500;
+    for (const apply of [false, true])
+      assert.throws(() => p.restore("dest", data, apply, true), /INVALID_BACKUP/);
+    row[field] = 0;
+  }
+  assert.deepEqual(p.backup("dest", true), before);
+  assert.deepEqual(p.usage("dest").alerts, []);
+});
+
 test("restore bounds timing and speed samples by the matching daily attempts", (t) => {
   const { p } = setup(t);
   const data = p.backup("work", true);
