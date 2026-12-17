@@ -1,4 +1,7 @@
 export default {
+    "advisor.postReview": "Review changes before finishing",
+    "advisor.onRepeat": "Ask after two matching failures",
+    "advisor.extraHelp": "For automatic reviews only. Each option needs one extra attempt per turn, up to three total. DeepSeek may share sanitized code excerpts or error summaries with OpenAI. Existing daily limits apply.",
     "advisor.trigger": "Review trigger",
     "advisor.always": "Before implementation",
     "advisor.smart": "Smart",

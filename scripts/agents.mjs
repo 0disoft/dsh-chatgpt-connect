@@ -254,6 +254,18 @@ export async function advisorProbe(ctx, ptc, setLimits) {
     null,
     ["request_advice", { plan: "Create a file and check its contents." }],
     ["write", { file_path: "consult.txt", content: "forbidden" }],
+    null,
+    ["request_advice", { plan: "Create a file and check its contents." }],
+    ["write", { file_path: "review.txt", content: "LOCAL_CODE_SAMPLE" }],
+    ["read", { file_path: "MISSING_PRIVATE_FILE" }],
+    ["read", { file_path: "MISSING_PRIVATE_FILE" }],
+    ["request_advice", { plan: "The same file lookup failed twice." }],
+    null,
+    [
+      "request_advice",
+      { plan: "Implemented the change and verified the result." },
+    ],
+    ["write", { file_path: "corrected.txt", content: "done" }],
   ];
   let n = 0;
   const observations = [];
@@ -378,6 +390,14 @@ export async function advisorProbe(ctx, ptc, setLimits) {
     assert.match(observations[25], /read-only \/advise request/);
     assert.match(observations[26], /read-only consultation/);
     assert.equal(existsSync(resolve(cwd, "consult.txt")), false);
+    setLimits({ ...policy, turn: 3, postReview: true, onRepeat: true });
+    await followup("Implement and review the change.");
+    assert.equal(n, 37);
+    assert.match(observations[32], /Repeated failure/);
+    assert.match(observations[33], /DIAGNOSIS_OK/);
+    assert.match(observations[34], /Post-implementation review/);
+    assert.match(observations[35], /POST_REVIEW_OK/);
+    assert.equal(readFileSync(resolve(cwd, "corrected.txt"), "utf8"), "done");
     console.log("PASS advisor");
   } finally {
     await handle.dispose();

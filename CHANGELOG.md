@@ -1,5 +1,10 @@
 # Changes
 
+## 0.36.0
+
+- Add optional end-of-turn review after supported edits and advice after two matching consecutive tool failures. Each can trigger once per automatically reviewed turn.
+- Keep follow-ups within existing attempt and daily limits. Send model-prepared summaries with optional code excerpts instead of collecting raw workspace data.
+
 ## 0.35.0
 
 - Choose automatic review before implementation, local Smart filtering or manual-only review. Existing registrations keep the previous behavior.

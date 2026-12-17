@@ -1,4 +1,7 @@
 export default {
+    "advisor.postReview": "Revisar el código al finalizar",
+    "advisor.onRepeat": "Consultar tras dos fallos idénticos consecutivos",
+    "advisor.extraHelp": "Solo para revisiones automáticas. Cada opción requiere un intento adicional por turno, hasta tres. DeepSeek puede enviar fragmentos de código o resúmenes de errores sin datos sensibles a OpenAI. Se aplican los límites diarios.",
     "advisor.trigger": "Cuándo revisar",
     "advisor.always": "Antes de implementar",
     "advisor.smart": "Inteligente",

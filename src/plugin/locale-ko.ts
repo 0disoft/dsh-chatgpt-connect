@@ -1,4 +1,9 @@
 export default {
+  "advisor.postReview": "구현 후 코드 검토",
+  "advisor.onRepeat": "같은 오류가 두 번 연속 발생하면 자문",
+  "advisor.extraHelp":
+    "자동 검토 대상에만 적용됩니다. 옵션마다 턴당 최대 시도 횟수를 1회씩 늘려 주세요(최대 3회). DeepSeek이 민감한 내용을 제외한 코드 일부나 오류 요약을 OpenAI에 보낼 수 있습니다. 기존 일일 한도가 적용됩니다.",
+
   "advisor.trigger": "검토 시점",
   "advisor.always": "구현 전 항상",
   "advisor.smart": "스마트",

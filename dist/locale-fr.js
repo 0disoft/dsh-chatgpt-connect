@@ -1,4 +1,7 @@
 export default {
+    "advisor.postReview": "Vérifier le code avant de terminer",
+    "advisor.onRepeat": "Consulter après deux échecs identiques consécutifs",
+    "advisor.extraHelp": "Pour les révisions automatiques uniquement. Ajoutez un essai par option, jusqu’à trois par tour. DeepSeek peut envoyer à OpenAI des extraits de code ou des résumés d’erreurs expurgés. Les limites quotidiennes restent actives.",
     "advisor.trigger": "Déclenchement",
     "advisor.always": "Avant la mise en œuvre",
     "advisor.smart": "Intelligent",

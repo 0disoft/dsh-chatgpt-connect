@@ -1,4 +1,7 @@
 export default {
+    "advisor.postReview": "完成前审核代码修改",
+    "advisor.onRepeat": "连续两次出现相同错误时咨询",
+    "advisor.extraHelp": "仅适用于自动审核。每个选项需增加一次每轮尝试次数，最多三次。DeepSeek 可能向 OpenAI 发送脱敏代码片段或错误摘要。仍受每日限额限制。",
     "advisor.trigger": "审核时机",
     "advisor.always": "实施前始终审核",
     "advisor.smart": "智能",

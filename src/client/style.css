@@ -478,3 +478,14 @@
   grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
 }
+
+.cgpc .cg-advisor .cg-extra {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 100%;
+}
+.cgpc .cg-advisor .cg-extra input {
+  width: auto;
+  margin: 0;
+}

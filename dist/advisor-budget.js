@@ -34,7 +34,12 @@ export function parsePolicy(raw) {
             "continueOnFailure",
             "trigger",
             "preset",
+            "postReview",
+            "onRepeat",
         ].includes(k)) ||
+        ("postReview" in value && typeof value.postReview !== "boolean") ||
+        ("onRepeat" in value && typeof value.onRepeat !== "boolean") ||
+        value.turn < 1 + Number(!!value.postReview) + Number(!!value.onRepeat) ||
         ("trigger" in value && !triggers.includes(value.trigger)) ||
         ("preset" in value && !presets.includes(value.preset)) ||
         !valid(value.turn, 1, 3) ||

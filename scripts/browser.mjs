@@ -96,6 +96,7 @@ try {
     "accounts",
     "cancel",
     "login",
+    "logout",
     "local",
     "remove",
     "rename",
@@ -393,7 +394,15 @@ try {
   assert.equal(preferences(dir).advisor("work").model, "gpt-6.3-sol");
   const limits = page.locator(".cg-advisor");
   await limits.locator("summary").click();
-  await limits.getByLabel("Attempts per turn").fill("2");
+  const attempts = limits.getByLabel("Attempts per turn");
+  const after = limits.getByLabel("Review changes before finishing");
+  const repeat = limits.getByLabel("Ask after two matching failures");
+  assert.ok(!(await after.isChecked()) && !(await repeat.isChecked()));
+  await after.check();
+  await repeat.check();
+  assert.equal(await attempts.getAttribute("min"), "3");
+  assert.equal(await attempts.inputValue(), "1");
+  await attempts.fill("3");
   await limits.getByLabel("Daily requests").fill("5");
   await limits.getByLabel("Daily tokens budget").fill("12000");
   const trigger = limits.getByLabel("Review trigger");
@@ -406,7 +415,9 @@ try {
   await limits.getByRole("button", { name: "Save" }).click();
   await limits.locator("summary").filter({ hasText: "/ 5" }).waitFor();
   assert.deepEqual(preferences(dir).advisorReport("work").policy, {
-    turn: 2,
+    turn: 3,
+    postReview: true,
+    onRepeat: true,
     calls: 5,
     tokens: 12000,
     trigger: "smart",

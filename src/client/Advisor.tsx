@@ -30,7 +30,19 @@ export function AdvisorLimits({
         <>
           <p className="cg-muted">{t("advisor.routing")}</p>
           <p className="cg-muted">{t("advisor.rules")}</p>
+          <p className="cg-muted">{t("advisor.extraHelp")}</p>
           <form
+            onChange={(e) => {
+              const form = e.currentTarget;
+              const data = new FormData(form);
+              const turn = form.querySelector('input[name="turn"]');
+              if (turn instanceof HTMLInputElement)
+                turn.min = String(
+                  1 +
+                    Number(data.has("postReview")) +
+                    Number(data.has("onRepeat")),
+                );
+            }}
             key={JSON.stringify([state.accountId, model, policy])}
             onSubmit={(e) => {
               e.preventDefault();
@@ -40,6 +52,8 @@ export function AdvisorLimits({
                 false,
                 model,
                 JSON.stringify({
+                  postReview: data.has("postReview"),
+                  onRepeat: data.has("onRepeat"),
                   trigger: data.get("trigger"),
                   preset: data.get("preset"),
                   turn: Number(data.get("turn")),
@@ -76,11 +90,31 @@ export function AdvisorLimits({
                 <option value="devil">{t("advisor.devil")}</option>
               </select>
             </label>
+            <label className="cg-extra">
+              <input
+                type="checkbox"
+                disabled={disabled}
+                defaultChecked={policy.postReview ?? false}
+                name="postReview"
+              />
+              {t("advisor.postReview")}
+            </label>
+            <label className="cg-extra">
+              <input
+                type="checkbox"
+                disabled={disabled}
+                defaultChecked={policy.onRepeat ?? false}
+                name="onRepeat"
+              />
+              {t("advisor.onRepeat")}
+            </label>
             <label>
               {t("advisor.turn")}
               <input
                 type="number"
-                min={1}
+                min={
+                  1 + Number(!!policy.postReview) + Number(!!policy.onRepeat)
+                }
                 max={3}
                 required
                 name="turn"

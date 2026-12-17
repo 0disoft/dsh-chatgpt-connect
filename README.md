@@ -4,7 +4,7 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [简体中文](docs/zh-Hans.md) · [हिन्दी](docs/hi.md) · [Español](docs/es.md) · [Français](docs/fr.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.35.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.36.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -22,7 +22,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.35.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.36.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Star a model, then select it under **ChatGPT Connect** in chat. The built-in `openai-codex` route uses separate configuration.
@@ -51,13 +51,18 @@ Open **Advisor budget and usage** and choose **Review trigger** and **Review foc
 
 Try `/advise`, `/advise What am I missing?` or `/advise architect Check module boundaries`. The first word can override the saved focus for that consultation. Use `balanced` (default), `architect` (design), `reviewer` (code correctness), `performance` (bottlenecks) or `devil` (challenge assumptions). The command queues a DeepSeek turn to prepare the review request. That turn may inspect files and report advice but cannot run shell or editing tools. Normal budgets and plan charges apply.
 
+Two optional follow-ups are off by default. Each needs one additional attempt, so set **Attempts per turn** to 2 for one option or 3 for both. They apply only to automatically reviewed turns. Retries share this budget. Daily limits and the existing failure policy still apply.
+
+- **Review changes before finishing** asks DeepSeek to summarize the actual change, relevant code excerpts and verification results when the turn would end. A successful write, edit, apply_patch or modifying str_replace_editor call qualifies. Shell-only and delegated edits are not detected. The advisor can suggest corrections. DeepSeek decides whether to apply them. A second edit does not start another review.
+- **Ask after two matching failures** requests diagnosis once after consecutive matching tool failures. Bash and PowerShell nonzero exits are matched by command and exit code. Native calls and nested PTC calls count. The PTC wrapper does not count twice.
+
 Use the same panel to set 1–3 attempts per turn, daily requests and daily tokens. Extra attempts allow a revised plan after a failed review. Identical plans are not resubmitted. Choose **Continue with DeepSeek** to proceed without feedback from the next step on failure or when a limit prevents review. Cancelled turns never switch to solo execution.
 
 Daily limits default to zero (unlimited) and reset at 00:00 UTC. Profiles using the same registration on this device share all limits and counts. Each admitted attempt counts, including failures. The token check uses reported input (including cached tokens) and output (including reasoning). A final review can exceed the budget. Missing counts are marked and excluded from token totals. With a token budget, another in-flight review temporarily prevents admission. The separate local usage warnings are unchanged.
 
 Today and seven-day totals show advisor attempts, successful reviews, mean duration and tokens. They overlap general usage, so do not add them together. Clearing local usage resets the counters and retains limits. The local advisor ledger and policy are excluded from backups.
 
-Only the model-written plan (up to 8,000 characters) and reviewer instructions go to OpenAI. The plan can contain code or sensitive task details. Enable only for work you may share. Reviews consume plan allowance and use medium effort when supported. The reviewer receives no tools. Review feedback becomes part of the DeepSeek conversation.
+Each review sends reviewer instructions and a DeepSeek-written summary (up to 8,000 characters) to OpenAI. Summaries can contain sensitive task details, code or error excerpts. The plugin does not automatically attach files, diffs or tool logs. Enable only for work you may share. Reviews consume plan allowance and use medium effort when supported. The reviewer receives no tools. Review feedback becomes part of the DeepSeek conversation.
 
 ## Select an account for a profile
 
@@ -243,8 +248,8 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 Windows support awaits native CI and desktop validation. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.35.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.35.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.36.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.36.0.tgz"
 ```
 
 Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
@@ -311,7 +316,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.35.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.36.0.tgz"
 dsh --profile demo --dump-config
 ```
 

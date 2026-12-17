@@ -153,9 +153,13 @@ async function signedSession(ctx, key) {
         assert.equal(body.input[0].role, "developer");
         assert.equal(
           body.input[1].content,
-          reviews === 3
-            ? "Revised design with verification."
-            : "Create a file and check its contents.",
+          reviews === 7
+            ? "The same file lookup failed twice."
+            : reviews === 8
+              ? "Implemented the change and verified the result."
+              : reviews === 3
+                ? "Revised design with verification."
+                : "Create a file and check its contents.",
         );
         assert.ok(!init.body.includes("LOCAL_ONLY_REQUEST"));
         if (reviews === 4)
@@ -163,7 +167,20 @@ async function signedSession(ctx, key) {
         if (reviews === 5)
           assert.match(body.input[0].content, /module boundaries/);
         assert.ok(!init.body.includes("PRIVATE_QUESTION"));
+        assert.doesNotMatch(
+          init.body,
+          /LOCAL_CODE_SAMPLE|MISSING_PRIVATE_FILE/,
+        );
+        if (reviews === 7)
+          assert.match(
+            body.input[0].content,
+            /Diagnose a repeated tool failure/,
+          );
+        if (reviews === 8)
+          assert.match(body.input[0].content, /Review implemented changes/);
         reviews++;
+        if (reviews === 8) return response(textResult("DIAGNOSIS_OK"));
+        if (reviews === 9) return response(textResult("POST_REVIEW_OK"));
         if (reviews === 2 || reviews === 3) return response(textResult(""));
         if (reviews === 4) return response(textResult("REVISED_PLAN_OK"));
         return response(textResult("REVIEW_FIXTURE_OK"));
@@ -346,11 +363,11 @@ async function signedSession(ctx, key) {
       prefs.advisorPolicy(id, "gpt-6.3-astra", JSON.stringify(limits)),
     );
     advising = false;
-    assert.equal(reviews, 6);
+    assert.equal(reviews, 9);
     const stats = prefs.advisorReport(id).week;
-    assert.equal(stats.calls, 6);
-    assert.equal(stats.success, 4);
-    assert.equal(stats.output, 20);
+    assert.equal(stats.calls, 9);
+    assert.equal(stats.success, 7);
+    assert.equal(stats.output, 35);
     prefs.favorite(id, "gpt-6.3-astra", false);
     assert.equal(prefs.advisor(id), undefined);
     assert.deepEqual(await ctx.llm.listModels(provider), []);

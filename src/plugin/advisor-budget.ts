@@ -23,7 +23,12 @@ export const defaults = {
   tokens: 0,
   continueOnFailure: false,
 };
-export type Policy = typeof defaults & { trigger?: Trigger; preset?: Preset };
+export type Policy = typeof defaults & {
+  postReview?: boolean;
+  onRepeat?: boolean;
+  trigger?: Trigger;
+  preset?: Preset;
+};
 export function parsePolicy(raw: string): Policy {
   let value;
   try {
@@ -46,8 +51,13 @@ export function parsePolicy(raw: string): Policy {
           "continueOnFailure",
           "trigger",
           "preset",
+          "postReview",
+          "onRepeat",
         ].includes(k),
     ) ||
+    ("postReview" in value && typeof value.postReview !== "boolean") ||
+    ("onRepeat" in value && typeof value.onRepeat !== "boolean") ||
+    value.turn < 1 + Number(!!value.postReview) + Number(!!value.onRepeat) ||
     ("trigger" in value && !triggers.includes(value.trigger)) ||
     ("preset" in value && !presets.includes(value.preset)) ||
     !valid(value.turn, 1, 3) ||
