@@ -489,3 +489,21 @@
   width: auto;
   margin: 0;
 }
+.cgpc .cg-history {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.cgpc .cg-history > summary {
+  font-size: 14px;
+  font-weight: 600;
+}
+.cgpc .cg-history .cg-row {
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+.cgpc .cg-history label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}

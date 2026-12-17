@@ -1,5 +1,10 @@
 # Changes
 
+## 0.37.0
+
+- Track review stage, model pair, preset, timing, token usage and optional DeepSeek disposition locally, without copying review content.
+- Filter the latest 30 reviews by stage. Correct or restore the reported outcome and see seven-day adoption counts for each stage.
+
 ## 0.36.0
 
 - Add optional end-of-turn review after supported edits and advice after two matching consecutive tool failures. Each can trigger once per automatically reviewed turn.

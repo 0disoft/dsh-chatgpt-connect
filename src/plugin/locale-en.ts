@@ -1,4 +1,22 @@
 export default {
+  "history.title": "Review history",
+  "history.rate": "Adoption",
+  "history.plan": "Plan",
+  "history.consultation": "Consultation",
+  "history.implementation": "Code review",
+  "history.diagnosis": "Diagnosis",
+  "history.applied": "Applied",
+  "history.partial": "Partly applied",
+  "history.declined": "Declined",
+  "history.unchanged": "No change needed",
+  "history.unknown": "Unreported",
+  "history.override": "Your assessment",
+  "history.original": "Use DeepSeek report",
+  "history.unfinished": "Unfinished",
+  "history.latest": "Latest 30 in 30 days",
+  "history.note":
+    "Includes full and partial adoption among applied, partly applied or declined reviews. Your assessment takes priority. These reports do not measure code quality.",
+
   "advisor.postReview": "Review changes before finishing",
   "advisor.onRepeat": "Ask after two matching failures",
   "advisor.extraHelp":

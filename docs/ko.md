@@ -40,6 +40,16 @@ DeepSeek 계정 및 공식 API 경로의 메인 에이전트가 설계와 구현
 
 OpenAI에는 검토 지시와 DeepSeek이 작성한 요약(요청당 최대 8,000자)을 보냅니다. 파일이나 로그 원문을 자동으로 첨부하지 않습니다. 요약에는 작업 내용이나 코드, 오류 일부가 포함될 수 있으므로 공유 가능한 프로젝트에서 사용하세요. 조언자에게 도구 권한은 제공하지 않습니다. 검토는 플랜 사용량을 소비하며 지원하는 모델에서는 Medium 추론을 사용합니다. 피드백은 DeepSeek 대화에 기록됩니다.
 
+### 검토 이력과 반영률
+
+설정 → ChatGPT → 조언 예산과 사용량 → 검토 이력에서 최근 30일 중 최신 30건을 확인합니다. 설계, 오류 진단, 구현 후 검토, 수동 자문으로 필터링할 수 있습니다. v0.37 이전 기록은 사용량에만 포함됩니다.
+
+DeepSeek은 피드백을 받은 턴에 `record_advice`로 반영 결과를 보고할 수 있습니다. 조언자를 다시 호출하지 않지만 메인 모델의 추가 단계가 필요할 수 있습니다. 보고가 없으면 미보고로 남습니다. **내 평가**에서 직접 입력하거나 정정할 수 있으며 **DeepSeek 보고 사용**을 선택하면 정정을 취소합니다.
+
+반영률은 오늘을 포함한 최근 7일(UTC) 전체에서 (전체 반영 + 일부 반영) ÷ (전체 반영 + 일부 반영 + 미반영)으로 계산합니다. 필터를 바꾸면 해당 단계만 집계합니다. 변경 불필요, 미보고, 실패, 미완료는 제외하고 분모가 0이면 —로 표시합니다. 보고된 활용 정도를 나타내며 코드 품질이나 절감액을 입증하지 않습니다.
+
+이력에는 모델 ID, 단계, 관점, 시간, 상태, 토큰 수와 반영 분류만 기록합니다. 코드와 조언 원문은 대화에 남고 이력에는 복사되지 않습니다. 로컬 사용 기록을 지우거나 계정 연결을 초기화하면 이력도 삭제됩니다.
+
 ## 처음 연결하기
 
 연결 가이드는 현재 단계에 따라 로그인, 동기화 또는 응답 검사 버튼으로 이동합니다. 진단 실행은 추론 요청 없이 하네스, 공급자 등록 및 키링 상태를 확인합니다. 모델이 준비되면 가이드가 접힙니다. 기본 `openai-codex` 경로에는 별도의 설정이 필요합니다. 계정 목록을 열어 둔 상태는 해당 탭에만 기억하며 설정을 다시 열면 현재 프로필을 조회합니다.
@@ -49,7 +59,7 @@ OpenAI에는 검토 지시와 DeepSeek이 작성한 요약(요청당 최대 8,00
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.36.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.37.0.tgz"
 dsh web --host 127.0.0.1 --port 3081
 ```
 
@@ -79,8 +89,8 @@ dsh web --host 127.0.0.1 --port 3081
 PowerShell에서 설치 파일의 SHA256을 확인한 뒤 설치합니다. 설치한 프로필의 CLI에서 `login --browser`를 실행하면 기본 브라우저를 엽니다. Windows 실기기 검증은 아직 진행 전입니다.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.36.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.36.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.37.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.37.0.tgz"
 ```
 
 긴 인증 정보는 암호화한 뒤 자격 증명 관리자에 나눠 저장합니다. 이전 버전은 이 형식을 읽지 못하므로 다운그레이드하기 전에 현재 버전에서 로그아웃하세요. 삭제된 계정을 가리키던 CLI는 자동으로 다른 계정을 사용하지 않습니다. `account use <id>`로 계정을 선택하거나 `account reset`으로 프로필 기본값을 사용하세요.

@@ -1,4 +1,5 @@
 import { presets, triggers, } from "./advisor-routing.js";
+import { describe, history } from "./advisor-history.js";
 import { randomUUID } from "node:crypto";
 import { bump } from "./operations.js";
 import { historyStart, utcDay, weekDays } from "./usage-period.js";
@@ -81,12 +82,13 @@ function totals(db, id, days, now) {
 }
 export function advisorReport(db, id, now) {
     return {
+        history: history(db, id, now),
         policy: policy(db, id),
         today: totals(db, id, 1, now),
         week: totals(db, id, weekDays, now),
     };
 }
-export function reserve(db, id, choice, used, now) {
+export function reserve(db, id, choice, used, now, context) {
     const active = db
         .prepare("SELECT model,scope FROM advisor WHERE id=?")
         .get(id);
@@ -109,6 +111,8 @@ export function reserve(db, id, choice, used, now) {
     db.prepare("DELETE FROM advisor_attempt WHERE id=? AND day<?").run(id, historyStart(now));
     db.prepare("INSERT INTO advisor_attempt(id,day,request,started) VALUES(?,?,?,?)").run(id, ticket.day, ticket.request, now);
     bump(db, id);
+    if (context)
+        describe(db, id, ticket, choice.model, context);
     return { limits, ticket };
 }
 export function settle(db, id, ticket, result) {

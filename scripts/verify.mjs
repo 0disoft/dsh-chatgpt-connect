@@ -364,7 +364,23 @@ async function signedSession(ctx, key) {
     );
     advising = false;
     assert.equal(reviews, 9);
-    const stats = prefs.advisorReport(id).week;
+    const { week: stats, history } = prefs.advisorReport(id);
+    assert.equal(history.recent.length, 9);
+    assert.equal(history.counts.applied, 1);
+    assert.equal(history.counts.unknown, 6);
+    assert.equal(
+      history.recent.find((r) => r.reported === "applied")?.stage,
+      "implementation",
+    );
+    assert.ok(
+      history.recent.some(
+        (r) => r.stage === "consultation" && r.preset === "architect",
+      ),
+    );
+    assert.doesNotMatch(
+      JSON.stringify(history),
+      /LOCAL_CODE_SAMPLE|MISSING_PRIVATE_FILE|POST_REVIEW_OK|PRIVATE_QUESTION/,
+    );
     assert.equal(stats.calls, 9);
     assert.equal(stats.success, 7);
     assert.equal(stats.output, 35);

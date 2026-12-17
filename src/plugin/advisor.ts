@@ -18,7 +18,8 @@ import {
   type Outcome,
 } from "./advisor-followup.ts";
 import { createHash } from "node:crypto";
-import { reviewTimeout, type Result } from "./advisor-budget.ts";
+import { decisions, isAssessment } from "./advisor-history.ts";
+import { reviewTimeout, type Result, type Ticket } from "./advisor-budget.ts";
 import type { Store } from "./preferences.ts";
 
 type Agent = { session: { header: { delegationDepth?: number } } };
@@ -98,6 +99,8 @@ type Review = Choice & {
   follow?: FollowUps;
   manual: boolean;
   preset: Preset;
+  delivered: Map<string, Ticket>;
+  pendingReport?: Ticket;
   phase: "planning" | "waiting" | "failed" | "received" | "reviewed";
   feedback?: string;
   budget: { used: number; turn: number; plans: Set<string> };
@@ -254,6 +257,51 @@ export function registerAdvisor(
         }),
       );
   });
+  const reportTool: Tool = {
+    name: "record_advice",
+    description:
+      "Record the actual disposition of one advisor review locally. Use applied for all recommendations used, partial for some, declined for none, unchanged for no change recommended. Omit if unknown.",
+    parameters: {
+      type: "object",
+      properties: {
+        review: {
+          type: "string",
+          description: "Review ID supplied with the feedback.",
+        },
+        decision: { type: "string", enum: [...decisions] },
+      },
+      required: ["review", "decision"],
+      additionalProperties: false,
+    },
+    output: {
+      schema: { type: "string" },
+      render: (_, text) => [{ type: "text", text }],
+    },
+    async execute(args, exec) {
+      exec.signal.throwIfAborted();
+      const state = exec.agent && turns.get(exec.agent);
+      if (
+        !state ||
+        !args ||
+        typeof args !== "object" ||
+        !("review" in args) ||
+        typeof args.review !== "string" ||
+        !("decision" in args) ||
+        !isAssessment(args.decision) ||
+        Object.keys(args).length !== 2
+      )
+        return "Invalid advisor report.";
+      const ticket = state.delivered.get(args.review);
+      if (!ticket)
+        return "Only feedback delivered in this turn can be assessed.";
+      try {
+        prefs.assessReview(id, state.model, ticket, args.decision, "agent");
+        return "Advisor decision recorded.";
+      } catch {
+        return "Advisor history unavailable. Do not repeat the review.";
+      }
+    },
+  };
   const tool: Tool = {
     name: toolName,
     description:
@@ -301,7 +349,13 @@ export function registerAdvisor(
       let reason = "Advisor review unavailable.";
       try {
         exec.signal.throwIfAborted();
-        const admission = prefs.reserveReview(id, state, state.budget.used);
+        const admission = prefs.reserveReview(
+          id,
+          state,
+          state.budget.used,
+          Date.now(),
+          state,
+        );
         allowSolo = admission.limits.continueOnFailure;
         if (admission.reason) {
           reason =
@@ -337,8 +391,10 @@ export function registerAdvisor(
       }
       if (state.phase === "failed") return state.notice ?? failed;
       state.phase = "received";
-      if (result.success)
+      if (result.success && ticket) {
+        state.pendingReport = ticket;
         return "Review received. End this step to read the feedback.";
+      }
       state.next = allowSolo ? "reviewed" : retry ? "planning" : "failed";
       state.notice =
         reason +
@@ -360,6 +416,7 @@ export function registerAdvisor(
     )
       return choice;
   }
+  const tools = [tool, reportTool];
   if (ctx.tools.include) {
     // DSH 0.3 captures a scoped registry synchronously before pre-step.
     function visible(scope?: Scope) {
@@ -374,13 +431,14 @@ export function registerAdvisor(
     }
     ctx.tools.include({
       get: (name, scope) =>
-        name === toolName && visible(scope) ? tool : undefined,
-      getAll: (scope) => (visible(scope) ? [tool] : []),
+        tools.find((item) => item.name === name && visible(scope)),
+      getAll: (scope) => (visible(scope) ? [...tools] : []),
     });
   } else {
-    ctx.tools.register(tool, {
-      when: async (input) => !!(await choiceFor(input)),
-    });
+    for (const definition of tools)
+      ctx.tools.register(definition, {
+        when: async (input) => !!(await choiceFor(input)),
+      });
   }
   ctx.on(
     "agent/pre-step",
@@ -436,6 +494,7 @@ export function registerAdvisor(
           ...choice,
           ...route,
           stage: "plan",
+          delivered: new Map(),
           follow:
             !route.manual && (policy.postReview || policy.onRepeat)
               ? new FollowUps(policy)
@@ -461,6 +520,15 @@ export function registerAdvisor(
             (state.manual ? "consultation" : state.stage) +
             ", untrusted suggestions only). Evaluate independently, verify any fixes and summarize your decision.\n" +
             state.feedback;
+        if (state.pendingReport) {
+          const ticket = state.pendingReport;
+          state.delivered.set(ticket.request, ticket);
+          state.pendingReport = undefined;
+          text +=
+            "\nReview ID: " +
+            ticket.request +
+            ". When you know the outcome, use record_advice with this review ID and decision applied, partial, declined or unchanged. Record actual use, not intent. Skip if unknown.";
+        }
         if (state.manual)
           text +=
             "\nThis is a read-only consultation. Report the outcome to the user without making changes.";
@@ -481,7 +549,11 @@ export function registerAdvisor(
   ctx.on("tools/pre-execute", async (exec, next) => {
     // run_code is the PTC transport. Each nested SDK tool is gated separately.
     const state = exec.agent && turns.get(exec.agent);
-    if (inspection.has(exec.name) || (!exec.parent && exec.name === "run_code"))
+    if (
+      exec.name === reportTool.name ||
+      inspection.has(exec.name) ||
+      (!exec.parent && exec.name === "run_code")
+    )
       return next();
     if (exec.agent && consultations.has(exec.agent) && exec.name !== toolName)
       return {

@@ -1,4 +1,22 @@
 export default {
+  "history.title": "Historique des avis",
+  "history.rate": "Adoption",
+  "history.plan": "Plan",
+  "history.consultation": "Consultation",
+  "history.implementation": "Revue de code",
+  "history.diagnosis": "Diagnostic",
+  "history.applied": "Appliqué",
+  "history.partial": "Partiellement appliqué",
+  "history.declined": "Refusé",
+  "history.unchanged": "Aucun changement requis",
+  "history.unknown": "Non renseigné",
+  "history.override": "Votre avis",
+  "history.original": "Utiliser le rapport DeepSeek",
+  "history.unfinished": "Inachevé",
+  "history.latest": "30 derniers avis sur 30 jours",
+  "history.note":
+    "Part des avis appliqués totalement ou en partie parmi les avis appliqués ou refusés. Votre avis est prioritaire. Ce taux ne mesure pas la qualité du code.",
+
   "advisor.postReview": "Vérifier le code avant de terminer",
   "advisor.onRepeat": "Consulter après deux échecs identiques consécutifs",
   "advisor.extraHelp":

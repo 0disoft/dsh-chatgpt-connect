@@ -1,3 +1,4 @@
+import { AdvisorHistory } from "./AdvisorHistory.tsx";
 import type { ConnectionState } from "./useConnection.ts";
 import { weekDays } from "../plugin/usage-period.ts";
 
@@ -15,7 +16,7 @@ export function AdvisorLimits({
   const reached =
     (policy.calls > 0 && today.calls >= policy.calls) ||
     (policy.tokens > 0 && today.input + today.output >= policy.tokens);
-  if (!model && !week.calls) return null;
+  if (!model && !week.calls && !report.history?.recent.length) return null;
   return (
     <details className="cg-tune cg-advisor">
       <summary>
@@ -188,6 +189,15 @@ export function AdvisorLimits({
           )}
         </div>
       ))}
+      {report.history && (
+        <AdvisorHistory
+          key={state.accountId}
+          history={report.history}
+          run={run}
+          t={t}
+          disabled={disabled}
+        />
+      )}
     </details>
   );
 }

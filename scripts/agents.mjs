@@ -266,6 +266,7 @@ export async function advisorProbe(ctx, ptc, setLimits) {
       { plan: "Implemented the change and verified the result." },
     ],
     ["write", { file_path: "corrected.txt", content: "done" }],
+    ["record_advice", { decision: "applied" }],
   ];
   let n = 0;
   const observations = [];
@@ -293,6 +294,13 @@ export async function advisorProbe(ctx, ptc, setLimits) {
       if (!calls[i])
         return yield* decode(response(textResult("done")), options.signal);
       const [name, args] = calls[i];
+      if (name === "record_advice") {
+        const ids = [
+          ...observations[i].matchAll(/Review ID: ([a-f0-9-]{36})/g),
+        ];
+        assert.ok(ids.length);
+        args.review = ids.at(-1)[1];
+      }
       const invoke = "await tools." + name + "(" + JSON.stringify(args) + ")";
       const program = options.tools
         .find((t) => t.name === "run_code")
@@ -392,7 +400,7 @@ export async function advisorProbe(ctx, ptc, setLimits) {
     assert.equal(existsSync(resolve(cwd, "consult.txt")), false);
     setLimits({ ...policy, turn: 3, postReview: true, onRepeat: true });
     await followup("Implement and review the change.");
-    assert.equal(n, 37);
+    assert.equal(n, 38);
     assert.match(observations[32], /Repeated failure/);
     assert.match(observations[33], /DIAGNOSIS_OK/);
     assert.match(observations[34], /Post-implementation review/);

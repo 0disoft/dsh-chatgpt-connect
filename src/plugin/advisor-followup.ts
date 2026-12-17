@@ -59,7 +59,12 @@ export class FollowUps {
     this.options = options;
   }
   observe(name: string, args: unknown, result: Outcome) {
-    if (name === "run_code" || name === "request_advice") return;
+    if (
+      name === "run_code" ||
+      name === "request_advice" ||
+      name === "record_advice"
+    )
+      return;
     if (
       this.options.postReview &&
       !result.isError &&

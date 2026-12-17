@@ -424,6 +424,39 @@ try {
     preset: "architect",
     continueOnFailure: true,
   });
+  const reviews = preferences(dir);
+  const choice = reviews.advisor("work");
+  const { ticket } = reviews.reserveReview("work", choice, 0, Date.now(), {
+    main: "deepseek-flash",
+    stage: "plan",
+    manual: false,
+    preset: "architect",
+  });
+  reviews.finishReview("work", ticket, { success: true, elapsed: 27 });
+  reviews.assessReview("work", choice.model, ticket, "partial", "agent");
+  const history = limits.locator(".cg-history");
+  await history.locator("summary").filter({ hasText: "1/1" }).click();
+  await history
+    .getByText("DeepSeek · Partly applied", { exact: true })
+    .waitFor();
+  const assessment = history.getByLabel("Your assessment");
+  await assessment.selectOption("declined");
+  await history.locator("summary").filter({ hasText: "0/1" }).waitFor();
+  assert.equal(
+    reviews.advisorReport("work").history.recent[0].correction,
+    "declined",
+  );
+  const filter = history.getByLabel("Latest 30 in 30 days");
+  await filter.selectOption("diagnosis");
+  await history.locator("summary").filter({ hasText: "0/0" }).waitFor();
+  await filter.selectOption("plan");
+  await assessment.selectOption("");
+  await history.locator("summary").filter({ hasText: "1/1" }).waitFor();
+  assert.equal(
+    reviews.advisorReport("work").history.recent[0].correction,
+    null,
+  );
+  await history.locator("summary").click();
   await advisor.selectOption("");
   await page.waitForFunction(
     () =>

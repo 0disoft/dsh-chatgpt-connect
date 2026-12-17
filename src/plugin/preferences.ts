@@ -1,3 +1,4 @@
+import { assess, type ReviewContext } from "./advisor-history.ts";
 import * as reviews from "./advisor-budget.ts";
 import { transfer, history, restore } from "./transfer.ts";
 import { defaultUsageDays, utcDay } from "./usage-period.ts";
@@ -78,15 +79,28 @@ export function preferences(dir?: string, persistent = false) {
       use((db) =>
         transaction(db, () => reviews.setPolicy(db, slotId(id), model, raw)),
       ),
+    assessReview: (
+      id: string,
+      model: string,
+      ticket: reviews.Ticket,
+      decision: unknown,
+      source: "agent" | "user",
+    ) =>
+      use((db) =>
+        transaction(db, () =>
+          assess(db, slotId(id), model, ticket, decision, source),
+        ),
+      ),
     reserveReview: (
       id: string,
       choice: { model: string; scope: string },
       used: number,
       now = Date.now(),
+      context?: ReviewContext,
     ) =>
       use((db) =>
         transaction(db, () =>
-          reviews.reserve(db, slotId(id), choice, used, now),
+          reviews.reserve(db, slotId(id), choice, used, now, context),
         ),
       ),
     finishReview: (

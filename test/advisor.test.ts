@@ -52,12 +52,13 @@ test("advisor consent requires a favorite, survives restart and is removed on un
 test("only a primary DeepSeek agent with matching login and opt-in receives request_advice", async (t) => {
   const { prefs, catalog } = fixture(t);
   let conditions: Parameters<AdvisorHost["tools"]["register"]>[1] | undefined;
+  const registered: string[] = [];
   registerAdvisor(
     {
       tools: {
         register(tool, opts) {
-          assert.equal(tool.name, "request_advice");
-          conditions = opts;
+          registered.push(tool.name);
+          if (tool.name === "request_advice") conditions = opts;
         },
       },
       on() {},
@@ -66,6 +67,7 @@ test("only a primary DeepSeek agent with matching login and opt-in receives requ
     "work",
     catalog,
   );
+  assert.deepEqual(registered, ["request_advice", "record_advice"]);
   assert.ok(conditions);
   const { when } = conditions;
   const check = (provider = "deepseek-account", delegationDepth = 0) =>
@@ -188,4 +190,92 @@ test("invalid limits and stale selections do not change the current registration
     /SESSION_CHANGED/,
   );
   assert.equal(prefs.advisorReport("work").today.calls, 0);
+});
+
+const context = {
+  main: "deepseek-flash",
+  stage: "plan",
+  preset: "balanced",
+  manual: false,
+} as const;
+test("a decision requires a successful review for this registration and model, and user corrections take precedence", (t) => {
+  const { prefs } = enabled(t);
+  const { ticket } = prefs.reserveReview("work", selected, 0, now, context);
+  assert.ok(ticket);
+  const report = () => prefs.advisorReport("work", now).history;
+  const record = (decision: unknown, source: "user" | "agent") =>
+    prefs.assessReview("work", "astra", ticket, decision, source);
+  assert.equal(report().recent[0].success, null);
+  assert.throws(() => record("applied", "agent"), /SESSION_CHANGED/);
+  prefs.finishReview("work", ticket, {
+    success: true,
+    elapsed: 54,
+    tokens: { inputTokens: 14, cacheReadTokens: 3, outputTokens: 2 },
+  });
+  assert.equal(report().recent[0].tokens, 19);
+  assert.equal(report().counts.unknown, 1);
+  assert.throws(
+    () => prefs.assessReview("default", "astra", ticket, "applied", "user"),
+    /SESSION_CHANGED/,
+  );
+  assert.throws(
+    () => prefs.assessReview("work", "other", ticket, "applied", "user"),
+    /SESSION_CHANGED/,
+  );
+  assert.throws(() => record("free text", "user"), /INVALID_REQUEST/);
+  assert.throws(() => record(null, "agent"), /INVALID_REQUEST/);
+  record("partial", "agent");
+  record("declined", "user");
+  record("applied", "agent");
+  assert.equal(report().recent[0].reported, "applied");
+  assert.equal(report().recent[0].correction, "declined");
+  assert.deepEqual(report().counts, {
+    applied: 0,
+    partial: 0,
+    declined: 1,
+    unchanged: 0,
+    unknown: 0,
+  });
+  record(null, "user");
+  assert.equal(report().byStage.plan.applied, 1);
+  assert.equal(prefs.advisorReport("work", now).week.calls, 1);
+  prefs.clearUsage("work");
+  assert.deepEqual(report().recent, []);
+  assert.throws(() => record("applied", "agent"), /SESSION_CHANGED/);
+});
+test("history lists the newest 30 but aggregates the entire UTC week and separates stages and failures", (t) => {
+  const { prefs } = enabled(t);
+  const day = 86400000;
+  function add(time: number, manual: boolean, success: boolean) {
+    const { ticket } = prefs.reserveReview("work", selected, 0, time, {
+      ...context,
+      manual,
+    });
+    assert.ok(ticket);
+    prefs.finishReview("work", ticket, { success, elapsed: 8 });
+    if (success)
+      prefs.assessReview("work", "astra", ticket, "unchanged", "agent");
+    else
+      assert.throws(
+        () => prefs.assessReview("work", "astra", ticket, "applied", "agent"),
+        /SESSION_CHANGED/,
+      );
+  }
+  add(now - day * 7, false, true);
+  add(now - day * 6, false, true);
+  for (let i = 30; i >= 1; i--) add(now - i, true, true);
+  add(now, false, false);
+  const { recent, counts, byStage } = prefs.advisorReport("work", now).history;
+  assert.equal(recent.length, 30);
+  assert.equal(recent[0].success, false);
+  assert.equal(recent.at(-1)?.started, now - 29);
+  assert.equal(counts.unchanged, 31);
+  assert.equal(byStage.consultation.unchanged, 30);
+  assert.equal(byStage.plan.unchanged, 1);
+  assert.deepEqual(
+    prefs.advisorReport("work", now + 30 * day).history.recent,
+    [],
+  );
+  prefs.forget("work");
+  assert.deepEqual(prefs.advisorReport("work", now).history.recent, []);
 });

@@ -1,4 +1,22 @@
 export default {
+  "history.title": "검토 이력",
+  "history.rate": "반영률",
+  "history.plan": "설계",
+  "history.consultation": "수동 자문",
+  "history.implementation": "구현 후 검토",
+  "history.diagnosis": "오류 진단",
+  "history.applied": "전체 반영",
+  "history.partial": "일부 반영",
+  "history.declined": "미반영",
+  "history.unchanged": "변경 불필요",
+  "history.unknown": "미보고",
+  "history.override": "내 평가",
+  "history.original": "DeepSeek 보고 사용",
+  "history.unfinished": "미완료",
+  "history.latest": "최근 30일 중 최신 30건",
+  "history.note":
+    "전체 반영·일부 반영·미반영 중 전부 또는 일부 반영한 비율입니다. 내 평가가 우선하며 코드 품질을 측정한 수치는 아닙니다.",
+
   "advisor.postReview": "구현 후 코드 검토",
   "advisor.onRepeat": "같은 오류가 두 번 연속 발생하면 자문",
   "advisor.extraHelp":

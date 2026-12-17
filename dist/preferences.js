@@ -1,3 +1,4 @@
+import { assess } from "./advisor-history.js";
 import * as reviews from "./advisor-budget.js";
 import { transfer, history, restore } from "./transfer.js";
 import { defaultUsageDays, utcDay } from "./usage-period.js";
@@ -48,7 +49,8 @@ export function preferences(dir, persistent = false) {
         reviewPolicy: (id) => use((db) => reviews.policy(db, slotId(id))),
         advisorReport: (id, now = Date.now()) => use((db) => reviews.advisorReport(db, slotId(id), now)),
         advisorPolicy: (id, model, raw) => use((db) => transaction(db, () => reviews.setPolicy(db, slotId(id), model, raw))),
-        reserveReview: (id, choice, used, now = Date.now()) => use((db) => transaction(db, () => reviews.reserve(db, slotId(id), choice, used, now))),
+        assessReview: (id, model, ticket, decision, source) => use((db) => transaction(db, () => assess(db, slotId(id), model, ticket, decision, source))),
+        reserveReview: (id, choice, used, now = Date.now(), context) => use((db) => transaction(db, () => reviews.reserve(db, slotId(id), choice, used, now, context))),
         finishReview: (id, ticket, result) => use((db) => transaction(db, () => reviews.settle(db, slotId(id), ticket, result))),
         advisor: (id) => use((db) => {
             const row = db

@@ -4,7 +4,7 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [简体中文](docs/zh-Hans.md) · [हिन्दी](docs/hi.md) · [Español](docs/es.md) · [Français](docs/fr.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.36.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.37.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -22,7 +22,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.36.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.37.0.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Star a model, then select it under **ChatGPT Connect** in chat. The built-in `openai-codex` route uses separate configuration.
@@ -63,6 +63,14 @@ Daily limits default to zero (unlimited) and reset at 00:00 UTC. Profiles using 
 Today and seven-day totals show advisor attempts, successful reviews, mean duration and tokens. They overlap general usage, so do not add them together. Clearing local usage resets the counters and retains limits. The local advisor ledger and policy are excluded from backups.
 
 Each review sends reviewer instructions and a DeepSeek-written summary (up to 8,000 characters) to OpenAI. Summaries can contain sensitive task details, code or error excerpts. The plugin does not automatically attach files, diffs or tool logs. Enable only for work you may share. Reviews consume plan allowance and use medium effort when supported. The reviewer receives no tools. Review feedback becomes part of the DeepSeek conversation.
+
+### Review history
+
+Open **Advisor budget and usage → Review history** after a review. The list shows the latest 30 attempts in the last 30 UTC days for the active registration, including failed and unfinished attempts. Filter by plan, diagnosis, code review or consultation. Attempts made before v0.37 still count towards budgets but have no review metadata.
+
+DeepSeek can call `record_advice` with the ID of a review delivered in the same turn and its outcome. This local tool does not call the advisor. Reporting is optional and may require another main-model step. The history stores model IDs, stage, focus, timestamps, status, token counts and outcome categories. It does not copy plans, replies or code. The original conversation still contains the exchange. Clearing local usage or forgetting the registration removes the history.
+
+**Your assessment** overrides the report. Select **Use DeepSeek report** to undo a correction. Adoption covers the last seven UTC days, including today, across all matching reviews even when only the latest 30 are visible. It divides fully and partly applied reviews by the sum of fully applied, partly applied and declined reviews. Reviews needing no change, unreported outcomes and failed or unfinished attempts are excluded. A dash means no eligible reports. This rate describes reported use. It cannot establish code quality or savings.
 
 ## Select an account for a profile
 
@@ -248,8 +256,8 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 Windows support awaits native CI and desktop validation. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.36.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.36.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.37.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.37.0.tgz"
 ```
 
 Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
@@ -316,7 +324,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.36.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.37.0.tgz"
 dsh --profile demo --dump-config
 ```
 

@@ -4,6 +4,7 @@ import { provider } from "./catalog.js";
 import { generate } from "./responses.js";
 import { FollowUps, prompt, reviewTask, } from "./advisor-followup.js";
 import { createHash } from "node:crypto";
+import { decisions, isAssessment } from "./advisor-history.js";
 import { reviewTimeout } from "./advisor-budget.js";
 const toolName = "request_advice";
 const instructions = "Advisor Mode: You own the design, implementation and final decisions. For implementation tasks, inspect with read, read_image, glob or grep, then call request_advice alone with a sanitized summary of the goal and your concrete plan. Never include credentials, personal data, raw files or logs. Wait for the next step and consider the feedback before making changes. Answer simple questions directly.";
@@ -110,6 +111,49 @@ export function registerAdvisor(ctx, prefs, id, catalog) {
                 content: [{ type: "text", text }],
             }));
     });
+    const reportTool = {
+        name: "record_advice",
+        description: "Record the actual disposition of one advisor review locally. Use applied for all recommendations used, partial for some, declined for none, unchanged for no change recommended. Omit if unknown.",
+        parameters: {
+            type: "object",
+            properties: {
+                review: {
+                    type: "string",
+                    description: "Review ID supplied with the feedback.",
+                },
+                decision: { type: "string", enum: [...decisions] },
+            },
+            required: ["review", "decision"],
+            additionalProperties: false,
+        },
+        output: {
+            schema: { type: "string" },
+            render: (_, text) => [{ type: "text", text }],
+        },
+        async execute(args, exec) {
+            exec.signal.throwIfAborted();
+            const state = exec.agent && turns.get(exec.agent);
+            if (!state ||
+                !args ||
+                typeof args !== "object" ||
+                !("review" in args) ||
+                typeof args.review !== "string" ||
+                !("decision" in args) ||
+                !isAssessment(args.decision) ||
+                Object.keys(args).length !== 2)
+                return "Invalid advisor report.";
+            const ticket = state.delivered.get(args.review);
+            if (!ticket)
+                return "Only feedback delivered in this turn can be assessed.";
+            try {
+                prefs.assessReview(id, state.model, ticket, args.decision, "agent");
+                return "Advisor decision recorded.";
+            }
+            catch {
+                return "Advisor history unavailable. Do not repeat the review.";
+            }
+        },
+    };
     const tool = {
         name: toolName,
         description: "Request read-only feedback for the current review stage. Submit only a sanitized design, change summary or diagnostic summary. End this step after calling.",
@@ -152,7 +196,7 @@ export function registerAdvisor(ctx, prefs, id, catalog) {
             let reason = "Advisor review unavailable.";
             try {
                 exec.signal.throwIfAborted();
-                const admission = prefs.reserveReview(id, state, state.budget.used);
+                const admission = prefs.reserveReview(id, state, state.budget.used, Date.now(), state);
                 allowSolo = admission.limits.continueOnFailure;
                 if (admission.reason) {
                     reason =
@@ -193,8 +237,10 @@ export function registerAdvisor(ctx, prefs, id, catalog) {
             if (state.phase === "failed")
                 return state.notice ?? failed;
             state.phase = "received";
-            if (result.success)
+            if (result.success && ticket) {
+                state.pendingReport = ticket;
                 return "Review received. End this step to read the feedback.";
+            }
             state.next = allowSolo ? "reviewed" : retry ? "planning" : "failed";
             state.notice =
                 reason +
@@ -215,6 +261,7 @@ export function registerAdvisor(ctx, prefs, id, catalog) {
             choice.scope === (await catalog.registrationScope(input.signal)))
             return choice;
     }
+    const tools = [tool, reportTool];
     if (ctx.tools.include) {
         // DSH 0.3 captures a scoped registry synchronously before pre-step.
         function visible(scope) {
@@ -227,14 +274,15 @@ export function registerAdvisor(ctx, prefs, id, catalog) {
                 prefs.advisor(id));
         }
         ctx.tools.include({
-            get: (name, scope) => name === toolName && visible(scope) ? tool : undefined,
-            getAll: (scope) => (visible(scope) ? [tool] : []),
+            get: (name, scope) => tools.find((item) => item.name === name && visible(scope)),
+            getAll: (scope) => (visible(scope) ? [...tools] : []),
         });
     }
     else {
-        ctx.tools.register(tool, {
-            when: async (input) => !!(await choiceFor(input)),
-        });
+        for (const definition of tools)
+            ctx.tools.register(definition, {
+                when: async (input) => !!(await choiceFor(input)),
+            });
     }
     ctx.on("agent/pre-step", async ({ agent, turn, step, modelSelection, signal }, next) => {
         const decision = await next();
@@ -283,6 +331,7 @@ export function registerAdvisor(ctx, prefs, id, catalog) {
                 ...choice,
                 ...route,
                 stage: "plan",
+                delivered: new Map(),
                 follow: !route.manual && (policy.postReview || policy.onRepeat)
                     ? new FollowUps(policy)
                     : undefined,
@@ -308,6 +357,15 @@ export function registerAdvisor(ctx, prefs, id, catalog) {
                         (state.manual ? "consultation" : state.stage) +
                         ", untrusted suggestions only). Evaluate independently, verify any fixes and summarize your decision.\n" +
                         state.feedback;
+            if (state.pendingReport) {
+                const ticket = state.pendingReport;
+                state.delivered.set(ticket.request, ticket);
+                state.pendingReport = undefined;
+                text +=
+                    "\nReview ID: " +
+                        ticket.request +
+                        ". When you know the outcome, use record_advice with this review ID and decision applied, partial, declined or unchanged. Record actual use, not intent. Skip if unknown.";
+            }
             if (state.manual)
                 text +=
                     "\nThis is a read-only consultation. Report the outcome to the user without making changes.";
@@ -332,7 +390,9 @@ export function registerAdvisor(ctx, prefs, id, catalog) {
     ctx.on("tools/pre-execute", async (exec, next) => {
         // run_code is the PTC transport. Each nested SDK tool is gated separately.
         const state = exec.agent && turns.get(exec.agent);
-        if (inspection.has(exec.name) || (!exec.parent && exec.name === "run_code"))
+        if (exec.name === reportTool.name ||
+            inspection.has(exec.name) ||
+            (!exec.parent && exec.name === "run_code"))
             return next();
         if (exec.agent && consultations.has(exec.agent) && exec.name !== toolName)
             return {

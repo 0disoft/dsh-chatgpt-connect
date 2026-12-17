@@ -1,4 +1,22 @@
 export default {
+  "history.title": "समीक्षा इतिहास",
+  "history.rate": "स्वीकृति दर",
+  "history.plan": "योजना",
+  "history.consultation": "परामर्श",
+  "history.implementation": "कोड समीक्षा",
+  "history.diagnosis": "निदान",
+  "history.applied": "पूरी तरह लागू",
+  "history.partial": "आंशिक रूप से लागू",
+  "history.declined": "अस्वीकृत",
+  "history.unchanged": "बदलाव ज़रूरी नहीं",
+  "history.unknown": "रिपोर्ट नहीं मिली",
+  "history.override": "आपका मूल्यांकन",
+  "history.original": "DeepSeek की रिपोर्ट लें",
+  "history.unfinished": "अधूरा",
+  "history.latest": "30 दिनों की नवीनतम 30 समीक्षाएँ",
+  "history.note":
+    "लागू या अस्वीकृत समीक्षाओं में से पूरी या आंशिक रूप से लागू समीक्षाओं का अनुपात। आपके मूल्यांकन को प्राथमिकता मिलती है। यह कोड की गुणवत्ता का माप नहीं है।",
+
   "advisor.postReview": "पूरा होने से पहले कोड की समीक्षा करें",
   "advisor.onRepeat": "लगातार दो बार एक ही त्रुटि पर सलाह लें",
   "advisor.extraHelp":

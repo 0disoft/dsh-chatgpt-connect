@@ -13,6 +13,7 @@ export function checkArchive(archive) {
     "package/dist/account.js",
     "package/dist/advisor-budget.js",
     "package/dist/advisor-followup.js",
+    "package/dist/advisor-history.js",
     "package/dist/advisor-routing.js",
     "package/dist/advisor.js",
     "package/dist/auth.js",

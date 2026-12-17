@@ -1,3 +1,4 @@
+import { historySchema } from "./advisor-history.ts";
 import { reviewSchema } from "./advisor-budget.ts";
 import { workloadSchema } from "./workload.ts";
 import { operationalSchema } from "./operations.ts";
@@ -74,10 +75,10 @@ function migrate(db: DatabaseSync) {
     // Additive tables leave the version marker readable by older profiles.
     const installed = db
       .prepare(
-        "SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name IN ('model_checks','workload_daily','preset_requirements','restore_history','advisor','advisor_policy','advisor_attempt')",
+        "SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name IN ('model_checks','workload_daily','preset_requirements','restore_history','advisor','advisor_policy','advisor_attempt','advisor_history')",
       )
       .get()?.n;
-    return installed === 7 ? 5 : 2;
+    return installed === 8 ? 5 : 2;
   }
   if (current() === 5) return;
   transaction(db, () => {
@@ -101,6 +102,7 @@ INSERT INTO connect_schema VALUES(2);`,
       );
     db.exec(
       reviewSchema +
+        historySchema +
         workloadSchema +
         `CREATE TABLE IF NOT EXISTS preset_requirements(
       id TEXT,name TEXT,requirements TEXT NOT NULL,PRIMARY KEY(id,name),

@@ -74,6 +74,21 @@ export async function updateModel(command, panel, prefs, catalog, signal) {
     const { op, modelId: model } = command;
     if (!model)
         throw Error("UNKNOWN_MODEL");
+    if (op === "advisor-decision") {
+        let data;
+        try {
+            data = JSON.parse(command.options);
+        }
+        catch {
+            throw Error("INVALID_REQUEST");
+        }
+        if (typeof data?.day !== "string" ||
+            typeof data.request !== "string" ||
+            Object.keys(data).length !== 3)
+            throw Error("INVALID_REQUEST");
+        prefs.assessReview(panel.id, model, data, data.decision, "user");
+        return;
+    }
     if (op === "advisor-policy") {
         prefs.advisorPolicy(panel.id, model, command.options);
         return;

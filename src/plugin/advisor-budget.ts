@@ -4,6 +4,7 @@ import {
   type Preset,
   type Trigger,
 } from "./advisor-routing.ts";
+import { describe, history, type ReviewContext } from "./advisor-history.ts";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { TokenUsage } from "@deepseek-ai/dsh-llm";
@@ -112,6 +113,7 @@ function totals(db: DatabaseSync, id: string, days: number, now: number) {
 }
 export function advisorReport(db: DatabaseSync, id: string, now: number) {
   return {
+    history: history(db, id, now),
     policy: policy(db, id),
     today: totals(db, id, 1, now),
     week: totals(db, id, weekDays, now),
@@ -124,6 +126,7 @@ export function reserve(
   choice: { model: string; scope: string },
   used: number,
   now: number,
+  context?: ReviewContext,
 ) {
   const active = db
     .prepare("SELECT model,scope FROM advisor WHERE id=?")
@@ -152,6 +155,7 @@ export function reserve(
     "INSERT INTO advisor_attempt(id,day,request,started) VALUES(?,?,?,?)",
   ).run(id, ticket.day, ticket.request, now);
   bump(db, id);
+  if (context) describe(db, id, ticket, choice.model, context);
   return { limits, ticket } as const;
 }
 export type Result = { success: boolean; elapsed: number; tokens?: TokenUsage };
