@@ -1,3 +1,4 @@
+import { AdvisorMenu } from "./AdvisorMenu.tsx";
 import { Transfer } from "./Transfer.tsx";
 import { languages, resolveLocale } from "../plugin/locale.ts";
 import { Setup } from "./Setup.tsx";
@@ -32,6 +33,9 @@ export function apply(ctx: { slots: Slots; locale?: HostLocale }) {
     order: 15,
   });
   add("settings.section.icon", Icon);
+  add("conversation.input.model.options", (props) => (
+    <AdvisorMenu {...props} host={ctx.locale} />
+  ));
   add("settings.models.footer", () => <Panel compact host={ctx.locale} />);
 }
 function Icon({ size = 18 }: { size?: number }) {

@@ -43,6 +43,10 @@ export default {
   "advisor.rules":
     "每日限额于 UTC 零点重置，0 表示不限。按已报告的输入和输出令牌总数计算，最后一次请求可能超出预算。选择停止实施后，若仍有尝试次数，可以重新提交修改后的方案。",
 
+  "advisor.setupMenu": "在设置 → ChatGPT 中连接账户并收藏顾问模型。",
+  "advisor.selectMain": "请选择 DeepSeek 作为主模型以获取建议。",
+  "advisor.sharedMenu": "DeepSeek · 共享此账户的所有配置",
+  "advisor.chooseMenu": "DeepSeek 主导，所选 GPT 提供建议。",
   "advisor.title": "顾问模式",
   "advisor.off": "关闭",
   "advisor.hint":

@@ -43,6 +43,10 @@ export default {
   "advisor.rules":
     "दैनिक सीमाएँ रात 12 बजे UTC पर रीसेट होती हैं। शून्य का अर्थ असीमित है। रिपोर्ट किए गए इनपुट और आउटपुट टोकन जोड़े जाते हैं। अंतिम अनुरोध बजट से अधिक हो सकता है। रोकने पर भी प्रयास बचे हों तो संशोधित योजना भेज सकते हैं।",
 
+  "advisor.setupMenu": "सेटिंग्स → ChatGPT में कनेक्ट करें और सलाहकार को स्टार दें।",
+  "advisor.selectMain": "सलाह के लिए DeepSeek को मुख्य मॉडल चुनें।",
+  "advisor.sharedMenu": "DeepSeek · इस खाते की सभी प्रोफ़ाइलें",
+  "advisor.chooseMenu": "DeepSeek काम करेगा। सलाह के लिए GPT चुनें।",
   "advisor.title": "सलाहकार मोड",
   "advisor.off": "बंद",
   "advisor.hint":

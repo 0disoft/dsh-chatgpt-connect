@@ -1,3 +1,4 @@
+import { advisorMainProvider } from "./contract.ts";
 declare module "@deepseek-ai/dsh-llm" {
   interface MessageSourceMap {
     "chatgpt-connect-advisor": {
@@ -119,7 +120,7 @@ function deepSeek({
 }: Pick<Selection, "agent" | "modelSelection">) {
   return (
     !agent.session.header.delegationDepth &&
-    ["deepseek-account", "deepseek-official"].includes(modelSelection.provider)
+    advisorMainProvider(modelSelection.provider)
   );
 }
 async function review(

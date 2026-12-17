@@ -1,5 +1,11 @@
 # Changes
 
+## 0.38.0
+
+- Choose a starred reviewer or turn off Advisor Mode directly from the composer menu alongside Model and Effort. DeepSeek stays in charge of the task.
+- Show the selected reviewer, review trigger and shared profile scope in six languages. When GPT is selected as the main model, the menu explains how to switch back to DeepSeek.
+- Keep the existing confirmation before sharing plans with OpenAI. The menu and Settings use the same account preference.
+
 ## 0.37.2
 
 - Keep connection test feedback tied to the selected model and its latest check.

@@ -43,6 +43,10 @@ export default {
   "advisor.rules":
     "Les limites sont réinitialisées à minuit UTC. Zéro signifie illimité. Les jetons d’entrée et de sortie déclarés sont cumulés. La dernière demande peut dépasser le budget. En cas de blocage, un plan révisé reste possible si des essais sont disponibles.",
 
+  "advisor.setupMenu": "Connectez-vous et ajoutez un conseiller aux favoris dans Paramètres → ChatGPT.",
+  "advisor.selectMain": "Choisissez DeepSeek comme modèle principal pour recevoir des conseils.",
+  "advisor.sharedMenu": "DeepSeek · Tous les profils de ce compte",
+  "advisor.chooseMenu": "DeepSeek mène la tâche. Choisissez un GPT pour le conseiller.",
   "advisor.title": "Mode conseiller",
   "advisor.off": "Désactivé",
   "advisor.hint":

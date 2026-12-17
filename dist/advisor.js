@@ -1,3 +1,4 @@
+import { advisorMainProvider } from "./contract.js";
 import { createUserMessage } from "@deepseek-ai/dsh-llm";
 import { focus, routeReview } from "./advisor-routing.js";
 import { provider } from "./catalog.js";
@@ -12,7 +13,7 @@ const failed = "Advisor review unavailable. Stop implementation and tell the use
 const inspection = new Set(["read", "read_image", "glob", "grep"]);
 function deepSeek({ agent, modelSelection, }) {
     return (!agent.session.header.delegationDepth &&
-        ["deepseek-account", "deepseek-official"].includes(modelSelection.provider));
+        advisorMainProvider(modelSelection.provider));
 }
 async function review(catalog, choice, plan, signal, result) {
     const prepared = await catalog.prepare(choice.model, signal);

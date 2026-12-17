@@ -16,6 +16,10 @@ export function accountBoundSection(name: string) {
   return name === "alias" || name === "usage";
 }
 
+export function advisorMainProvider(provider: string) {
+  return provider === "deepseek-account" || provider === "deepseek-official";
+}
+
 export const advisorLimits = {
   maxPerTurn: 3,
   calls: { min: 0, max: 10_000 },

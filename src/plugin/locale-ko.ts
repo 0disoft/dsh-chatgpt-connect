@@ -43,6 +43,10 @@ export default {
   "advisor.rules":
     "일일 한도는 UTC 자정에 초기화되며 0은 무제한입니다. 보고된 입력·출력 토큰 합계가 예산에 도달하면 다음 요청을 차단합니다. 마지막 요청은 예산을 넘길 수 있습니다. 구현 중단을 선택해도 시도 횟수가 남으면 수정한 계획을 다시 제출할 수 있습니다.",
 
+  "advisor.setupMenu": "설정 → ChatGPT에서 연결 후 조언자 모델에 별표를 눌러 주세요.",
+  "advisor.selectMain": "메인 모델로 DeepSeek을 선택하세요.",
+  "advisor.sharedMenu": "같은 계정의 모든 프로필",
+  "advisor.chooseMenu": "DeepSeek이 주도하고 선택한 GPT가 조언합니다.",
   "advisor.title": "어드바이저 모드",
   "advisor.off": "꺼짐",
   "advisor.hint":

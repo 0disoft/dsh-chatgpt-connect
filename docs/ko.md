@@ -15,7 +15,7 @@ DeepSeek Harness에서 ChatGPT 계정을 브라우저로 연결해 모델을 선
 
 1. 채팅에서 DeepSeek을 선택합니다. 예를 들어 DeepSeek V4.1 Flash를 그대로 사용합니다.
 2. 설정 → ChatGPT에서 GPT-6.3 Astra 등 사용할 조언자 모델 옆의 ☆를 누릅니다.
-3. 어드바이저 모드에서 해당 모델을 선택하고 전송에 동의합니다. 기본값은 꺼짐이며 같은 계정 등록을 쓰는 모든 프로필에 적용됩니다. 끄거나 별표를 해제하면 연결이 풀립니다.
+3. 채팅 입력창 오른쪽 아래의 모델명을 누르고 **Model · Effort**와 같은 단계의 **어드바이저 모드**에서 조언자를 선택한 뒤 전송에 동의합니다. **Model** 안에서 GPT를 선택하면 GPT가 메인 모델이 됩니다. 설정 → ChatGPT → 어드바이저 모드에서도 같은 선택을 할 수 있습니다. 기본값은 꺼짐이며 같은 계정 등록을 쓰는 모든 프로필에 적용됩니다. 끄거나 별표를 해제하면 연결이 풀립니다.
 
 DeepSeek 계정 및 공식 API 경로의 메인 에이전트가 설계와 구현을 맡습니다. 일반 질문은 바로 답할 수 있습니다. 파일 읽기와 검색은 허용하고, 셸 실행·파일 변경·작업 위임 등은 `request_advice`로 계획을 제출하고 다음 단계에서 피드백을 받은 뒤 진행합니다. 검토 대상으로 정한 작업에 일반 모드와 PTC 모드 모두 적용됩니다. 기본값은 턴당 한 번 검토하고 실패하면 구현을 중단하는 방식입니다.
 
@@ -59,7 +59,7 @@ DeepSeek은 피드백을 받은 턴에 `record_advice`로 반영 결과를 보�
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.37.2.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.38.0.tgz"
 dsh web --host 127.0.0.1 --port 3081
 ```
 
@@ -89,8 +89,8 @@ dsh web --host 127.0.0.1 --port 3081
 PowerShell에서 설치 파일의 SHA256을 확인한 뒤 설치합니다. 설치한 프로필의 CLI에서 `login --browser`를 실행하면 기본 브라우저를 엽니다. Windows 실기기 검증은 아직 진행 전입니다.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.37.2.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.37.2.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.38.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.38.0.tgz"
 ```
 
 긴 인증 정보는 암호화한 뒤 자격 증명 관리자에 나눠 저장합니다. 이전 버전은 이 형식을 읽지 못하므로 다운그레이드하기 전에 현재 버전에서 로그아웃하세요. 삭제된 계정을 가리키던 CLI는 자동으로 다른 계정을 사용하지 않습니다. `account use <id>`로 계정을 선택하거나 `account reset`으로 프로필 기본값을 사용하세요.

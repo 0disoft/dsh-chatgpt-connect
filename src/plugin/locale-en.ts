@@ -43,6 +43,10 @@ export default {
   "advisor.rules":
     "Daily limits reset at midnight UTC. Zero means unlimited. Reported input and output tokens count toward the budget. The last request may exceed it. Blocking still allows a revised plan after failure if attempts remain.",
 
+  "advisor.setupMenu": "Connect and star a reviewer in Settings → ChatGPT.",
+  "advisor.selectMain": "Select a DeepSeek main model to receive advice.",
+  "advisor.sharedMenu": "DeepSeek · All profiles sharing this account",
+  "advisor.chooseMenu": "DeepSeek leads. Choose a GPT to advise.",
   "advisor.title": "Advisor Mode",
   "advisor.off": "Off",
   "advisor.hint":
