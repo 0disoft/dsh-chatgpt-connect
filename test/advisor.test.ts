@@ -7,7 +7,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Catalog } from "../src/plugin/catalog.ts";
 import { preferences } from "../src/plugin/preferences.ts";
-import { registerAdvisor, type AdvisorHost } from "../src/plugin/advisor.ts";
+import {
+  listExternalAdvisors,
+  registerAdvisor,
+  type AdvisorHost,
+  type AdvisorLlm,
+} from "../src/plugin/advisor.ts";
+import { RevisionFeed } from "../src/plugin/refresh.ts";
 import { updateModel } from "../src/plugin/settings.ts";
 
 function fixture(t: import("node:test").TestContext) {
@@ -476,4 +482,528 @@ test("cancelling a nested PTC review preserves the next-step policy and charges 
     assert.equal(today.pending, 0);
     assert.equal(today.success, 0);
   }
+});
+
+test("DSH 0.3 synchronous tools.include caches advisor lookups by revision", (t) => {
+  const { prefs, catalog } = fixture(t);
+  let advisorReads = 0;
+  const wrappedPrefs = {
+    ...prefs,
+    advisor(id: string) {
+      advisorReads++;
+      return prefs.advisor(id);
+    },
+  };
+  const feed = new RevisionFeed(() => prefs.revision("work"), "work");
+  t.after(() => feed.close());
+  let registry:
+    | Parameters<NonNullable<AdvisorHost["tools"]["include"]>>[0]
+    | undefined;
+  registerAdvisor(
+    {
+      tools: {
+        include(reg) {
+          registry = reg;
+        },
+        register() {},
+      },
+      on() {},
+    },
+    wrappedPrefs,
+    "work",
+    catalog,
+    feed,
+  );
+  assert.ok(registry);
+  const scope = {
+    session: { header: {} },
+    model: { current: () => ({ provider: "deepseek-account", model: "v3" }) },
+  };
+  assert.deepEqual(registry.getAll(scope), []);
+  assert.equal(registry.get("request_advice", scope), undefined);
+  assert.equal(advisorReads, 1);
+  prefs.favorite("work", "astra", true);
+  prefs.setAdvisor("work", { model: "astra", scope: "login" });
+  feed.sample();
+  assert.equal(registry.getAll(scope).length, 2);
+  assert.ok(registry.get("request_advice", scope));
+  assert.equal(advisorReads, 2);
+});
+
+test("advisor review failures surface sanitized public error code and retry delay", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "advisor-err-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const prefs = preferences(dir);
+  prefs.favorite("work", "astra", true);
+  prefs.setAdvisor("work", { model: "astra", scope: "login" });
+  const catalog = new Catalog(
+    async () => ({ scope: "login", access: "fixture" }),
+    async (url) => {
+      if (String(url).endsWith("/models"))
+        return Response.json({ models: [{ slug: "astra", visibility: "list" }] });
+      return new Response("private upstream body", {
+        status: 429,
+        headers: { "retry-after": "30" },
+      });
+    },
+  );
+  let adviceTool: Parameters<AdvisorHost["tools"]["register"]>[0] | undefined;
+  let preStep:
+    | ((
+        input: {
+          signal: AbortSignal;
+          agent: { session: { header: { delegationDepth?: number } } };
+          modelSelection: { provider: string; model: string };
+          turn: number;
+          step: number;
+        },
+        next: () => Promise<{ kind: "enter"; messages: ReturnType<typeof createUserMessage>[] }>,
+      ) => Promise<unknown>)
+    | undefined;
+  registerAdvisor(
+    {
+      tools: {
+        register(tool) {
+          if (tool.name === "request_advice") adviceTool = tool;
+        },
+      },
+      on(event: string, listener: (...args: any[]) => any) {
+        if (event === "agent/pre-step") preStep = listener;
+      },
+    },
+    prefs,
+    "work",
+    catalog,
+  );
+  assert.ok(adviceTool && preStep);
+  const agent = { session: { header: {} } };
+  const signal = new AbortController().signal;
+  await preStep(
+    {
+      agent,
+      signal,
+      turn: 1,
+      step: 1,
+      modelSelection: { provider: "deepseek-account", model: "v3" },
+    },
+    async () => ({
+      kind: "enter",
+      messages: [
+        createUserMessage({
+          source: { kind: "user" },
+          content: [{ type: "text", text: "implement auth" }],
+        }),
+      ],
+    }),
+  );
+  const notice = await adviceTool.execute(
+    { plan: "Implement auth safely" },
+    { agent, name: adviceTool.name, signal },
+  );
+  assert.match(notice, /RATE_LIMIT/);
+  assert.match(notice, /Retry after 30s/);
+  assert.doesNotMatch(notice, /private upstream body/);
+});
+
+test("multi-provider advisor uses ctx.llm, survives favorite removal, supports effort/maxWords and allMainProviders", async (t) => {
+  const { prefs, catalog } = fixture(t);
+  let capturedOptions: Record<string, unknown> | undefined;
+  const llm: AdvisorLlm = {
+    listProviders: () => [
+      { id: "chatgpt-connect", name: "ChatGPT Connect" },
+      { id: "google", name: "Google AI Studio" },
+      { id: "google-vertex", name: "Google Vertex AI" },
+    ],
+    listModels: async (provider) =>
+      provider === "google"
+        ? [{ provider: "google", id: "gemini-4-neon", name: "Gemini 4 Neon" }]
+        : [
+            {
+              provider: "google-vertex",
+              id: "gemini-4-pro",
+              name: "Gemini 4 Pro",
+            },
+          ],
+    resolveModelInfo: async (provider, model) => ({
+      provider,
+      id: model,
+      name: "Gemini 4 Neon",
+      reasoning: {
+        efforts: [
+          { id: "low" as any, name: "Low" },
+          { id: "high" as any, name: "High" },
+        ],
+      },
+    }),
+    stream: async function* (options) {
+      capturedOptions = options as unknown as Record<string, unknown>;
+      yield { type: "text-delta", text: "Looks solid. Check edge cases.", index: 0 };
+      yield {
+        type: "usage",
+        usage: { inputTokens: 120, outputTokens: 30 },
+      };
+      yield { type: "finish", reason: { kind: "stop" } };
+    },
+  };
+  const external = await listExternalAdvisors(llm);
+  assert.deepEqual(
+    external.map((e) => e.key),
+    ["google::gemini-4-neon", "google-vertex::gemini-4-pro"],
+  );
+  await updateModel(
+    { domain: "modelSettings", op: "advise", modelId: "google::gemini-4-neon" },
+    { id: "work", llm },
+    prefs,
+    catalog,
+  );
+  assert.deepEqual(prefs.advisor("work"), {
+    provider: "google",
+    model: "gemini-4-neon",
+    scope: "host:google",
+  });
+  // Unstarring ChatGPT favorites must not clear an external provider advisor.
+  prefs.favorite("work", "astra", true);
+  prefs.favorite("work", "astra", false);
+  assert.deepEqual(prefs.advisor("work"), {
+    provider: "google",
+    model: "gemini-4-neon",
+    scope: "host:google",
+  });
+  prefs.advisorPolicy(
+    "work",
+    "google::gemini-4-neon",
+    JSON.stringify({
+      ...limits,
+      effort: "high",
+      maxWords: 250,
+      allMainProviders: true,
+    }),
+  );
+  let adviceTool: Parameters<AdvisorHost["tools"]["register"]>[0] | undefined;
+  let preStep: Listener<"agent/pre-step"> | undefined;
+  let whenFn: Parameters<AdvisorHost["tools"]["register"]>[1]["when"] | undefined;
+  registerAdvisor(
+    {
+      tools: {
+        register(tool, opts) {
+          if (tool.name === "request_advice") {
+            adviceTool = tool;
+            whenFn = opts.when;
+          }
+        },
+      },
+      on(...[event, listener]: Registration) {
+        if (event === "agent/pre-step") preStep = listener;
+      },
+    },
+    prefs,
+    "work",
+    catalog,
+    undefined,
+    llm,
+  );
+  assert.ok(adviceTool && preStep && whenFn);
+  const agent = { session: { header: {} } };
+  const signal = new AbortController().signal;
+  // Non-DeepSeek main provider allowed with allMainProviders, except exact self-review.
+  assert.equal(
+    await whenFn({
+      agent,
+      signal,
+      modelSelection: { provider: "anthropic", model: "claude-sonnet" },
+    }),
+    true,
+  );
+  assert.equal(
+    await whenFn({
+      agent,
+      signal,
+      modelSelection: { provider: "google", model: "gemini-4-neon" },
+    }),
+    false,
+  );
+  await preStep(
+    {
+      agent,
+      signal,
+      turn: 1,
+      step: 1,
+      modelSelection: { provider: "anthropic", model: "claude-sonnet" },
+    },
+    async () => ({
+      kind: "enter",
+      messages: [
+        createUserMessage({
+          source: { kind: "user" },
+          content: [{ type: "text", text: "Refactor auth layer" }],
+        }),
+      ],
+    }),
+  );
+  const reply = await adviceTool.execute(
+    { plan: "Split auth verification into pure helper" },
+    { agent, name: adviceTool.name, signal },
+  );
+  assert.match(reply, /Review received/);
+  assert.equal(capturedOptions?.provider, "google");
+  assert.equal(capturedOptions?.model, "gemini-4-neon");
+  assert.equal(capturedOptions?.reasoningEffort, "high");
+  assert.match(String(capturedOptions?.system), /250 words/);
+  const hist = prefs.advisorReport("work").history.recent;
+  assert.equal(hist[0].model, "google::gemini-4-neon");
+  assert.equal(hist[0].tokens, 150);
+});
+
+test("manual mode still honors a mid-turn /advise command in the same turn", async (t) => {
+  const { prefs, agent, signal, modelSelection, enter, permission } =
+    advisorHooks(t);
+  prefs.advisorPolicy(
+    "work",
+    "astra",
+    JSON.stringify({ ...limits, trigger: "manual" }),
+  );
+  const step = async (step: number, text?: string) => {
+    const messages = text
+      ? [
+          createUserMessage({
+            source: { kind: "user" },
+            content: [{ type: "text", text }],
+          }),
+        ]
+      : [];
+    const result = await enter(
+      { agent, signal, modelSelection, turn: 1, step },
+      async () => ({ kind: "enter", messages }),
+    );
+    assert.equal(result.kind, "enter");
+    return result.messages.map((m) => m.source.kind);
+  };
+  assert.deepEqual(await step(1, "Refactor database module"), ["user"]);
+  assert.equal(await permission("write"), "allow");
+  assert.deepEqual(await step(2, "Add a helper too"), ["user"]);
+  assert.equal(await permission("write"), "allow");
+  assert.deepEqual(await step(3, "/advise architect Review this split"), [
+    "user",
+    "chatgpt-connect-advisor",
+  ]);
+  assert.equal(await permission("request_advice"), "allow");
+  assert.equal(await permission("write"), "deny");
+});
+
+test("parallel multi-profile reviews run concurrently when estimated tokens fit the daily budget", (t) => {
+  const { prefs, dir } = enabled(t);
+  const other = preferences(dir);
+  prefs.advisorPolicy(
+    "work",
+    "astra",
+    JSON.stringify({ ...limits, calls: 5, tokens: 5000 }),
+  );
+  const first = prefs.reserveReview("work", selected, 0, now, {
+    ...context,
+    planLength: 600,
+  });
+  assert.ok(first.ticket);
+  // Estimated ~1050 tokens each -> 2 parallel fit within 5000
+  const second = other.reserveReview("work", selected, 0, now, {
+    ...context,
+    planLength: 600,
+  });
+  assert.ok(second.ticket);
+  assert.equal(prefs.advisorReport("work", now).today.pending, 2);
+  // A large plan pushing reserved + estimate over 5000 waits as pending
+  const third = prefs.reserveReview("work", selected, 0, now, {
+    ...context,
+    planLength: 8000,
+  });
+  assert.equal(third.reason, "pending");
+});
+
+test("backup and restore include advisor policy without auto-enabling advisor mode", (t) => {
+  const { prefs } = enabled(t);
+  const custom = {
+    ...limits,
+    trigger: "smart" as const,
+    preset: "architect" as const,
+    effort: "high",
+    maxWords: 600,
+    allMainProviders: true,
+    toolPatterns: { readOnly: ["mcp__docs__*"], edits: ["mcp__fs__write_*"] },
+  };
+  prefs.advisorPolicy("work", "astra", JSON.stringify(custom));
+  const data = prefs.backup("work");
+  assert.deepEqual(data.advisor, custom);
+  const preview = prefs.restore("dest", data, false);
+  assert.equal(preview.changes.advisor.added, 1);
+  prefs.restore("dest", data, true);
+  assert.deepEqual(prefs.reviewPolicy("dest"), custom);
+  // Restoring policy must never auto-enable active advisor without explicit consent.
+  assert.equal(prefs.advisor("dest"), undefined);
+  assert.throws(
+    () =>
+      prefs.restore(
+        "dest",
+        { ...data, advisor: { ...custom, maxWords: 99999 } },
+        true,
+      ),
+    /INVALID_BACKUP/,
+  );
+});
+
+test("usage separates main chat from advisor reviews and advisor history aggregates per-pair ROI", (t) => {
+  const { prefs } = enabled(t);
+  prefs.record(
+    "work",
+    "astra",
+    {
+      mode: "text",
+      outcome: "completed",
+      elapsedMs: 200,
+      tokens: { inputTokens: 1000, outputTokens: 500 },
+    },
+    now,
+  );
+  prefs.record(
+    "work",
+    "astra",
+    {
+      mode: "advisor",
+      outcome: "completed",
+      elapsedMs: 150,
+      tokens: { inputTokens: 200, outputTokens: 100 },
+    },
+    now,
+  );
+  const { ticket: t1 } = prefs.reserveReview("work", selected, 0, now, {
+    main: "deepseek-v3",
+    stage: "plan",
+    preset: "balanced",
+    manual: false,
+  });
+  assert.ok(t1);
+  prefs.finishReview("work", t1, {
+    success: true,
+    elapsed: 150,
+    tokens: { inputTokens: 200, outputTokens: 100 },
+  });
+  prefs.assessReview("work", "astra", t1, "applied", "agent");
+
+  const { ticket: t2 } = prefs.reserveReview("work", selected, 0, now - 1000, {
+    main: "deepseek-v3",
+    stage: "implementation",
+    preset: "reviewer",
+    manual: false,
+  });
+  assert.ok(t2);
+  prefs.finishReview("work", t2, {
+    success: true,
+    elapsed: 250,
+    tokens: { inputTokens: 300, outputTokens: 100 },
+  });
+  prefs.assessReview("work", "astra", t2, "declined", "user");
+
+  const usage = prefs.usage("work", 7, now);
+  assert.equal(usage.totals.requests, 2);
+  assert.equal(usage.advisorUsage.requests, 1);
+  assert.equal(usage.advisorUsage.mainRequests, 1);
+  assert.equal(usage.advisorUsage.calls, 2);
+  assert.equal(usage.advisorUsage.tokens, 700);
+  assert.equal(usage.advisorUsage.mainTokens, 1100);
+
+  const hist = prefs.advisorReport("work", now).history;
+  assert.equal(hist.byPair.length, 1);
+  assert.deepEqual(hist.byPair[0], {
+    main: "deepseek-v3",
+    advisor: "astra",
+    calls: 2,
+    success: 2,
+    applied: 1,
+    partial: 0,
+    declined: 1,
+    unchanged: 0,
+    unknown: 0,
+    adoptionPct: 50,
+    avgElapsedMs: 200,
+    totalTokens: 700,
+    avgTokens: 350,
+  });
+  assert.deepEqual(hist.byPair30d, hist.byPair);
+});
+
+test("external advisor via prepareCall forwards full materialized prepared.config including maxTokens", async (t) => {
+  const { prefs, catalog } = fixture(t);
+  let streamedOptions: Record<string, unknown> | undefined;
+  const llm: AdvisorLlm = {
+    listProviders: () => [{ id: "google", name: "Google AI Studio" }],
+    listModels: async () => [
+      { provider: "google", id: "gemini-4-neon", name: "Gemini 4 Neon" },
+    ],
+    prepareCall: async (config) => {
+      const resolved = { ...config, maxTokens: 4096 };
+      return {
+        config: resolved,
+        retryPolicy: {} as any,
+        adapterDefaults: {},
+        stream: async function* (options) {
+          streamedOptions = options as unknown as Record<string, unknown>;
+          if (options.maxTokens !== resolved.maxTokens)
+            throw Error("INVALID_PREPARED_CALL");
+          yield { type: "text-delta", text: "Prepared config matched.", index: 0 };
+          yield { type: "usage", usage: { inputTokens: 40, outputTokens: 10 } };
+          yield { type: "finish", reason: { kind: "stop" } };
+        },
+      };
+    },
+  };
+  await updateModel(
+    { domain: "modelSettings", op: "advise", modelId: "google::gemini-4-neon" },
+    { id: "work", llm },
+    prefs,
+    catalog,
+  );
+  let adviceTool: Parameters<AdvisorHost["tools"]["register"]>[0] | undefined;
+  let preStep: Listener<"agent/pre-step"> | undefined;
+  registerAdvisor(
+    {
+      tools: {
+        register(tool) {
+          if (tool.name === "request_advice") adviceTool = tool;
+        },
+      },
+      on(...[event, listener]: Registration) {
+        if (event === "agent/pre-step") preStep = listener;
+      },
+    },
+    prefs,
+    "work",
+    catalog,
+    undefined,
+    llm,
+  );
+  assert.ok(adviceTool && preStep);
+  const agent = { session: { header: {} } };
+  const signal = new AbortController().signal;
+  await preStep(
+    {
+      agent,
+      signal,
+      turn: 1,
+      step: 1,
+      modelSelection: { provider: "deepseek-account", model: "v3" },
+    },
+    async () => ({
+      kind: "enter",
+      messages: [
+        createUserMessage({
+          source: { kind: "user" },
+          content: [{ type: "text", text: "Implement cache" }],
+        }),
+      ],
+    }),
+  );
+  const reply = await adviceTool.execute(
+    { plan: "Add bounded LRU cache" },
+    { agent, name: adviceTool.name, signal },
+  );
+  assert.match(reply, /Review received/);
+  assert.equal(streamedOptions?.maxTokens, 4096);
 });
