@@ -2,6 +2,7 @@ import { runChecks, type Plan } from "./batch.ts";
 import {
   panelRequests,
   confirmProfile,
+  isDesktop,
   settingsFetch,
   withPanelDeadline,
 } from "./requests.ts";
@@ -78,7 +79,8 @@ export function usePanelActions(
           authTab.current?.close();
           authTab.current = null;
         }
-        if (["login", "add", "reconnect"].includes(op)) {
+        const signingIn = ["login", "add", "reconnect"].includes(op);
+        if (signingIn && !isDesktop()) {
           popup = window.open("about:blank", "_blank");
           if (!popup) throw Error("POPUP");
           popup.opener = null;
@@ -102,13 +104,16 @@ export function usePanelActions(
           return;
         }
         failures.current = 0;
-        if (popup) {
-          if (
-            data.url &&
-            new URL(data.url).origin === "https://auth.openai.com"
-          )
-            popup.location.replace(data.url);
-          else popup.close();
+        if (signingIn && data.url) {
+          const url = new URL(data.url);
+          if (url.origin !== "https://auth.openai.com" ||
+              url.pathname !== "/api/accounts/authorize" || url.username || url.password)
+            throw Error("INVALID_REQUEST");
+          // Electron denies blank windows and forwards HTTPS links to the OS.
+          if (popup) popup.location.replace(url.href);
+          else window.open(url.href, "_blank", "noopener,noreferrer");
+        } else {
+          popup?.close();
         }
         delete data.url;
         dispatch({ type: "result", op, data, quiet });

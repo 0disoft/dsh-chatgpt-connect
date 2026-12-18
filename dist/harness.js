@@ -44,6 +44,15 @@ export function compatibility(service) {
         return "ROUTE_OCCUPIED";
     return "READY";
 }
+// rc.4's desktop host creates a private owner peer outside the DeviceHub.
+// Ask Harness to verify its own credential in isolation and match the route peer.
+export function authenticatedDesktop(connection, req, owner) {
+    const cookie = req.headers.cookie;
+    if (!cookie || !/^dsh-desktop-session=[^;\s]+$/.test(cookie))
+        return false;
+    const result = connection.admit(req);
+    return "peer" in result && result.peer === owner;
+}
 export function admitted(connection, req, peer, isDesktop) {
     // 0.3 provides a distinct authenticated browser peer to the route itself.
     // 0.2 requires explicit admission against the singleton browser peer.

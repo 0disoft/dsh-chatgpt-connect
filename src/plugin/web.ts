@@ -14,7 +14,7 @@ import { controls, dispatch } from "./panel.ts";
 export { controls, credential } from "./panel.ts";
 export const path = "/chatgpt-connect/settings";
 export type { View } from "./contract.ts";
-import { admitted, type WebPeer, type Connection } from "./harness.ts";
+import { admitted, authenticatedDesktop, type WebPeer, type Connection } from "./harness.ts";
 export { admitted };
 export type WebContext = {
   authorization: AuthorizationService;
@@ -101,7 +101,8 @@ export function mount(
           // Desktop transport can omit Origin. Check the host-bound device,
           // never a user agent or client header alone.
           try {
-            return ctx.get("deviceHub")?.lookup(owner)?.kind === "desktop";
+            return authenticatedDesktop(ctx.connection, req, owner) ||
+              ctx.get("deviceHub")?.lookup(owner)?.kind === "desktop";
           } catch {
             return false;
           }

@@ -165,7 +165,12 @@ export function apply(ctx, config = {}) {
             prefs.close();
         };
     });
-    ctx.inject?.(["authorization", "webServer", "connection"], (child) => mount(child, catalog, binding, () => ctx.llm.listProviders().some((p) => p.id === route), prefs, revisions));
+    // Cordis requires the nested service to be declared for connection.admit().
+    // Harness 0.2 exposes admission on the connection service alone.
+    const webServices = ["authorization", "webServer", "connection"];
+    if (version?.startsWith("0.3."))
+        webServices.push("connection.authentication");
+    ctx.inject?.(webServices, (child) => mount(child, catalog, binding, () => ctx.llm.listProviders().some((p) => p.id === route), prefs, revisions));
     ctx.inject?.(["authorization"], ({ authorization }) => {
         if (typeof authorization.registerFlow !== "function") {
             ctx.logger.warn("ChatGPT Connect authorization service unavailable");

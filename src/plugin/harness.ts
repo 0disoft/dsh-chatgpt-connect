@@ -56,6 +56,19 @@ export type Connection = {
   browserPeer: object;
   admit(req: IncomingMessage): { peer: object } | { rejection: number };
 };
+
+// rc.4's desktop host creates a private owner peer outside the DeviceHub.
+// Ask Harness to verify its own credential in isolation and match the route peer.
+export function authenticatedDesktop(
+  connection: Connection,
+  req: IncomingMessage,
+  owner: WebPeer,
+) {
+  const cookie = req.headers.cookie;
+  if (!cookie || !/^dsh-desktop-session=[^;\s]+$/.test(cookie)) return false;
+  const result = connection.admit(req);
+  return "peer" in result && result.peer === owner;
+}
 export function admitted(
   connection: Connection,
   req: IncomingMessage,

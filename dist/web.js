@@ -7,7 +7,7 @@ import { parseRequest } from "./contract.js";
 import { controls, dispatch } from "./panel.js";
 export { controls, credential } from "./panel.js";
 export const path = "/chatgpt-connect/settings";
-import { admitted } from "./harness.js";
+import { admitted, authenticatedDesktop } from "./harness.js";
 export { admitted };
 export function mount(ctx, catalog, binding, registered, prefs = preferences(), revisions) {
     const ui = controls(ctx.authorization, catalog, binding.manager, registered, binding.credential, {
@@ -57,7 +57,8 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences(), 
                     // Desktop transport can omit Origin. Check the host-bound device,
                     // never a user agent or client header alone.
                     try {
-                        return ctx.get("deviceHub")?.lookup(owner)?.kind === "desktop";
+                        return authenticatedDesktop(ctx.connection, req, owner) ||
+                            ctx.get("deviceHub")?.lookup(owner)?.kind === "desktop";
                     }
                     catch {
                         return false;

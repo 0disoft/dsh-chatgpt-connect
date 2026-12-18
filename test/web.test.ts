@@ -7,6 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { IncomingMessage } from "node:http";
 import { admitted, controls } from "../src/plugin/web.ts";
+import { authenticatedDesktop } from "../src/plugin/harness.ts";
 import { Catalog } from "../src/plugin/catalog.ts";
 import { account } from "../src/plugin/account.ts";
 import type { Registration, Vault } from "../src/plugin/vault.ts";
@@ -197,6 +198,27 @@ test("only host-bound local desktop owners can send settings without Origin", ()
   delete request.headers["sec-fetch-site"];
   delete request.headers.cookie;
   assert.equal(check(), 403);
+});
+test("desktop settings require the same authenticated owner without a DeviceHub binding", () => {
+  const owner = { principal: { kind: "owner" } };
+  const request = req();
+  delete request.headers.origin;
+  request.headers["x-chatgpt-desktop"] = "1";
+  request.headers.cookie = "dsh-desktop-session=fixture";
+  const host = {
+    ...connection,
+    admit: ({ headers }: IncomingMessage) =>
+      headers.cookie === "dsh-desktop-session=fixture" ? { peer: owner } : { rejection: 401 },
+  };
+  const check = (peer = owner) => admitted(host, request, peer, (p) =>
+    authenticatedDesktop(host, request, p));
+  assert.equal(check(), 200);
+  assert.equal(check({ ...owner }), 403);
+  assert.equal(authenticatedDesktop(connection, request, owner), false);
+  for (const cookie of ["dsh-desktop-session=invalid", "browser=fixture", "dsh-desktop-session=fixture; other=1"]) {
+    request.headers.cookie = cookie;
+    assert.equal(check(), 403);
+  }
 });
 test("doctor checks discovery without including account details or inference", async () => {
   const { ui, fetches } = setup();

@@ -233,7 +233,11 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
       prefs.close();
     };
   });
-  ctx.inject?.(["authorization", "webServer", "connection"], (child) =>
+  // Cordis requires the nested service to be declared for connection.admit().
+  // Harness 0.2 exposes admission on the connection service alone.
+  const webServices = ["authorization", "webServer", "connection"];
+  if (version?.startsWith("0.3.")) webServices.push("connection.authentication");
+  ctx.inject?.(webServices, (child) =>
     mount(
       child,
       catalog,

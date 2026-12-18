@@ -1,10 +1,13 @@
 import type { Action, View } from "../plugin/contract.ts";
 
+export function isDesktop() {
+  const boot = Reflect.get(globalThis, "dshDesktopBoot");
+  return typeof boot?.ready === "function" && typeof boot?.failed === "function";
+}
+
 export function settingsFetch(init: RequestInit) {
   const headers = new Headers(init.headers);
-  const boot = Reflect.get(globalThis, "dshDesktopBoot");
-  if (typeof boot?.ready === "function" && typeof boot?.failed === "function")
-    headers.set("x-chatgpt-desktop", "1");
+  if (isDesktop()) headers.set("x-chatgpt-desktop", "1");
   return fetch("./chatgpt-connect/settings", { ...init, headers });
 }
 

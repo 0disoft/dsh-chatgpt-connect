@@ -1,5 +1,10 @@
 # Changes
 
+## 0.38.3
+
+- Fix ChatGPT Connect settings on Windows when Harness 0.3.0-rc.4 authenticates the desktop owner outside the device registry. Harness must verify the desktop session and return the same owner.
+- Open the validated sign-in URL directly from the desktop app. Keep the existing browser popup flow. Windows desktop sign-in and plan approval were confirmed manually.
+
 ## 0.38.2
 
 - Support settings and transfer requests when the desktop bridge omits Origin and Harness identifies the authenticated local owner as a desktop device. Browser requests still require a matching Origin.
