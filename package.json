@@ -1,6 +1,6 @@
 {
   "name": "@0disoft/dsh-chatgpt-connect",
-  "version": "0.38.3",
+  "version": "0.44.0",
   "type": "module",
   "engines": {
     "node": ">=22.18",
@@ -23,7 +23,8 @@
     "test:web": "npm run bundle && node scripts/browser.mjs",
     "lifecycle": "node scripts/lifecycle.mjs",
     "verify:release": "npm run verify && npm run lifecycle && npm run verify:browser",
-    "verify:browser": "node scripts/browser.mjs && node scripts/browser.mjs",
+    "verify:browser": "node scripts/browser.mjs",
+    "verify:browser:determinism": "node scripts/browser.mjs && node scripts/browser.mjs",
     "doctor": "node src/plugin/cli.ts doctor",
     "test:model": "node src/plugin/cli.ts test",
     "benchmark:usage": "npm run build && node scripts/usage-benchmark.mjs",

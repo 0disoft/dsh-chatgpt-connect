@@ -19,6 +19,7 @@ function labels(t: T) {
     image: t("pick.images"),
     mixed: t("pick.mixed"),
     probe: t("pick.probes"),
+    advisor: t("advisor.title"),
     small: "< 4,096",
     medium: "4,096 – 32,767",
     large: "≥ 32,768",

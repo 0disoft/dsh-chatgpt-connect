@@ -46,15 +46,31 @@ export function browserCommand(
     args: [url.href],
   };
 }
-export async function openBrowser(url: string, firefox: boolean) {
-  const { file, args } = browserCommand(url, firefox);
+export async function openBrowser(
+  url: string,
+  firefox: boolean,
+  run: (
+    file: string,
+    args: string[],
+    options: { windowsHide: boolean; timeout: number; shell: false },
+  ) => Promise<unknown> = promisify(execFile),
+  os = process.platform,
+) {
+  const { file, args } = browserCommand(url, firefox, os);
+  const options = {
+    windowsHide: true,
+    timeout: 20000,
+    shell: false as const,
+  };
   try {
-    await promisify(execFile)(file, args, {
-      windowsHide: true,
-      timeout: 20000,
-      shell: false,
-    });
+    await run(file, args, options);
   } catch {
+    if (firefox && os === "linux") {
+      try {
+        await run("firefox", ["--new-tab", args.at(-1)!], options);
+        return;
+      } catch {}
+    }
     throw Error("BROWSER_FAILED");
   }
 }

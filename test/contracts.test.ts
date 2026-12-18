@@ -79,3 +79,142 @@ test("SSE failure envelopes cannot expose server details", async () => {
       return true;
     });
 });
+
+test("reasoning summary SSE streams emit reasoning blocks and reject reasoning-only empty replies", async () => {
+  const chunks = await Array.fromAsync(
+    decode(
+      replay([
+        {
+          type: "response.reasoning_summary_text.delta",
+          output_index: 0,
+          summary_index: 0,
+          delta: "Checking ",
+        },
+        {
+          type: "response.reasoning_summary_text.done",
+          output_index: 0,
+          summary_index: 0,
+          text: "Checking edge cases.",
+        },
+        {
+          type: "response.output_text.delta",
+          output_index: 1,
+          content_index: 0,
+          delta: "Done",
+        },
+        {
+          type: "response.completed",
+          response: {
+            status: "completed",
+            output: [
+              {
+                type: "reasoning",
+                summary: [{ type: "summary_text", text: "Checking edge cases." }],
+              },
+              {
+                type: "message",
+                content: [{ type: "output_text", text: "Done" }],
+              },
+            ],
+          },
+        },
+      ]),
+    ),
+  );
+  assert.deepEqual(
+    chunks.filter((c) => c.type === "reasoning-delta").map((c) => c.text),
+    ["Checking ", "edge cases."],
+  );
+  assert.ok(
+    chunks.some(
+      (c) =>
+        c.type === "block-end" &&
+        c.block.type === "reasoning" &&
+        c.block.text === "Checking edge cases.",
+    ),
+  );
+  assert.ok(
+    chunks.some(
+      (c) =>
+        c.type === "block-end" && c.block.type === "text" && c.block.text === "Done",
+    ),
+  );
+  await assert.rejects(
+    Array.fromAsync(
+      decode(
+        replay([
+          {
+            type: "response.completed",
+            response: {
+              status: "completed",
+              output: [
+                {
+                  type: "reasoning",
+                  summary: [{ type: "summary_text", text: "Only thought" }],
+                },
+              ],
+            },
+          },
+        ]),
+      ),
+    ),
+    { code: "EMPTY_RESPONSE" },
+  );
+});
+
+test("chunked tool argument streams assemble more than 200 fragments cleanly", async () => {
+  const value = "x".repeat(260);
+  const full = JSON.stringify({ code: value });
+  const deltas = [...full].map((delta) => ({
+    type: "response.function_call_arguments.delta",
+    output_index: 0,
+    item_id: "fc_1",
+    delta,
+  }));
+  const chunks = await Array.fromAsync(
+    decode(
+      replay([
+        {
+          type: "response.output_item.added",
+          output_index: 0,
+          item: {
+            type: "function_call",
+            id: "fc_1",
+            call_id: "call_1",
+            name: "run_code",
+            arguments: "",
+          },
+        },
+        ...deltas,
+        {
+          type: "response.function_call_arguments.done",
+          output_index: 0,
+          item_id: "fc_1",
+          arguments: full,
+        },
+        {
+          type: "response.completed",
+          response: {
+            status: "completed",
+            output: [
+              {
+                type: "function_call",
+                id: "fc_1",
+                call_id: "call_1",
+                name: "run_code",
+                arguments: full,
+              },
+            ],
+          },
+        },
+      ]),
+      undefined,
+      [{ name: "run_code", description: "run", parameters: {} }],
+    ),
+  );
+  const end = chunks.find(
+    (c) => c.type === "block-end" && c.block.type === "tool-call",
+  );
+  assert.ok(end && end.type === "block-end" && end.block.type === "tool-call");
+  assert.equal(end.block.arguments, full);
+});

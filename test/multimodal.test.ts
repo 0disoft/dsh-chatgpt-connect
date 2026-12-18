@@ -16,6 +16,7 @@ import {
 import { Catalog, parseCatalog, provider } from "../src/plugin/catalog.ts";
 import { payload, generate } from "../src/plugin/responses.ts";
 import {
+  ImageCache,
   prepareImages,
   priceImages,
   target,
@@ -437,4 +438,62 @@ test("usage classification separates offered tools from calls, images and explic
     await Array.fromAsync(generate(c, updated));
   }
   assert.deepEqual(modes.slice(6), ["call", "call", "mixed", "mixed"]);
+});
+
+test("ImageCache reuses encoded screenshots across turns and evicts under its byte budget", async () => {
+  let reads = 0;
+  const store = () => ({
+    async readImageRequest(attachment: ImageBlock["attachment"]) {
+      reads++;
+      return {
+        attachment,
+        bytes: attachment.bytes,
+        mediaType: attachment.mediaType,
+        data: new Uint8Array(attachment.bytes),
+      };
+    },
+  });
+  const cache = new ImageCache(16);
+  const first = await prepareImages(options(image), model, store, signal, cache);
+  const second = await prepareImages(options(image), model, store, signal, cache);
+  assert.equal(reads, 1);
+  assert.equal(first.get(image.attachment.attachmentId), second.get(image.attachment.attachmentId));
+  const other: ImageBlock = {
+    type: "image",
+    attachment: { ...image.attachment, attachmentId: "img-2", bytes: 9 },
+  };
+  await prepareImages(options(other), model, store, signal, cache);
+  assert.equal(reads, 2);
+  // 4 + 12 = 16 bytes fits; adding a 3rd entry evicts oldest.
+  const third: ImageBlock = {
+    type: "image",
+    attachment: { ...image.attachment, attachmentId: "img-3", bytes: 9 },
+  };
+  await prepareImages(options(third), model, store, signal, cache);
+  assert.equal(reads, 3);
+  await prepareImages(options(image), model, store, signal, cache);
+  assert.equal(reads, 4);
+  cache.clear();
+  assert.equal(cache.size, 0);
+});
+
+test("multi-text-block user messages coalesce into a single Responses user item", () => {
+  const multi = options();
+  multi.messages[0] = {
+    ...multi.messages[0],
+    content: [
+      { type: "text", text: "first part" },
+      { type: "text", text: "second part" },
+    ],
+  };
+  const body = payload(multi, model);
+  assert.deepEqual(body.input, [
+    {
+      role: "user",
+      content: [
+        { type: "input_text", text: "first part" },
+        { type: "input_text", text: "second part" },
+      ],
+    },
+  ]);
 });

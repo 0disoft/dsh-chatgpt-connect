@@ -1,5 +1,7 @@
 import { ModelChecks } from "./model-checks.js";
 import { LlmError } from "@deepseek-ai/dsh-llm";
+import { ImageCache } from "./images.js";
+import { recordDiagnostic } from "./errors.js";
 export { request } from "./http.js";
 import { registration } from "./registry.js";
 import { attachmentService, provider } from "./harness.js";
@@ -12,6 +14,7 @@ export { parseCatalog } from "./catalog-source.js";
 export const session = registration("default").session;
 export class Catalog {
     checks = new ModelChecks();
+    imageCache = new ImageCache();
     cache = new CatalogCache();
     identity;
     send;
@@ -65,8 +68,17 @@ export class Catalog {
         return { models: projectModels(models, values), preferencesLoaded: true };
     }
     applied;
+    emittedSignature;
     revision;
     beforeCachedRead;
+    emissionSignature(models) {
+        let favorites;
+        try {
+            favorites = this.favorites?.();
+        }
+        catch { }
+        return JSON.stringify([models, favorites]);
+    }
     syncPreferences(knownRevision) {
         if (!this.original || !this.revision)
             return;
@@ -79,7 +91,11 @@ export class Catalog {
             const { models } = this.project(this.original, true, revision);
             this.checks.reconcile(this.byId, models, this.identity.scope);
             this.cache.models = models;
-            this.notify();
+            const next = this.emissionSignature(models);
+            if (next !== this.emittedSignature) {
+                this.emittedSignature = next;
+                this.notify();
+            }
         }
     }
     favorites;
@@ -124,7 +140,9 @@ export class Catalog {
         try {
             this.changed();
         }
-        catch { }
+        catch (error) {
+            recordDiagnostic("catalog.notify", error);
+        }
     }
     change(scope, invalidate = false) {
         if (!invalidate && scope === this.identity.scope)
@@ -133,9 +151,11 @@ export class Catalog {
         const had = this.cache.models !== undefined;
         this.cache.clear();
         this.checks.clear();
+        this.imageCache.clear();
         this.original = undefined;
         this.byId.clear();
         this.applied = undefined;
+        this.emittedSignature = undefined;
         if (had && !this.disposed)
             this.notify();
     }
@@ -189,13 +209,17 @@ export class Catalog {
             try {
                 this.onDiscovery?.(original);
             }
-            catch { }
+            catch (error) {
+                recordDiagnostic("catalog.discovery", error);
+            }
             const { models, preferencesLoaded } = this.project(original);
             this.original = original;
             this.byId = new Map(original.map((m) => [m.id, m]));
             this.checks.reconcile(this.byId, models, this.identity.scope, preferencesLoaded);
-            if (this.cache.store(models))
+            if (this.cache.store(models)) {
+                this.emittedSignature = this.emissionSignature(models);
                 this.notify();
+            }
             return { auth: current, models };
         }
         catch (error) {

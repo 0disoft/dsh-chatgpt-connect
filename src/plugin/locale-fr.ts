@@ -14,6 +14,8 @@ export default {
   "history.original": "Utiliser le rapport DeepSeek",
   "history.unfinished": "Inachevé",
   "history.latest": "30 derniers avis sur 30 jours",
+  "history.roi": "Comparaison par paire de modèles",
+  "history.avgTokens": "Jetons moy.",
   "history.note":
     "Part des avis appliqués totalement ou en partie parmi les avis appliqués ou refusés. Votre avis est prioritaire. Ce taux ne mesure pas la qualité du code.",
 
@@ -56,6 +58,11 @@ export default {
   "advisor.title": "Mode conseiller",
   "advisor.off": "Désactivé",
   "advisor.hint": "Cliquez sur ☆ pour ajouter un modèle comme conseiller.",
+  "advisor.effort": "Niveau de raisonnement",
+  "advisor.maxWords": "Nombre max. de mots",
+  "advisor.allMain": "Autoriser d’autres modèles principaux que DeepSeek",
+  "advisor.confirmExternal":
+    "Envoyer le plan du modèle principal à {n} dans tous les profils de ce compte ? Il peut contenir du code ou des détails de la tâche et consommer le quota de ce fournisseur.",
   "advisor.confirm":
     "Envoyer le plan de DeepSeek à OpenAI dans tous les profils utilisant ce compte enregistré ? Il peut contenir du code ou des détails de la tâche et consomme votre quota.",
 
@@ -318,6 +325,7 @@ export default {
     "Les totaux d’utilisation et de budget peuvent être incomplets. Requêtes non enregistrées pendant cette session : {n}",
   "usage.reached": "Budget local atteint",
   "usage.warning": "Alerte de budget local",
+  "usage.mainChat": "Chat principal",
   "usage.title": "Utilisation locale",
   "usage.today": "Aujourd’hui",
   "usage.days": "{n} jours",
@@ -353,6 +361,10 @@ export default {
   "ui.collapse": "Réduire",
   "ui.manage": "Gérer le compte",
   "ui.auto": "Automatique",
+  "ui.confirm": "Confirmer",
+  "ui.tabAccount": "Compte",
+  "ui.tabModels": "Modèles",
+  "ui.tabUsage": "Utilisation et diagnostic",
   "auth.invalid": "Retour d’autorisation invalide.",
   "auth.incomplete": "Autorisation incomplète. Revenez au terminal.",
   "auth.received":

@@ -103,8 +103,12 @@ export class RevisionFeed {
     read;
     listeners = new Set();
     lifetime = new AbortController();
+    last;
     account;
     onWait;
+    get current() {
+        return this.last;
+    }
     get waiting() {
         return this.listeners.size > 0;
     }
@@ -114,6 +118,7 @@ export class RevisionFeed {
     }
     sample() {
         const value = this.read();
+        this.last = value;
         for (const accept of this.listeners)
             accept(value);
         return value;
@@ -162,6 +167,28 @@ export class RevisionFeed {
             this.onWait?.();
             signal.addEventListener("abort", abort, { once: true });
         });
+    }
+    subscribe(listener, caller, maxSubscribers = 16, onClose) {
+        const signal = AbortSignal.any([caller, this.lifetime.signal]);
+        if (signal.aborted || this.listeners.size >= maxSubscribers)
+            return null;
+        const listeners = this.listeners;
+        listeners.add(listener);
+        this.onWait?.();
+        let stopped = false;
+        const stop = () => {
+            if (stopped)
+                return;
+            stopped = true;
+            listeners.delete(listener);
+            signal.removeEventListener("abort", onAbort);
+        };
+        const onAbort = () => {
+            stop();
+            onClose?.();
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+        return stop;
     }
     close() {
         this.lifetime.abort();

@@ -50,7 +50,16 @@ CREATE TABLE IF NOT EXISTS stream_daily(
 CREATE TRIGGER IF NOT EXISTS clear_stream AFTER DELETE ON usage_daily BEGIN
  DELETE FROM stream_daily WHERE id=OLD.id AND day=OLD.day AND model=OLD.model;
 END;`;
-function prune(db: DatabaseSync, now: number) {
+export function hasExpired(db: DatabaseSync, now: number) {
+  return (
+    accountingStatement(
+      db,
+      "SELECT 1 FROM usage_daily WHERE day < ? LIMIT 1",
+    ).get(historyStart(now)) !== undefined
+  );
+}
+export function prune(db: DatabaseSync, now: number) {
+  if (!hasExpired(db, now)) return;
   accountingStatement(db, "DELETE FROM usage_daily WHERE day < ?").run(
     historyStart(now),
   );
@@ -69,13 +78,13 @@ export function record(
   if (speed) {
     accountingStatement(
       db,
-      `INSERT INTO speed_daily VALUES(?,?,?,1,?,?)
+      `INSERT INTO speed_daily(id,day,model,n,output,ms) VALUES(?,?,?,1,?,?)
   ON CONFLICT(id,day,model) DO UPDATE SET n=n+1,output=output+excluded.output,ms=ms+excluded.ms`,
     ).run(id, utcDay(now), model, speed.output, speed.ms);
   }
   accountingStatement(
     db,
-    `INSERT INTO usage_daily VALUES(?,?,?,1,?,?,?,?,?,?,?,?,?,?)
+    `INSERT INTO usage_daily(id,day,model,requests,completed,failed,cancelled,limited,reported,input,cached,output,reasoning,elapsed) VALUES(?,?,?,1,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id,day,model) DO UPDATE SET
 requests=requests+1,completed=completed+excluded.completed,failed=failed+excluded.failed,
 cancelled=cancelled+excluded.cancelled,limited=limited+excluded.limited,reported=reported+excluded.reported,
@@ -107,7 +116,7 @@ reasoning=reasoning+excluded.reasoning,elapsed=elapsed+excluded.elapsed`,
     const { firstMs, textMs, stage } = attempt;
     accountingStatement(
       db,
-      `INSERT INTO stream_daily VALUES(?,?,?,?,?,1,?,?,?,?,?)
+      `INSERT INTO stream_daily(id,day,model,stage,outcome,n,first_n,first_ms,text_n,text_ms,generation_ms) VALUES(?,?,?,?,?,1,?,?,?,?,?)
    ON CONFLICT(id,day,model,stage,outcome) DO UPDATE SET n=n+1,
    first_n=first_n+excluded.first_n,first_ms=first_ms+excluded.first_ms,
    text_n=text_n+excluded.text_n,text_ms=text_ms+excluded.text_ms,
@@ -181,7 +190,6 @@ export function report(
   recordingIssue?: RecordingIssue,
 ) {
   if (!usagePeriods.includes(days)) throw Error("INVALID_REQUEST");
-  prune(db, now);
   const through = utcDay(now),
     from = utcDay(now, days - 1);
   const { totals, models } = aggregate(db, id, from, through);
@@ -277,8 +285,42 @@ export function report(
   const alerts = fields.filter(
     (k) => limits[k] !== undefined && used[k] >= limits[k]!,
   );
+  const advisorAttempt = db
+    .prepare(
+      `SELECT COUNT(*) AS calls, COALESCE(SUM(a.ok),0) AS completed,
+       COALESCE(SUM(a.input),0) AS input, COALESCE(SUM(a.output),0) AS output,
+       COALESCE(SUM(a.elapsed),0) AS elapsed,
+       COALESCE(SUM(CASE WHEN h.model IS NULL OR h.model NOT LIKE '%::%' THEN COALESCE(a.input,0)+COALESCE(a.output,0) ELSE 0 END),0) AS connectTokens
+       FROM advisor_attempt a
+       LEFT JOIN advisor_history h USING(id,day,request)
+       WHERE a.id=? AND a.day BETWEEN ? AND ?`,
+    )
+    .get(id, from, through)!;
+  const advisorWorkload = db
+    .prepare(
+      `SELECT COALESCE(SUM(n),0) AS requests
+       FROM workload_daily WHERE id=? AND day BETWEEN ? AND ? AND mode='advisor'`,
+    )
+    .get(id, from, through)!;
+  const advisorRequests = Number(advisorWorkload.requests);
+  const advisorInput = Number(advisorAttempt.input);
+  const advisorOutput = Number(advisorAttempt.output);
+  const advisorTokens = advisorInput + advisorOutput;
+  const connectTokens = Number(advisorAttempt.connectTokens);
+  const advisorUsage = {
+    requests: advisorRequests,
+    calls: Number(advisorAttempt.calls),
+    completed: Number(advisorAttempt.completed),
+    input: advisorInput,
+    output: advisorOutput,
+    tokens: advisorTokens,
+    elapsed: Number(advisorAttempt.elapsed),
+    mainRequests: Math.max(0, totals.requests - advisorRequests),
+    mainTokens: Math.max(0, totals.total - connectTokens),
+  };
   return {
     ...(recordingIssue ? { recordingIssue } : {}),
+    advisorUsage,
     workloads: workloads(db, id, from, through),
     detail,
     latency: hist?.overall,

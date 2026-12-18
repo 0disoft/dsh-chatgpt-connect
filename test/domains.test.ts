@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   domainCommand,
+  errorStatus,
+  parseJsonRequest,
   parseRequest,
   requestHeaders,
+  requestPayload,
+  rpcHeaders,
   type Action,
   type DomainCommand,
 } from "../src/plugin/contract.ts";
@@ -93,5 +97,56 @@ test("all settings headers decode into the expected domain without generic wire 
     if (cmd.op === "budget") assert.equal(cmd.budget, value);
     if (cmd.domain === "presets")
       assert.equal(cmd.op === "delete-preset" ? cmd.name : cmd.preset, value);
+
+    const action = op as Action;
+    const payload = requestPayload(
+      action,
+      "work",
+      target ?? "",
+      value ?? "",
+      false,
+      action === "revision" ? 0 : undefined,
+    );
+    const jsonCmd = domainCommand(parseJsonRequest(payload, "work", action));
+    assert.deepEqual(jsonCmd, cmd);
+    assert.equal(rpcHeaders(action)["x-connect-action"], action);
   }
+});
+
+test("versioned JSON RPC handles non-ASCII options, validates envelope fields and maps semantic HTTP statuses", () => {
+  const nonAscii = JSON.stringify({ note: "한글 🚀" });
+  const parsed = parseJsonRequest(
+    requestPayload("configure", "work", "gpt-6.3", nonAscii),
+    "work",
+    "configure",
+  );
+  assert.equal(parsed.settings, nonAscii);
+  assert.throws(
+    () => parseJsonRequest({ v: 2, action: "status", accountId: "work" }, "work"),
+    /INVALID_REQUEST/,
+  );
+  assert.throws(
+    () =>
+      parseJsonRequest(
+        { v: 1, action: "status", accountId: "work", extra: true },
+        "work",
+      ),
+    /INVALID_REQUEST/,
+  );
+  assert.throws(
+    () =>
+      parseJsonRequest(
+        requestPayload("status", "work"),
+        "work",
+        "sync",
+      ),
+    /INVALID_REQUEST/,
+  );
+  assert.equal(errorStatus("LOGIN_REQUIRED"), 401);
+  assert.equal(errorStatus("PLAN_NOT_GRANTED"), 403);
+  assert.equal(errorStatus("SESSION_CHANGED"), 409);
+  assert.equal(errorStatus("RATE_LIMIT"), 429);
+  assert.equal(errorStatus("STALE"), 503);
+  assert.equal(errorStatus("TIMEOUT"), 504);
+  assert.equal(errorStatus("INVALID_REQUEST"), 400);
 });

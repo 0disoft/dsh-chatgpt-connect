@@ -1,6 +1,7 @@
 import { historyStart, utcDay } from "./usage-period.ts";
 import { bucketMinimum } from "./latency.ts";
 import { presetLimits, restoreSections } from "./contract.ts";
+import { parsePolicy, type Policy } from "./advisor-budget.ts";
 import { inputRanges, modes, sizes } from "./workload.ts";
 import {
   validRequirements,
@@ -60,6 +61,7 @@ export type Backup = {
   models: { model: string; context?: number; effort?: string }[];
   presets: Preset[];
   budget: Budget;
+  advisor?: Policy;
   usage?: Record<Exclude<keyof typeof tables, OptionalTable>, UsageRows> &
     Partial<Record<OptionalTable, UsageRows>>;
 };
@@ -139,6 +141,13 @@ export function validate(
           typeof row.effort === "string" &&
             /^[a-z0-9_-]{1,40}$/.test(row.effort),
         );
+    }
+  }
+  if (data.advisor !== undefined) {
+    try {
+      parsePolicy(JSON.stringify(data.advisor));
+    } catch {
+      throw Error("INVALID_BACKUP");
     }
   }
   if (usage) requireValid(data.usage);

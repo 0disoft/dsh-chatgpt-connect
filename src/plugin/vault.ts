@@ -1,9 +1,18 @@
 import { windowsEntry } from "./windows.ts";
+import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { readdirSync, mkdirSync, lstatSync, chmodSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { hostID } from "./auth.ts";
+
+let keyringModule: Promise<typeof import("@napi-rs/keyring")> | undefined;
+function loadKeyring() {
+  return (keyringModule ??= import("@napi-rs/keyring").catch((error) => {
+    keyringModule = undefined;
+    throw error;
+  }));
+}
 
 export interface Registration {
   client: string;
@@ -86,7 +95,7 @@ export async function keyring(dir = baseDir(), id = "default"): Promise<Vault> {
   );
   secureDir(dir);
   const host = hostID(dir);
-  const { AsyncEntry } = await import("@napi-rs/keyring");
+  const { AsyncEntry } = await loadKeyring();
   const primary = new AsyncEntry(
     "dsh-chatgpt-connect",
     legacy ? host : host + "/v1/" + accountId,
@@ -110,8 +119,6 @@ export async function keyring(dir = baseDir(), id = "default"): Promise<Vault> {
     accountId,
     async exclusive(fn) {
       // SQLite holds only a process lock. A crashed client automatically releases it.
-      const { DatabaseSync } = await import("node:sqlite");
-
       if (lstatSync(lock, { throwIfNoEntry: false })?.isSymbolicLink())
         throw Error("VAULT_INVALID");
       const db = new DatabaseSync(lock);
@@ -122,10 +129,9 @@ export async function keyring(dir = baseDir(), id = "default"): Promise<Vault> {
             db.exec("BEGIN IMMEDIATE");
             break;
           } catch (e) {
-            if (
-              (e as { errcode?: number }).errcode !== 5 ||
-              Date.now() >= deadline
-            )
+            const raw = (e as { errcode?: unknown }).errcode;
+            const code = typeof raw === "number" ? raw & 255 : 0;
+            if ((code !== 5 && code !== 6) || Date.now() >= deadline)
               throw Error("SESSION_BUSY");
             await sleep(80);
           }

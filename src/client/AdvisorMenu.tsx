@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { advisorMainProvider, type View } from "../plugin/contract.ts";
 import { hints, publicCode } from "../plugin/errors.ts";
 import { useLanguage, type HostLocale } from "./useLanguage.ts";
 import { send } from "./usePanelActions.ts";
+import { watchEvents } from "./events.ts";
+import { useStylesheet } from "./styles.ts";
 import styles from "./advisor-menu.css";
 
 type Props = {
@@ -30,54 +32,105 @@ function Menu({
   reportFailure,
   provider,
 }: Props & { provider?: string }) {
+  useStylesheet("advisor-menu", styles);
   const { t } = useLanguage(host);
   const [view, setView] = useState<View>();
   const [error, setError] = useState<string>();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<string>();
+  const mounted = useRef(true);
+  const latestRevision = useRef<number | undefined>(undefined);
+  latestRevision.current = view?.revision;
+
+  const refresh = useCallback(
+    (signal: AbortSignal) => {
+      void send("status", signal).then(
+        (data) => {
+          if (!signal.aborted && mounted.current) {
+            setView(data);
+            setError(undefined);
+          }
+        },
+        (e) => {
+          if (!signal.aborted && mounted.current)
+            setError(t(hints[publicCode(e)]));
+        },
+      );
+    },
+    [t],
+  );
+
   useEffect(() => {
+    mounted.current = true;
     const reader = new AbortController();
-    void send("status", reader.signal).then(
-      (data) => {
-        if (!reader.signal.aborted) setView(data);
-      },
-      (e) => {
-        if (!reader.signal.aborted) setError(t(hints[publicCode(e)]));
-      },
-    );
+    refresh(reader.signal);
+    return () => {
+      mounted.current = false;
+      reader.abort();
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!open) {
+      setPendingConfirm(undefined);
+      return;
+    }
+    const reader = new AbortController();
+    refresh(reader.signal);
     return () => reader.abort();
-  }, [t]);
+  }, [open, refresh]);
+
+  useEffect(() => {
+    const id = view?.accountId;
+    if (!view?.events || !id) return;
+    const controller = new AbortController();
+    void watchEvents(id, controller.signal, (rev) => {
+      if (rev !== latestRevision.current) refresh(controller.signal);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [view?.events, view?.accountId, refresh]);
 
   const favorites = new Set(view?.prefs?.favorites);
-  const choices = view?.models.filter((m) => favorites.has(m.id)) ?? [];
+  const chatgptChoices = (view?.models.filter((m) => favorites.has(m.id)) ?? []).map(
+    (m) => ({ id: m.id, name: m.name, providerName: undefined as string | undefined }),
+  );
+  const externalChoices = (view?.externalAdvisors ?? []).map((m) => ({
+    id: m.key,
+    name: `${m.name} · ${m.providerName}`,
+    providerName: m.providerName as string | undefined,
+  }));
+  const choices = [...chatgptChoices, ...externalChoices];
   const current = view?.advisor;
   const reviewer = choices.find((m) => m.id === current);
   const trigger = view?.advisorReport?.policy.trigger ?? "always";
-  const inactive = provider !== undefined && !advisorMainProvider(provider);
+  const allowAllMain = !!view?.advisorReport?.policy.allMainProviders;
+  const inactive =
+    provider !== undefined && !advisorMainProvider(provider, allowAllMain);
   const problem =
     error || (view?.error && t(hints[publicCode(Error(view.error))]));
   const ready =
-    !!view?.connected && !!view.accountId && !view.pending && !problem;
+    !!(view?.connected || choices.length || current) &&
+    !!view?.accountId &&
+    !view.pending &&
+    !problem;
   const disabled = locked || saving || !ready;
   const summary =
     problem ||
     (!view || saving
       ? t("usage.loading")
-      : !view.connected || (!choices.length && !current)
+      : !choices.length && !current
         ? t("advisor.setupMenu")
         : inactive
           ? t("advisor.selectMain")
           : current && provider
             ? t("advisor.sharedMenu") + " · " + t(`advisor.${trigger}`)
             : t("advisor.chooseMenu"));
+  const confirmChoice = choices.find((m) => m.id === pendingConfirm);
 
-  async function select(model: string) {
+  async function commit(model: string) {
     if (disabled || !view?.accountId) return;
-    if (model === (current ?? "")) {
-      setOpen(false);
-      return;
-    }
-    if (model && !window.confirm(t("advisor.confirm"))) return;
+    setPendingConfirm(undefined);
     setSaving(true);
     try {
       // Once confirmed, closing the menu must not interrupt the settings write.
@@ -87,19 +140,35 @@ function Menu({
         view.accountId,
         model || current,
       );
-      setView(result);
+      if (mounted.current) {
+        setView(result);
+        setOpen(false);
+      }
       if (result.error)
         reportFailure(t(hints[publicCode(Error(result.error))]));
-      setOpen(false);
     } catch (e) {
       reportFailure(t(hints[publicCode(e)]));
     } finally {
-      setSaving(false);
+      if (mounted.current) setSaving(false);
     }
   }
+
+  function select(model: string) {
+    if (disabled || !view?.accountId) return;
+    if (model === (current ?? "")) {
+      setPendingConfirm(undefined);
+      setOpen(false);
+      return;
+    }
+    if (model) {
+      setPendingConfirm(model);
+      return;
+    }
+    void commit("");
+  }
+
   return (
     <div className="cg-advisor-menu" lang={t.locale}>
-      <style>{styles}</style>
       <button
         type="button"
         role="menuitem"
@@ -123,7 +192,33 @@ function Menu({
       <div className="cg-advisor-hint" role="status">
         {summary}
       </div>
-      {open && (
+      {open && pendingConfirm && (
+        <div className="cg-advisor-confirm" role="alertdialog">
+          <p>
+            {confirmChoice?.providerName
+              ? t("advisor.confirmExternal", confirmChoice.providerName)
+              : t("advisor.confirm")}
+          </p>
+          <div className="cg-advisor-confirm-actions">
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => setPendingConfirm(undefined)}
+            >
+              {t("profiles.cancel")}
+            </button>
+            <button
+              type="button"
+              className="cg-advisor-confirm-accept"
+              disabled={disabled}
+              onClick={() => void commit(pendingConfirm)}
+            >
+              {t("ui.confirm")}
+            </button>
+          </div>
+        </div>
+      )}
+      {open && !pendingConfirm && (
         <div className="cg-advisor-choices">
           {[{ id: "", name: t("advisor.off") }, ...choices].map(
             ({ id, name }) => (
@@ -133,7 +228,7 @@ function Menu({
                 role="menuitemradio"
                 disabled={disabled}
                 aria-checked={id === (current ?? "")}
-                onClick={() => void select(id)}
+                onClick={() => select(id)}
               >
                 <span>{name}</span>
                 <span aria-hidden="true">

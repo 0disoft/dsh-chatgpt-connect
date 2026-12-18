@@ -5,8 +5,16 @@ import { join } from "node:path";
 import { preferences } from "../src/plugin/preferences.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { IncomingMessage } from "node:http";
-import { admitted, controls } from "../src/plugin/web.ts";
+import { EventEmitter } from "node:events";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { admitted, controls, credential, mount } from "../src/plugin/web.ts";
+import { RevisionFeed } from "../src/plugin/refresh.ts";
+import {
+  clearDiagnostics,
+  recentDiagnostics,
+  recordDiagnostic,
+} from "../src/plugin/errors.ts";
+import { signIn } from "../src/plugin/signin.ts";
 import { authenticatedDesktop } from "../src/plugin/harness.ts";
 import { Catalog } from "../src/plugin/catalog.ts";
 import { account } from "../src/plugin/account.ts";
@@ -351,4 +359,259 @@ test("forget invalidates the catalog even when SQLite cleanup rolls back", async
   assert.equal(prefs.read("work").alias, "local");
   assert.equal(catalog.advertised("fixture"), undefined);
   await assert.rejects(catalog.prepare("fixture"), { code: "AUTH" });
+});
+
+test("connected panel status reads the vault once instead of twice", async () => {
+  let reads = 0;
+  const state: Registration = {
+    subject: "s",
+    client: "c",
+    revision: "r",
+    grant: {
+      account: "a•••@example.com",
+      business: true,
+      access: "access-token",
+      refresh: "refresh-token",
+      expires: Date.now() + 3600000,
+    },
+  };
+  const vault: Vault = {
+    host: "fixture",
+    read: async () => {
+      reads++;
+      return state;
+    },
+    write: async () => {},
+    exclusive: (fn) => fn(),
+  };
+  const session = account(vault);
+  const catalog = new Catalog(session.session, async () =>
+    Response.json({
+      models: [{ slug: "fixture", display_name: "Sample", visibility: "list" }],
+    }),
+  );
+  const ui = controls(dummyAuth, catalog, async () => session);
+  const first = await ui.action("status");
+  assert.equal(first.connected, true);
+  assert.equal(first.account, "a•••@example.com");
+  assert.equal(first.business, true);
+  // First snapshot reads once to obtain credentials and once after network fetch.
+  const afterFirst = reads;
+  const second = await ui.action("status");
+  assert.equal(second.connected, true);
+  assert.equal(second.account, "a•••@example.com");
+  assert.equal(reads - afterFirst, 1);
+});
+
+test("signIn.add rejects concurrent invocation while another sign-in is pending", async () => {
+  let release!: () => void;
+  const flow = signIn(
+    {
+      begin: () =>
+        new Promise((resolve) => {
+          release = () => resolve({ status: "cancelled" });
+        }),
+      cancel: () => release(),
+    },
+    credential,
+    { id: "default" },
+  );
+  const pending = flow.login();
+  await assert.rejects(flow.add("work", false), /INVALID_REQUEST/);
+  flow.cancel();
+  await pending;
+});
+
+test("granular panel locks allow settings edits during a slow probe while blocking concurrent probes and auth", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "panel-locks-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let releaseProbe!: () => void;
+  const state: Registration = {
+    subject: "s",
+    client: "c",
+    revision: "r",
+    grant: {
+      account: "a•••@example.com",
+      business: false,
+      access: "access-token",
+      refresh: "refresh-token",
+      expires: Date.now() + 3600000,
+    },
+  };
+  const vault: Vault = {
+    host: "fixture",
+    read: async () => state,
+    write: async () => {},
+    exclusive: (fn) => fn(),
+  };
+  const session = account(vault);
+  const catalog = new Catalog(session.session, async (url) => {
+    if (String(url).endsWith("/models"))
+      return Response.json({
+        models: [{ slug: "fixture", display_name: "Sample", visibility: "list" }],
+      });
+    await new Promise<void>((resolve) => {
+      releaseProbe = resolve;
+    });
+    return new Response(
+      'data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"OK"}]}]}}\n\n',
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  });
+  const prefs = preferences(dir, true);
+  t.after(() => {
+    catalog.dispose();
+    prefs.close();
+  });
+  const ui = controls(
+    dummyAuth,
+    catalog,
+    async () => session,
+    undefined,
+    undefined,
+    { id: "work", dir, agents: { list: () => [] } },
+    prefs,
+  );
+  await ui.action("status");
+  const probing = ui.action("test", "fixture");
+  while (!releaseProbe) await new Promise((r) => setTimeout(r, 5));
+  // Settings mutations succeed while a probe is running.
+  await ui.action("favorite", "fixture");
+  assert.deepEqual(prefs.read("work").favorites, ["fixture"]);
+  // Second probe and auth mutations are blocked during probe.
+  await assert.rejects(ui.action("test", "fixture"), /Busy/);
+  await assert.rejects(ui.action("logout"), /Busy/);
+  releaseProbe();
+  await probing;
+});
+
+test("diagnostic ring buffer bounds entries, redacts private text and surfaces in doctor reports", async () => {
+  clearDiagnostics();
+  for (let i = 0; i < 60; i++) {
+    recordDiagnostic(
+      "test.stage",
+      Object.assign(Error("private-secret-" + i), { code: "RATE_LIMIT" }),
+    );
+  }
+  const all = recentDiagnostics(60);
+  assert.equal(all.length, 50);
+  assert.equal(all.at(-1)?.code, "RATE_LIMIT");
+  assert.doesNotMatch(JSON.stringify(all), /private-secret/);
+  const { ui } = setup();
+  const { report } = await ui.action("doctor");
+  assert.ok(report?.recent && report.recent.length > 0);
+  assert.doesNotMatch(JSON.stringify(report), /private-secret/);
+  clearDiagnostics();
+});
+
+test("SSE events stream closes on revisions.close() and handles pre-stream sample errors without ERR_HTTP_HEADERS_SENT", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "sse-web-"));
+  const prefs = preferences(dir, true);
+  t.after(() => {
+    prefs.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  let handler!: (
+    req: IncomingMessage,
+    res: ServerResponse,
+    peer?: { signal?: AbortSignal },
+  ) => Promise<void>;
+  let rev = 1;
+  let shouldThrow = false;
+  const revisions = new RevisionFeed(() => {
+    if (shouldThrow) throw Error("SESSION_CHANGED");
+    return rev;
+  }, "work");
+  let cleanup: (() => void) | undefined;
+  mount(
+    {
+      authorization: dummyAuth as any,
+      get: () => undefined,
+      connection,
+      webServer: {
+        register(route) {
+          handler = route.handler;
+          return () => {};
+        },
+      },
+      effect(fn) {
+        cleanup = fn();
+      },
+    },
+    new Catalog(),
+    {
+      accountId: "work",
+      credential,
+      manager: async () =>
+        ({
+          status: async () => ({ connected: false }),
+          registered: async () => false,
+        }) as any,
+      session: async () => null,
+    },
+    () => true,
+    prefs,
+    revisions,
+  );
+  t.after(() => cleanup?.());
+
+  function fakeRes() {
+    const emitter = new EventEmitter();
+    const writes: string[] = [];
+    let status = 200;
+    const res = Object.assign(emitter, {
+      destroyed: false,
+      headersSent: false,
+      writableEnded: false,
+      setHeader() {},
+      writeHead(code: number) {
+        if (res.headersSent) throw Error("ERR_HTTP_HEADERS_SENT");
+        res.headersSent = true;
+        status = code;
+        return res;
+      },
+      write(chunk: string) {
+        writes.push(chunk);
+        return true;
+      },
+      end(chunk?: string) {
+        if (chunk) writes.push(chunk);
+        res.writableEnded = true;
+        return res;
+      },
+    });
+    return { res: res as unknown as ServerResponse, writes, status: () => status };
+  }
+
+  const sseReq = {
+    headers: {
+      host: "127.0.0.1:3080",
+      origin: "http://127.0.0.1:3080",
+      "x-chatgpt-connect": "1",
+      "x-connect-action": "events",
+      "x-connect-account": "work",
+      accept: "text/event-stream",
+    },
+    socket: { remoteAddress: "127.0.0.1" },
+    method: "POST",
+  } as unknown as IncomingMessage;
+
+  shouldThrow = true;
+  const errRes = fakeRes();
+  await handler(sseReq, errRes.res);
+  assert.equal(errRes.status(), 409);
+  assert.deepEqual(JSON.parse(errRes.writes.join("")), {
+    error: "SESSION_CHANGED",
+  });
+
+  shouldThrow = false;
+  const liveRes = fakeRes();
+  const running = handler(sseReq, liveRes.res);
+  await new Promise((r) => setTimeout(r, 10));
+  rev = 2;
+  revisions.sample();
+  assert.match(liveRes.writes.join(""), /"revision":2/);
+  revisions.close();
+  await running;
+  assert.equal(liveRes.res.writableEnded, true);
 });

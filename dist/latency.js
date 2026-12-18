@@ -33,7 +33,7 @@ export function sample(db, id, day, model, kind, ms) {
     const bucket = bounds.find((bound) => bound >= ms);
     if (bucket === undefined || ms < 0)
         return;
-    accountingStatement(db, `INSERT INTO latency_daily VALUES(?,?,?,?,?,1)
+    accountingStatement(db, `INSERT INTO latency_daily(id,day,model,kind,bucket,n) VALUES(?,?,?,?,?,1)
  ON CONFLICT(id,day,model,kind,bucket) DO UPDATE SET n=n+1`).run(id, day, model, kind, bucket);
 }
 function pair() {

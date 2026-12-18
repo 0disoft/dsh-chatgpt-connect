@@ -17,6 +17,9 @@ export { matrix };
 export function acceptsHost(version: string, range = hostRange) {
   return satisfies(version, range, { includePrerelease: true });
 }
+export function supportsNestedAuth(version: string | undefined) {
+  return !!version && satisfies(version, ">=0.3.0-alpha.0", { includePrerelease: true });
+}
 export function support(version: string, interfacesAvailable = true) {
   if (!interfacesAvailable) return "unsupported";
   return Object.hasOwn(matrix, version)

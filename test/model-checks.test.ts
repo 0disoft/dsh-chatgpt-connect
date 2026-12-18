@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { currentSchemaVersion } from "../src/plugin/database.ts";
 import { preferences } from "../src/plugin/preferences.ts";
 import { Catalog, provider } from "../src/plugin/catalog.ts";
 import { generate } from "../src/plugin/responses.ts";
@@ -187,12 +188,12 @@ test("older extension databases gain probe storage without breaking their versio
   p.rename("work", "original");
   const db = new DatabaseSync(join(dir, "preferences.sqlite"));
   try {
-    db.exec("DROP TABLE model_checks");
+    db.exec("DROP TABLE model_checks; UPDATE connect_schema SET version=2");
     assert.deepEqual(p.probeStore("work", "v").load(), []);
     assert.equal(p.read("work").alias, "original");
     assert.equal(
       db.prepare("SELECT version FROM connect_schema").get()?.version,
-      2,
+      currentSchemaVersion,
     );
   } finally {
     db.close();

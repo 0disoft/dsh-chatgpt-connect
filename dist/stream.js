@@ -22,38 +22,50 @@ export async function* decode(res, signal, offered, onEvent) {
         },
     });
     let index = 0;
-    const tools = new ToolStream(() => index++, offered);
+    let visible = 0;
+    const tools = new ToolStream(() => {
+        visible++;
+        return index++;
+    }, offered);
     const text = new Map();
-    function* append(key, delta) {
+    const reasoning = new Map();
+    function* append(map, kind, key, delta) {
         if (typeof delta !== "string")
             invalid();
         if (!delta)
             return;
-        let block = text.get(key);
+        let block = map.get(key);
         if (!block) {
             block = { index: index++, pieces: [], tail: [] };
-            text.set(key, block);
-            yield { type: "block-start", index: block.index, blockType: "text" };
+            if (kind === "text")
+                visible++;
+            map.set(key, block);
+            yield { type: "block-start", index: block.index, blockType: kind };
         }
-        yield appendDelta(block, delta);
+        yield appendDelta(block, kind, delta);
     }
-    function appendDelta(block, delta) {
+    function appendDelta(block, kind, delta) {
         // Compact small deltas in bounded batches without rejoining the prefix.
         block.tail.push(delta);
         if (block.tail.length === 128) {
             block.pieces.push(block.tail.join(""));
             block.tail.length = 0;
         }
-        return { type: "text-delta", index: block.index, text: delta };
+        return {
+            type: kind === "text" ? "text-delta" : "reasoning-delta",
+            index: block.index,
+            text: delta,
+        };
     }
     const ended = new Map();
-    function* close(key, full) {
-        if (ended.has(key)) {
-            if (full !== undefined && full !== ended.get(key))
+    const endedReasoning = new Map();
+    function* closeBlock(map, doneMap, kind, key, full) {
+        if (doneMap.has(key)) {
+            if (full !== undefined && full !== doneMap.get(key))
                 invalid();
             return;
         }
-        const current = text.get(key);
+        const current = map.get(key);
         const existing = current
             ? current.pieces.join("") + current.tail.join("")
             : "";
@@ -61,16 +73,16 @@ export async function* decode(res, signal, offered, onEvent) {
             if (typeof full !== "string" || !full.startsWith(existing))
                 invalid();
             if (full.length > existing.length)
-                yield* append(key, full.slice(existing.length));
+                yield* append(map, kind, key, full.slice(existing.length));
         }
-        ended.set(key, full ?? existing);
-        const block = text.get(key);
+        doneMap.set(key, full ?? existing);
+        const block = map.get(key);
         if (block) {
-            text.delete(key);
+            map.delete(key);
             yield {
                 type: "block-end",
                 index: block.index,
-                block: { type: "text", text: full ?? existing },
+                block: { type: kind, text: full ?? existing },
             };
         }
     }
@@ -83,13 +95,24 @@ export async function* decode(res, signal, offered, onEvent) {
                 if (part.type === "refusal")
                     throw new LlmError("ChatGPT declined the request", "CONTENT_REFUSED");
                 if (part.type === "output_text")
-                    yield* close(key, part.text);
+                    yield* closeBlock(text, ended, "text", key, part.text);
             }
         }
         else if (item.type === "function_call") {
             yield* tools.item(i, item);
         }
-        else if (item.type !== "reasoning")
+        else if (item.type === "reasoning") {
+            if (Array.isArray(item.summary)) {
+                for (const [j, part] of item.summary.entries()) {
+                    if (part &&
+                        part.type === "summary_text" &&
+                        typeof part.text === "string" &&
+                        part.text)
+                        yield* closeBlock(reasoning, endedReasoning, "reasoning", i + ":" + j, part.text);
+                }
+            }
+        }
+        else
             throw new LlmError("Unsupported response item", "UNSUPPORTED_CONTENT");
     }
     const reader = res.body.getReader();
@@ -146,18 +169,39 @@ export async function* decode(res, signal, offered, onEvent) {
                         if (typeof event.delta !== "string")
                             invalid();
                         if (event.delta)
-                            yield appendDelta(block, event.delta);
+                            yield appendDelta(block, "text", event.delta);
                     }
                     else {
                         if (ended.has(key))
                             invalid();
-                        yield* append(key, event.delta);
+                        yield* append(text, "text", key, event.delta);
                     }
                     break;
                 }
                 case "response.output_text.done":
-                    yield* close(key, event.text);
+                    yield* closeBlock(text, ended, "text", key, event.text);
                     break;
+                case "response.reasoning_summary_text.delta": {
+                    const rKey = (event.output_index ?? 0) + ":" + (event.summary_index ?? 0);
+                    const block = reasoning.get(rKey);
+                    if (block) {
+                        if (typeof event.delta !== "string")
+                            invalid();
+                        if (event.delta)
+                            yield appendDelta(block, "reasoning", event.delta);
+                    }
+                    else {
+                        if (endedReasoning.has(rKey))
+                            invalid();
+                        yield* append(reasoning, "reasoning", rKey, event.delta);
+                    }
+                    break;
+                }
+                case "response.reasoning_summary_text.done": {
+                    const rKey = (event.output_index ?? 0) + ":" + (event.summary_index ?? 0);
+                    yield* closeBlock(reasoning, endedReasoning, "reasoning", rKey, event.text);
+                    break;
+                }
                 case "response.output_item.done":
                     yield* finishItem(event.item, event.output_index ?? 0);
                     break;
@@ -188,9 +232,11 @@ export async function* decode(res, signal, offered, onEvent) {
                         invalid();
                     const counts = r.usage ? usage(r.usage) : undefined;
                     yield* tools.complete(r.output);
+                    for (const k of reasoning.keys())
+                        yield* closeBlock(reasoning, endedReasoning, "reasoning", k);
                     for (const k of text.keys())
-                        yield* close(k);
-                    if (!index && !limited)
+                        yield* closeBlock(text, ended, "text", k);
+                    if (!visible && !limited)
                         throw new LlmError("No supported output", "EMPTY_RESPONSE");
                     if (counts)
                         yield { type: "usage", usage: counts };

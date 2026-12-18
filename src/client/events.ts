@@ -1,0 +1,61 @@
+import { settingsFetch } from "./requests.ts";
+
+export async function watchEvents(
+  accountId: string,
+  signal: AbortSignal,
+  onRevision: (revision: number) => void,
+) {
+  const response = await settingsFetch({
+    method: "POST",
+    signal,
+    cache: "no-store",
+    redirect: "error",
+    headers: {
+      accept: "text/event-stream",
+      "x-chatgpt-connect": "1",
+      "x-connect-action": "events",
+      ...(accountId ? { "x-connect-account": accountId } : {}),
+    },
+  });
+  if (
+    !response.ok ||
+    !response.headers.get("content-type")?.includes("text/event-stream") ||
+    !response.body
+  ) {
+    void response.body?.cancel().catch(() => {});
+    throw Error("SSE_UNAVAILABLE");
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const cancel = () => {
+    void reader.cancel(signal.reason).catch(() => {});
+  };
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split(/\r?\n\r?\n/);
+      buffer = blocks.pop() ?? "";
+      for (const block of blocks) {
+        for (const line of block.split(/\r?\n/)) {
+          if (!line.startsWith("data:")) continue;
+          try {
+            const parsed = JSON.parse(line.slice(5).trim());
+            if (
+              parsed &&
+              typeof parsed.revision === "number" &&
+              Number.isSafeInteger(parsed.revision)
+            )
+              onRevision(parsed.revision);
+          } catch {}
+        }
+      }
+    }
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    reader.releaseLock();
+  }
+}

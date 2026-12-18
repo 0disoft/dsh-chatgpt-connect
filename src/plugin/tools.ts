@@ -29,8 +29,26 @@ type Pending = {
   block: ToolCallBlock;
   index: number;
   itemId?: string;
+  pieces: string[];
+  tail: string[];
   sealed: boolean;
 };
+function materialize(pending: Pending) {
+  if (pending.pieces.length || pending.tail.length) {
+    pending.block.arguments += pending.pieces.join("") + pending.tail.join("");
+    pending.pieces.length = 0;
+    pending.tail.length = 0;
+  }
+  return pending.block.arguments;
+}
+function pushFragment(pending: Pending, delta: string) {
+  if (!delta) return;
+  pending.tail.push(delta);
+  if (pending.tail.length === 128) {
+    pending.pieces.push(pending.tail.join(""));
+    pending.tail.length = 0;
+  }
+}
 function invalid(): never {
   throw new LlmError(
     "Invalid or inconsistent ChatGPT tool call",
@@ -113,6 +131,8 @@ export class ToolStream {
     this.calls.set(output, {
       index,
       itemId: item.id,
+      pieces: [],
+      tail: [],
       block: {
         type: "tool-call",
         id,
@@ -143,12 +163,17 @@ export class ToolStream {
     )
       invalid();
     if (c.sealed) return; // Identical terminal events were already validated.
-    if (final && !value.startsWith(c.block.arguments)) invalid();
-    const delta = final ? value.slice(c.block.arguments.length) : value;
-    c.block.arguments = final ? value : c.block.arguments + delta;
+    let delta: string;
     if (final) {
+      const existing = materialize(c);
+      if (!value.startsWith(existing)) invalid();
+      delta = value.slice(existing.length);
+      c.block.arguments = value;
       validArguments(c.block.arguments);
       c.sealed = true;
+    } else {
+      delta = value;
+      pushFragment(c, delta);
     }
     if (delta)
       yield {

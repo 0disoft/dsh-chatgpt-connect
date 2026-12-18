@@ -8,6 +8,7 @@ export const restoreSettings = [
   "models",
   "presets",
   "budget",
+  "advisor",
 ] as const;
 export const restoreSections = [...restoreSettings, "usage"] as const;
 export type RestoreSection = (typeof restoreSections)[number];
@@ -16,14 +17,30 @@ export function accountBoundSection(name: string) {
   return name === "alias" || name === "usage";
 }
 
-export function advisorMainProvider(provider: string) {
-  return provider === "deepseek-account" || provider === "deepseek-official";
+export function advisorMainProvider(provider: string, allowAll = false) {
+  return allowAll
+    ? Boolean(provider)
+    : provider === "deepseek-account" || provider === "deepseek-official";
+}
+
+export function formatAdvisorKey(model: string, provider?: string) {
+  return !provider || provider === "chatgpt-connect"
+    ? model
+    : `${provider}::${model}`;
+}
+
+export function parseAdvisorKey(ref: string) {
+  const idx = ref.indexOf("::");
+  if (idx > 0 && idx + 2 < ref.length)
+    return { provider: ref.slice(0, idx), model: ref.slice(idx + 2) };
+  return { provider: "chatgpt-connect", model: ref };
 }
 
 export const advisorLimits = {
   maxPerTurn: 3,
   calls: { min: 0, max: 10_000 },
   tokens: { min: 0, max: 1_000_000_000 },
+  words: { min: 100, max: 1200, default: 400 },
 } as const;
 
 export function minimumReviews(postReview = false, onRepeat = false) {
@@ -38,15 +55,25 @@ export const presetLimits = {
 export type ProbeResults = Partial<
   Record<"text" | "tool", { passed: boolean; at: number }>
 >;
+export type ExternalAdvisor = {
+  key: string;
+  provider: string;
+  providerName: string;
+  id: string;
+  name: string;
+  efforts: string[];
+};
 export interface View {
   incompatible?: { model: string; context?: number; effort?: string }[];
   revision?: number;
+  events?: boolean;
   checkHost?: string;
   checkContext?: string;
   presets?: import("./operations.ts").Preset[];
   changes?: import("./operations.ts").Changes;
   accountId?: string;
   advisor?: string;
+  externalAdvisors?: ExternalAdvisor[];
   advisorReport?: ReturnType<import("./preferences.ts").Store["advisorReport"]>;
   prefs?: Preferences;
   accounts?: {
@@ -160,6 +187,81 @@ export function valueChannel(op: Action) {
 export function usesSelectedModel(op: Action) {
   return "selected" in actions[op];
 }
+export const rpcVersion = 1;
+export const rpcBodyLimit = 64 * 1024;
+export function errorStatus(code: string) {
+  switch (code) {
+    case "LOGIN_REQUIRED":
+    case "AUTH":
+    case "EXCHANGE_FAILED":
+    case "REFRESH_FAILED":
+    case "TOKEN_INVALID":
+    case "IDENTITY":
+      return 401;
+    case "PLAN_NOT_GRANTED":
+    case "PLAN_RESIDENCY_RESTRICTED":
+    case "ACCOUNT_MISMATCH":
+    case "INVALID_CLIENT":
+      return 403;
+    case "SESSION_CHANGED":
+    case "SESSION_BUSY":
+    case "TASK_ACTIVE":
+    case "ALREADY_CONNECTED":
+    case "PRESET_EXISTS":
+    case "ACCOUNT_EXISTS":
+    case "RESTORE_CHANGED":
+      return 409;
+    case "RATE_LIMIT":
+      return 429;
+    case "UNAVAILABLE":
+    case "SERVER":
+    case "KEYRING":
+    case "STALE":
+      return 503;
+    case "TIMEOUT":
+    case "LOGIN_TIMEOUT":
+      return 504;
+    default:
+      return 400;
+  }
+}
+export function requestPayload(
+  op: Action,
+  account: string,
+  target = "",
+  label = "",
+  list = false,
+  since?: number,
+  checkContext?: string,
+) {
+  const model = actions[op].target === "model";
+  const channel = valueChannel(op);
+  return {
+    v: rpcVersion,
+    action: op,
+    accountId: account,
+    ...(model && target ? { model: target } : {}),
+    ...(!model && target ? { target } : {}),
+    ...(label && channel === "options" ? { options: label } : {}),
+    ...(label && channel !== "options" ? { label } : {}),
+    ...(list ? { list: true } : {}),
+    ...(since !== undefined ? { since } : {}),
+    ...(checkContext ? { checkContext } : {}),
+  };
+}
+export function rpcHeaders(
+  op: Action,
+  list = false,
+  since?: number,
+): Record<string, string> {
+  return {
+    "content-type": "application/json; charset=utf-8",
+    "x-chatgpt-connect": "1",
+    "x-connect-action": op,
+    ...(list ? { "x-connect-list": "1" } : {}),
+    ...(since !== undefined ? { "x-connect-since": String(since) } : {}),
+  };
+}
 export function requestHeaders(
   op: Action,
   account: string,
@@ -194,41 +296,33 @@ function decode(value: string) {
     return invalid();
   }
 }
-export function parseRequest(
-  headers: Record<string, string | string[] | undefined>,
+function validateCommand(
+  op: string,
+  requestAccount: string,
   account: string,
+  model: string,
+  target: string,
+  label: string,
+  settings: string,
+  list: boolean,
+  checkContext: string,
+  since: number | undefined,
 ) {
-  function read(key: string) {
-    const value = headers["x-connect-" + key] ?? "";
-    if (typeof value !== "string") invalid();
-    return value;
-  }
-  const op = read("action");
   if (!isAction(op)) invalid();
-  if (op !== "status" && op !== "doctor" && read("account") !== account)
+  if (op !== "status" && op !== "doctor" && requestAccount !== account)
     throw Error("SESSION_CHANGED");
-  const checkContext = read("check-context");
   if (
     checkContext &&
     (!usesSelectedModel(op) ||
       !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(checkContext))
   )
     invalid();
-  const rawSince = read("since");
   if (
-    rawSince &&
-    (op !== "revision" ||
-      !/^(0|[1-9][0-9]{0,15})$/.test(rawSince) ||
-      !Number.isSafeInteger(Number(rawSince)))
+    since !== undefined &&
+    (op !== "revision" || !Number.isSafeInteger(since) || since < 0)
   )
     invalid();
-  const model = decode(read("model")),
-    target = read("target"),
-    label = decode(read("label")),
-    settings = read("options"),
-    list = read("list");
   if (
-    !["", "0", "1"].includes(list) ||
     (label && valueChannel(op) !== "label") ||
     (settings && valueChannel(op) !== "options")
   )
@@ -254,10 +348,97 @@ export function parseRequest(
     target,
     label,
     settings,
-    list: list === "1",
+    list,
     ...(checkContext ? { checkContext } : {}),
-    ...(rawSince ? { since: Number(rawSince) } : {}),
+    ...(since !== undefined ? { since } : {}),
   };
+}
+const jsonFields = new Set([
+  "v",
+  "action",
+  "accountId",
+  "model",
+  "target",
+  "label",
+  "options",
+  "list",
+  "since",
+  "checkContext",
+]);
+export function parseJsonRequest(
+  raw: unknown,
+  account: string,
+  headerAction?: string,
+) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) invalid();
+  const body = raw as Record<string, unknown>;
+  if (
+    body.v !== rpcVersion ||
+    Object.keys(body).some((k) => !jsonFields.has(k))
+  )
+    invalid();
+  const readStr = (k: string) => {
+    const v = body[k];
+    if (v === undefined) return "";
+    if (typeof v !== "string") invalid();
+    return v;
+  };
+  const op = readStr("action");
+  if (headerAction && headerAction !== op) invalid();
+  const requestAccount = readStr("accountId");
+  const model = readStr("model");
+  const target = readStr("target");
+  const label = readStr("label");
+  const settings = readStr("options");
+  const checkContext = readStr("checkContext");
+  const list = body.list === undefined ? false : body.list;
+  if (typeof list !== "boolean") invalid();
+  const since = body.since === undefined ? undefined : body.since;
+  if (since !== undefined && typeof since !== "number") invalid();
+  return validateCommand(
+    op,
+    requestAccount,
+    account,
+    model,
+    target,
+    label,
+    settings,
+    list,
+    checkContext,
+    since,
+  );
+}
+export function parseRequest(
+  headers: Record<string, string | string[] | undefined>,
+  account: string,
+) {
+  function read(key: string) {
+    const value = headers["x-connect-" + key] ?? "";
+    if (typeof value !== "string") invalid();
+    return value;
+  }
+  const op = read("action");
+  const rawSince = read("since");
+  if (
+    rawSince &&
+    (!/^(0|[1-9][0-9]{0,15})$/.test(rawSince) ||
+      !Number.isSafeInteger(Number(rawSince)))
+  )
+    invalid();
+  const list = read("list");
+  if (!["", "0", "1"].includes(list)) invalid();
+  return validateCommand(
+    op,
+    read("account"),
+    account,
+    decode(read("model")),
+    read("target"),
+    decode(read("label")),
+    read("options"),
+    list === "1",
+    read("check-context"),
+    rawSince ? Number(rawSince) : undefined,
+  );
 }
 
 export function rankModels<T extends { id: string }>(

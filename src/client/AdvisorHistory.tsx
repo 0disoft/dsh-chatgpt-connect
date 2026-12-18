@@ -182,6 +182,14 @@ export function AdvisorHistory({ t, disabled, run, history }: Props) {
                   {pair.adoptionPct === null ? "—" : `${pair.adoptionPct}%`}
                 </span>
               </div>
+              {pair.adoptionPct !== null && (
+                <div className="cg-roi-bar" aria-hidden="true">
+                  <span
+                    className="cg-roi-fill"
+                    style={{ width: `${Math.min(100, Math.max(0, pair.adoptionPct))}%` }}
+                  />
+                </div>
+              )}
               <div className="cg-row">
                 <span>
                   {t("usage.duration")}{" "}

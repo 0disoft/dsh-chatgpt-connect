@@ -14,6 +14,8 @@ export default {
   "history.original": "Use DeepSeek report",
   "history.unfinished": "Unfinished",
   "history.latest": "Latest 30 in 30 days",
+  "history.roi": "Model pair comparison",
+  "history.avgTokens": "Avg tokens",
   "history.note":
     "Includes full and partial adoption among applied, partly applied or declined reviews. Your assessment takes priority. These reports do not measure code quality.",
 
@@ -56,6 +58,11 @@ export default {
   "advisor.title": "Advisor Mode",
   "advisor.off": "Off",
   "advisor.hint": "Star a model below to add it as an advisor.",
+  "advisor.effort": "Review effort",
+  "advisor.maxWords": "Max reply words",
+  "advisor.allMain": "Allow non-DeepSeek main models",
+  "advisor.confirmExternal":
+    "Send the main model’s plan to {n} across all profiles sharing this account? Plans may contain task details or code and use that provider’s quota.",
   "advisor.confirm":
     "Send DeepSeek’s plan to OpenAI across all profiles sharing this registration? Plans may contain task details or code and use your plan allowance.",
 
@@ -310,6 +317,7 @@ export default {
     "Usage and budget totals may be incomplete. Requests not saved in this session: {n}",
   "usage.reached": "Local budget reached",
   "usage.warning": "Local budget warning",
+  "usage.mainChat": "Main chat",
   "usage.title": "Local usage",
   "usage.today": "Today",
   "usage.days": "{n} days",
@@ -344,6 +352,10 @@ export default {
   "ui.collapse": "Collapse",
   "ui.manage": "Manage account",
   "ui.auto": "Auto",
+  "ui.confirm": "Confirm",
+  "ui.tabAccount": "Account",
+  "ui.tabModels": "Models",
+  "ui.tabUsage": "Usage & Diagnostics",
   "auth.invalid": "Invalid callback",
   "auth.incomplete": "Authorization incomplete. Return to the terminal.",
   "auth.received":

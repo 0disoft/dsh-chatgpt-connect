@@ -30,7 +30,6 @@ export function hostRoot(env = process.env, os = process.platform) {
           return root;
       } catch {}
     }
-    return undefined;
   }
 }
 // Resolve the module actually loaded by the running web process, independent of PATH.

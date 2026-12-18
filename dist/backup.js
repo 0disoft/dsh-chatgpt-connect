@@ -4,6 +4,7 @@ import { planRestore } from "./restore.js";
 import { format, backupVersion, tables, names, backupLimit, requireValid, validate, } from "./backup-format.js";
 export { backupLimit };
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, readSync, unlinkSync, writeFileSync, } from "node:fs";
+import { savedPolicy, writePolicy } from "./advisor-budget.js";
 import { bump, budget, presets, preset, setBudget } from "./operations.js";
 export function writeBackupFile(file, text) {
     // An exclusive open failure must never trigger cleanup of an existing file.
@@ -58,6 +59,7 @@ export function readBackupFile(file) {
     }
 }
 export function readSnapshot(db, id, p, withUsage) {
+    const advisor = savedPolicy(db, id);
     const data = {
         format,
         version: backupVersion,
@@ -73,6 +75,7 @@ export function readSnapshot(db, id, p, withUsage) {
         })),
         presets: presets(db, id),
         budget: budget(db, id),
+        ...(advisor ? { advisor } : {}),
         usage: withUsage
             ? Object.fromEntries(names.map((t) => [
                 t,
@@ -141,6 +144,8 @@ export function restoreValidated(db, id, data, apply, withUsage, before, options
     }
     if (plan.writes("budget"))
         setBudget(db, id, plan.budget);
+    if (plan.writes("advisor"))
+        writePolicy(db, id, plan.advisor);
     if (withUsage) {
         db.prepare("DELETE FROM usage_daily WHERE id=?").run(id);
         for (const t of names) {

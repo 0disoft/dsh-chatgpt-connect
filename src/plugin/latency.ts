@@ -47,7 +47,7 @@ export function sample(
   if (bucket === undefined || ms < 0) return;
   accountingStatement(
     db,
-    `INSERT INTO latency_daily VALUES(?,?,?,?,?,1)
+    `INSERT INTO latency_daily(id,day,model,kind,bucket,n) VALUES(?,?,?,?,?,1)
  ON CONFLICT(id,day,model,kind,bucket) DO UPDATE SET n=n+1`,
   ).run(id, day, model, kind, bucket);
 }

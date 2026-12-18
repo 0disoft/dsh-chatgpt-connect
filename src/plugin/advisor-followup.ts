@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Policy } from "./advisor-budget.ts";
+import type { Policy, ToolPatterns } from "./advisor-budget.ts";
 
 export type Stage = "plan" | "diagnosis" | "implementation";
 export const reviewTask: Record<Stage, string> = {
@@ -26,8 +26,66 @@ export type Outcome = {
   value?: unknown;
   error?: { message: string; info?: { code: string } };
 };
-const edits = new Set(["write", "apply_patch", "edit"]);
-const shell = new Set(["bash", "pwsh"]);
+const inspection = new Set(["read", "read_image", "glob", "grep"]);
+const edits = new Set([
+  "write",
+  "apply_patch",
+  "edit",
+  "write_file",
+  "edit_file",
+  "patch_file",
+  "create_file",
+  "replace_file_content",
+  "multi_replace_file_content",
+]);
+const shell = new Set([
+  "bash",
+  "pwsh",
+  "sh",
+  "zsh",
+  "cmd",
+  "exec",
+  "run_command",
+  "terminal",
+]);
+export function matchesToolPattern(name: string, pattern: string): boolean {
+  if (!pattern.includes("*")) return name === pattern;
+  const parts = pattern.split("*");
+  let pos = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (!part) continue;
+    const found = name.indexOf(part, pos);
+    if (found === -1) return false;
+    if (i === 0 && found !== 0) return false;
+    pos = found + part.length;
+  }
+  const last = parts[parts.length - 1];
+  return last ? name.endsWith(last) : true;
+}
+function matchesAny(name: string, patterns?: readonly string[]) {
+  return !!patterns?.some((pattern) => matchesToolPattern(name, pattern));
+}
+export function isInspectionTool(name: string, extra?: readonly string[]) {
+  return inspection.has(name) || matchesAny(name, extra);
+}
+export function isEditTool(
+  name: string,
+  args: unknown,
+  extra?: readonly string[],
+) {
+  return (
+    edits.has(name) ||
+    (name === "str_replace_editor" &&
+      ["create", "insert", "str_replace"].includes(
+        String(field(args, "command")),
+      )) ||
+    matchesAny(name, extra)
+  );
+}
+export function isShellTool(name: string, extra?: readonly string[]) {
+  return shell.has(name) || matchesAny(name, extra);
+}
 function field(value: unknown, key: string): unknown {
   if (!value || typeof value !== "object") return;
   return Object.getOwnPropertyDescriptor(value, key)?.value;
@@ -38,24 +96,27 @@ function orderedFields(_key: string, value: unknown) {
     Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   );
 }
-function failure(name: string, args: unknown, result: Outcome) {
+function failure(
+  name: string,
+  args: unknown,
+  result: Outcome,
+  patterns?: ToolPatterns,
+) {
   const command = field(args, "command");
   const exit = field(result.value, "exitCode");
   const code = result.error?.info?.code;
   if (code && /ABORT|CANCEL|DENIED|PERMISSION|APPROVAL/.test(code)) return;
+  const isShell = isShellTool(name, patterns?.shell);
   const status = result.isError
     ? [code, result.error?.message]
-    : shell.has(name) && typeof exit === "number" && exit !== 0
+    : isShell && typeof exit === "number" && exit !== 0
       ? exit
       : undefined;
   if (status === undefined) return;
   // Keep a fingerprint only. Neither arguments nor tool output are copied into review requests.
   return createHash("sha256")
     .update(
-      JSON.stringify(
-        [name, shell.has(name) ? command : args, status],
-        orderedFields,
-      ),
+      JSON.stringify([name, isShell ? command : args, status], orderedFields),
     )
     .digest("hex");
 }
@@ -65,8 +126,13 @@ export class FollowUps {
   private repeated = false;
   private diagnosed = false;
   private checked = false;
-  private readonly options: Pick<Policy, "postReview" | "onRepeat">;
-  constructor(options: Pick<Policy, "postReview" | "onRepeat">) {
+  private readonly options: Pick<
+    Policy,
+    "postReview" | "onRepeat" | "toolPatterns"
+  >;
+  constructor(
+    options: Pick<Policy, "postReview" | "onRepeat" | "toolPatterns">,
+  ) {
     this.options = options;
   }
   observe(name: string, args: unknown, result: Outcome) {
@@ -79,15 +145,11 @@ export class FollowUps {
     if (
       this.options.postReview &&
       !result.isError &&
-      (edits.has(name) ||
-        (name === "str_replace_editor" &&
-          ["create", "insert", "str_replace"].includes(
-            String(field(args, "command")),
-          )))
+      isEditTool(name, args, this.options.toolPatterns?.edits)
     )
       this.changed = true;
     if (!this.options.onRepeat || this.repeated) return;
-    const key = failure(name, args, result);
+    const key = failure(name, args, result, this.options.toolPatterns);
     this.repeated = !!key && key === this.previous;
     this.previous = key;
   }

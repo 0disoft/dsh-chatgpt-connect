@@ -85,3 +85,24 @@ export function retrySeconds(e) {
     if (typeof ms === "number" && ms > 0 && ms <= 7 * 86400000)
         return Math.ceil(ms / 1000);
 }
+const ring = [];
+const ringLimit = 50;
+export function recordDiagnostic(stage, error, fallback = "UNKNOWN") {
+    const code = publicCode(error, fallback);
+    const wait = retrySeconds(error);
+    ring.push({
+        at: Date.now(),
+        stage,
+        code,
+        ...(wait !== undefined ? { retrySeconds: wait } : {}),
+    });
+    if (ring.length > ringLimit)
+        ring.shift();
+    return code;
+}
+export function recentDiagnostics(limit = 20) {
+    return ring.slice(-limit);
+}
+export function clearDiagnostics() {
+    ring.length = 0;
+}

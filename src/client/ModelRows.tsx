@@ -6,6 +6,7 @@ import { presetLimits } from "../plugin/contract.ts";
 export const ModelRows = memo(function ModelRows({
   list,
   t,
+  ask,
   state,
   disabled,
   choose,
@@ -13,7 +14,7 @@ export const ModelRows = memo(function ModelRows({
   run,
 }: Pick<
   ConnectionState,
-  "list" | "t" | "disabled" | "choose" | "tell" | "run"
+  "list" | "t" | "ask" | "disabled" | "choose" | "tell" | "run"
 > & { state: NonNullable<ConnectionState["state"]> }) {
   return (
     <div className="cg-list">
@@ -70,121 +71,14 @@ export const ModelRows = memo(function ModelRows({
             }
           >
             {() => (
-              <form
-                key={JSON.stringify([
-                  state.accountId,
-                  m.id,
-                  m.limit,
-                  m.cap,
-                  m.effort,
-                  m.efforts,
-                ])}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const data = new FormData(e.currentTarget);
-                  const save =
-                    (e.nativeEvent as SubmitEvent).submitter?.getAttribute(
-                      "name",
-                    ) === "save";
-                  const name = String(data.get("name") ?? "").trim();
-                  if (save && !name) {
-                    e.currentTarget
-                      .querySelector<HTMLInputElement>('input[name="name"]')
-                      ?.focus();
-                    return;
-                  }
-                  if (
-                    save &&
-                    state.presets?.some((p) => p.name === name) &&
-                    !confirm(t("models.replacePreset"))
-                  )
-                    return;
-                  void run(
-                    save ? "preset" : "configure",
-                    false,
-                    m.id,
-                    JSON.stringify({
-                      name: save ? name : undefined,
-                      requirements: save ? requirements(data) : undefined,
-                      description: save
-                        ? String(data.get("description") ?? "").trim() ||
-                          undefined
-                        : undefined,
-                      context: data.get("cap")
-                        ? Number(data.get("cap"))
-                        : undefined,
-                      effort: data.get("effort") || undefined,
-                    }),
-                  );
-                }}
-              >
-                {m.limit && (
-                  <label>
-                    {t("models.context")}
-                    <input
-                      name="cap"
-                      type="number"
-                      min="1"
-                      max={m.limit}
-                      placeholder={String(m.limit)}
-                      defaultValue={m.cap}
-                      disabled={disabled}
-                    />
-                  </label>
-                )}
-                {m.efforts.length > 0 && (
-                  <label>
-                    {t("models.effort")}
-                    <select
-                      name="effort"
-                      defaultValue={m.effort ?? ""}
-                      disabled={disabled}
-                    >
-                      <option value="">
-                        {t("models.default")} {m.defaultEffort}
-                      </option>
-                      {m.efforts.map((v) => (
-                        <option key={v} value={v}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                <button type="submit" disabled={disabled}>
-                  {t("models.apply")}
-                </button>
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={(e) => {
-                    e.currentTarget.form?.reset();
-                    void run("configure", false, m.id, "{}");
-                  }}
-                >
-                  {t("models.reset")}
-                </button>
-                <label>
-                  {t("models.presetName")}
-                  <input
-                    name="name"
-                    maxLength={presetLimits.nameLength}
-                    disabled={disabled}
-                  />
-                </label>
-                <label className="cg-description">
-                  {t("models.description")}
-                  <input
-                    name="description"
-                    maxLength={presetLimits.descriptionLength}
-                    disabled={disabled}
-                  />
-                </label>
-                <RequirementsEditor t={t} efforts={m.efforts} />
-                <button disabled={disabled} name="save" type="submit">
-                  {t("models.savePreset")}
-                </button>
-              </form>
+              <ModelSettingsForm
+                m={m}
+                state={state}
+                t={t}
+                ask={ask}
+                disabled={disabled}
+                run={run}
+              />
             )}
           </ModelSettings>
         </div>
@@ -193,6 +87,142 @@ export const ModelRows = memo(function ModelRows({
     </div>
   );
 });
+function ModelSettingsForm({
+  m,
+  state,
+  t,
+  ask,
+  disabled,
+  run,
+}: Pick<ConnectionState, "t" | "ask" | "disabled" | "run"> & {
+  state: NonNullable<ConnectionState["state"]>;
+  m: NonNullable<ConnectionState["state"]>["models"][number];
+}) {
+  const [dirty, setDirty] = useState(false);
+  const serverKey = JSON.stringify([
+    state.accountId,
+    m.id,
+    m.limit,
+    m.cap,
+    m.effort,
+    m.efforts,
+  ]);
+  const [lockedKey, setLockedKey] = useState(serverKey);
+  if (!dirty && lockedKey !== serverKey) setLockedKey(serverKey);
+  return (
+    <form
+      key={lockedKey}
+      onChange={() => setDirty(true)}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const data = new FormData(form);
+        const save =
+          (e.nativeEvent as SubmitEvent).submitter?.getAttribute("name") ===
+          "save";
+        const name = String(data.get("name") ?? "").trim();
+        if (save && !name) {
+          form.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
+          return;
+        }
+        if (
+          save &&
+          state.presets?.some((p) => p.name === name) &&
+          !(await ask(t("models.replacePreset")))
+        )
+          return;
+        const ok = await run(
+          save ? "preset" : "configure",
+          false,
+          m.id,
+          JSON.stringify({
+            name: save ? name : undefined,
+            requirements: save ? requirements(data) : undefined,
+            description: save
+              ? String(data.get("description") ?? "").trim() || undefined
+              : undefined,
+            context: data.get("cap") ? Number(data.get("cap")) : undefined,
+            effort: data.get("effort") || undefined,
+          }),
+        );
+        if (ok) {
+          setDirty(false);
+          setLockedKey(serverKey);
+        }
+      }}
+    >
+      {m.limit && (
+        <label>
+          {t("models.context")}
+          <input
+            name="cap"
+            type="number"
+            min="1"
+            max={m.limit}
+            placeholder={String(m.limit)}
+            defaultValue={m.cap}
+            disabled={disabled}
+          />
+        </label>
+      )}
+      {m.efforts.length > 0 && (
+        <label>
+          {t("models.effort")}
+          <select
+            name="effort"
+            defaultValue={m.effort ?? ""}
+            disabled={disabled}
+          >
+            <option value="">
+              {t("models.default")} {m.defaultEffort}
+            </option>
+            {m.efforts.map((v) => (
+              <option key={v} value={v}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <button type="submit" disabled={disabled}>
+        {t("models.apply")}
+      </button>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={async (e) => {
+          const form = e.currentTarget.form;
+          if (await run("configure", false, m.id, "{}")) {
+            setDirty(false);
+            form?.reset();
+          }
+        }}
+      >
+        {t("models.reset")}
+      </button>
+      <label>
+        {t("models.presetName")}
+        <input
+          name="name"
+          maxLength={presetLimits.nameLength}
+          disabled={disabled}
+        />
+      </label>
+      <label className="cg-description">
+        {t("models.description")}
+        <input
+          name="description"
+          maxLength={presetLimits.descriptionLength}
+          disabled={disabled}
+        />
+      </label>
+      <RequirementsEditor t={t} efforts={m.efforts} />
+      <button disabled={disabled} name="save" type="submit">
+        {t("models.savePreset")}
+      </button>
+    </form>
+  );
+}
 function ModelSettings({
   label,
   children,

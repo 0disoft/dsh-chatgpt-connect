@@ -51,7 +51,7 @@ CREATE TRIGGER IF NOT EXISTS clear_speed AFTER DELETE ON usage_daily BEGIN
 END;
 `;
 export function bump(db, id) {
-    db.prepare("INSERT INTO settings_revision VALUES(?,1) ON CONFLICT(id) DO UPDATE SET revision=revision+1").run(id);
+    db.prepare("INSERT INTO settings_revision(id,revision) VALUES(?,1) ON CONFLICT(id) DO UPDATE SET revision=revision+1").run(id);
 }
 export function budget(db, id) {
     return JSON.parse(String(db.prepare("SELECT limits FROM local_limits WHERE id=?").get(id)
@@ -69,7 +69,7 @@ export function validBudget(value) {
 export function setBudget(db, id, value) {
     if (!validBudget(value))
         throw Error("INVALID_REQUEST");
-    db.prepare("INSERT OR REPLACE INTO local_limits VALUES(?,?)").run(id, JSON.stringify(value));
+    db.prepare("INSERT OR REPLACE INTO local_limits(id,limits) VALUES(?,?)").run(id, JSON.stringify(value));
     bump(db, id);
 }
 export function presets(db, id) {
@@ -118,11 +118,11 @@ export function preset(db, id, name, model, options, edit) {
                 .prepare("SELECT 1 FROM model_presets WHERE id=? AND name=?")
                 .get(id, name.trim()))
             throw Error("INVALID_REQUEST");
-        db.prepare("INSERT OR REPLACE INTO model_presets VALUES(?,?,?,?,?)").run(id, name.trim(), model, options.context ?? null, options.effort ?? null);
+        db.prepare("INSERT OR REPLACE INTO model_presets(id,name,model,cap,effort) VALUES(?,?,?,?,?)").run(id, name.trim(), model, options.context ?? null, options.effort ?? null);
         if (requirements && Object.keys(requirements).length)
-            db.prepare("INSERT INTO preset_requirements VALUES(?,?,?)").run(id, name.trim(), JSON.stringify(requirements));
+            db.prepare("INSERT OR REPLACE INTO preset_requirements(id,name,requirements) VALUES(?,?,?)").run(id, name.trim(), JSON.stringify(requirements));
         if (description?.trim())
-            db.prepare("INSERT OR REPLACE INTO preset_notes VALUES(?,?,?)").run(id, name.trim(), description.trim());
+            db.prepare("INSERT OR REPLACE INTO preset_notes(id,name,description) VALUES(?,?,?)").run(id, name.trim(), description.trim());
     }
     else
         db.prepare("DELETE FROM model_presets WHERE id=? AND name=? AND model=?").run(id, name.trim(), model);

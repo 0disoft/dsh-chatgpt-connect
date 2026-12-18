@@ -1,5 +1,6 @@
 import { usagePeriods } from "./usage-period.ts";
-import { Catalog } from "./catalog.ts";
+import { Catalog, provider as route } from "./catalog.ts";
+import { listExternalAdvisors, type AdvisorLlm } from "./advisor.ts";
 import type { Store } from "./preferences.ts";
 import { registration } from "./registry.ts";
 import { slotId } from "./vault.ts";
@@ -9,13 +10,19 @@ import {
   type Editor,
   type Agents,
 } from "./switch.ts";
-import { compatibleOptions, type UsageAction, type View } from "./contract.ts";
+import {
+  compatibleOptions,
+  parseAdvisorKey,
+  type UsageAction,
+  type View,
+} from "./contract.ts";
 import type { LlmResolvedModelInfo } from "@deepseek-ai/dsh-llm";
 export type Panel = {
   id: string;
   dir?: string;
   editor?: Editor;
   agents?: Agents;
+  llm?: AdvisorLlm;
 };
 type ViewFn = (
   force: boolean,
@@ -137,8 +144,25 @@ export async function updateModel(
     return;
   }
   if (op === "advise") {
-    const { auth } = await catalog.resolve(model, signal, true);
-    prefs.setAdvisor(panel.id, { model, scope: auth.scope });
+    const { provider: targetProvider, model: targetModel } =
+      parseAdvisorKey(model);
+    if (targetProvider === route) {
+      const { auth } = await catalog.resolve(targetModel, signal, true);
+      prefs.setAdvisor(panel.id, { model: targetModel, scope: auth.scope });
+      return;
+    }
+    const external = await listExternalAdvisors(panel.llm);
+    if (
+      !external.some(
+        (item) => item.provider === targetProvider && item.id === targetModel,
+      )
+    )
+      throw Error("UNKNOWN_MODEL");
+    prefs.setAdvisor(panel.id, {
+      provider: targetProvider,
+      model: targetModel,
+      scope: "host:" + targetProvider,
+    });
     return;
   }
   if (op === "delete-preset") {

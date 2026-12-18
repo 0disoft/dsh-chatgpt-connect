@@ -86,7 +86,7 @@ END;
 `;
 export function bump(db: DatabaseSync, id: string) {
   db.prepare(
-    "INSERT INTO settings_revision VALUES(?,1) ON CONFLICT(id) DO UPDATE SET revision=revision+1",
+    "INSERT INTO settings_revision(id,revision) VALUES(?,1) ON CONFLICT(id) DO UPDATE SET revision=revision+1",
   ).run(id);
 }
 export function budget(db: DatabaseSync, id: string): Budget {
@@ -113,7 +113,7 @@ export function validBudget(value: unknown): value is Budget {
 }
 export function setBudget(db: DatabaseSync, id: string, value: Budget) {
   if (!validBudget(value)) throw Error("INVALID_REQUEST");
-  db.prepare("INSERT OR REPLACE INTO local_limits VALUES(?,?)").run(
+  db.prepare("INSERT OR REPLACE INTO local_limits(id,limits) VALUES(?,?)").run(
     id,
     JSON.stringify(value),
   );
@@ -183,7 +183,9 @@ export function preset(
         .get(id, name.trim())
     )
       throw Error("INVALID_REQUEST");
-    db.prepare("INSERT OR REPLACE INTO model_presets VALUES(?,?,?,?,?)").run(
+    db.prepare(
+      "INSERT OR REPLACE INTO model_presets(id,name,model,cap,effort) VALUES(?,?,?,?,?)",
+    ).run(
       id,
       name.trim(),
       model,
@@ -191,17 +193,13 @@ export function preset(
       options.effort ?? null,
     );
     if (requirements && Object.keys(requirements).length)
-      db.prepare("INSERT INTO preset_requirements VALUES(?,?,?)").run(
-        id,
-        name.trim(),
-        JSON.stringify(requirements),
-      );
+      db.prepare(
+        "INSERT OR REPLACE INTO preset_requirements(id,name,requirements) VALUES(?,?,?)",
+      ).run(id, name.trim(), JSON.stringify(requirements));
     if (description?.trim())
-      db.prepare("INSERT OR REPLACE INTO preset_notes VALUES(?,?,?)").run(
-        id,
-        name.trim(),
-        description.trim(),
-      );
+      db.prepare(
+        "INSERT OR REPLACE INTO preset_notes(id,name,description) VALUES(?,?,?)",
+      ).run(id, name.trim(), description.trim());
   } else
     db.prepare(
       "DELETE FROM model_presets WHERE id=? AND name=? AND model=?",

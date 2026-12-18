@@ -90,3 +90,34 @@ export function retrySeconds(e: unknown) {
   if (typeof ms === "number" && ms > 0 && ms <= 7 * 86400000)
     return Math.ceil(ms / 1000);
 }
+
+export type DiagnosticEvent = {
+  at: number;
+  stage: string;
+  code: PublicCode;
+  retrySeconds?: number;
+};
+const ring: DiagnosticEvent[] = [];
+const ringLimit = 50;
+export function recordDiagnostic(
+  stage: string,
+  error: unknown,
+  fallback: PublicCode = "UNKNOWN",
+) {
+  const code = publicCode(error, fallback);
+  const wait = retrySeconds(error);
+  ring.push({
+    at: Date.now(),
+    stage,
+    code,
+    ...(wait !== undefined ? { retrySeconds: wait } : {}),
+  });
+  if (ring.length > ringLimit) ring.shift();
+  return code;
+}
+export function recentDiagnostics(limit = 20): DiagnosticEvent[] {
+  return ring.slice(-limit);
+}
+export function clearDiagnostics() {
+  ring.length = 0;
+}

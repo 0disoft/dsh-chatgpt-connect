@@ -1,6 +1,7 @@
 import { ModelChecks } from "./model-checks.ts";
 import { LlmError, type LlmResolvedModelInfo } from "@deepseek-ai/dsh-llm";
-import type { Attachments } from "./images.ts";
+import { ImageCache, type Attachments } from "./images.ts";
+import { recordDiagnostic } from "./errors.ts";
 import type { ModelOptions } from "./preferences.ts";
 export { request } from "./http.ts";
 import { registration } from "./registry.ts";
@@ -23,6 +24,7 @@ export const session: Source = registration("default").session;
 
 export class Catalog {
   readonly checks = new ModelChecks();
+  readonly imageCache = new ImageCache();
   private readonly cache = new CatalogCache();
   private readonly identity: CatalogSession;
   readonly send: typeof fetch;
@@ -81,8 +83,16 @@ export class Catalog {
     return { models: projectModels(models, values), preferencesLoaded: true };
   }
   private applied?: number;
+  private emittedSignature?: string;
   revision?: () => number;
   beforeCachedRead?: () => void;
+  private emissionSignature(models: LlmResolvedModelInfo[]) {
+    let favorites: string[] | undefined;
+    try {
+      favorites = this.favorites?.();
+    } catch {}
+    return JSON.stringify([models, favorites]);
+  }
   syncPreferences(knownRevision?: number) {
     if (!this.original || !this.revision) return;
     const revision = knownRevision ?? this.revision();
@@ -93,7 +103,11 @@ export class Catalog {
       const { models } = this.project(this.original, true, revision);
       this.checks.reconcile(this.byId, models, this.identity.scope);
       this.cache.models = models;
-      this.notify();
+      const next = this.emissionSignature(models);
+      if (next !== this.emittedSignature) {
+        this.emittedSignature = next;
+        this.notify();
+      }
     }
   }
   favorites?: () => string[];
@@ -142,7 +156,9 @@ export class Catalog {
     // Registry observers must not invalidate a successful catalog load.
     try {
       this.changed();
-    } catch {}
+    } catch (error) {
+      recordDiagnostic("catalog.notify", error);
+    }
   }
   private change(scope?: string, invalidate = false) {
     if (!invalidate && scope === this.identity.scope) return;
@@ -151,9 +167,11 @@ export class Catalog {
     const had = this.cache.models !== undefined;
     this.cache.clear();
     this.checks.clear();
+    this.imageCache.clear();
     this.original = undefined;
     this.byId.clear();
     this.applied = undefined;
+    this.emittedSignature = undefined;
 
     if (had && !this.disposed) this.notify();
   }
@@ -221,12 +239,17 @@ export class Catalog {
       // Local history must never interfere with a successful discovery.
       try {
         this.onDiscovery?.(original);
-      } catch {}
+      } catch (error) {
+        recordDiagnostic("catalog.discovery", error);
+      }
       const { models, preferencesLoaded } = this.project(original);
       this.original = original;
       this.byId = new Map(original.map((m) => [m.id, m]));
       this.checks.reconcile(this.byId, models, this.identity.scope, preferencesLoaded);
-      if (this.cache.store(models)) this.notify();
+      if (this.cache.store(models)) {
+        this.emittedSignature = this.emissionSignature(models);
+        this.notify();
+      }
       return { auth: current, models };
     } catch (error) {
       signal.throwIfAborted();

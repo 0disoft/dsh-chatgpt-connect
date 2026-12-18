@@ -39,7 +39,10 @@ export function CatalogChanges({ changes, t }: { changes?: Changes; t: T }) {
     </details>
   );
 }
-export type ModelProps = Pick<ConnectionState, "run" | "disabled" | "t"> & {
+export type ModelProps = Pick<
+  ConnectionState,
+  "run" | "disabled" | "t" | "ask"
+> & {
   state: View;
 };
 type Model = View["models"][number];
@@ -146,7 +149,7 @@ export function Conflict({
     </small>
   );
 }
-export function Impact({ state, t, run, disabled }: ModelProps) {
+export function Impact({ state, t, ask, run, disabled }: ModelProps) {
   if (!state.incompatible?.length) return null;
   return (
     <details className="cg-tune">
@@ -166,8 +169,8 @@ export function Impact({ state, t, run, disabled }: ModelProps) {
             </small>
             <button
               disabled={disabled || state.error === "STALE"}
-              onClick={() => {
-                if (confirm(t("catalog.removeInvalid")))
+              onClick={async () => {
+                if (await ask(t("catalog.removeInvalid")))
                   void run("repair", false, saved.model);
               }}
             >

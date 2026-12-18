@@ -4,6 +4,7 @@ export function removalWarning(t: ConnectionState["t"], id: string) {
 }
 export function Account({
   t,
+  ask,
   state,
   pending,
   active,
@@ -118,8 +119,8 @@ export function Account({
         ) : active ? (
           <button
             disabled={disabled}
-            onClick={() => {
-              if (confirm(t("account.confirmLogout"))) void run("logout");
+            onClick={async () => {
+              if (await ask(t("account.confirmLogout"))) void run("logout");
             }}
           >
             {t("account.logout")}
@@ -138,8 +139,8 @@ export function Account({
           <button
             disabled={disabled}
             className="cg-link"
-            onClick={() => {
-              if (confirm(removalWarning(t, state?.accountId ?? "")))
+            onClick={async () => {
+              if (await ask(removalWarning(t, state?.accountId ?? "")))
                 void run("forget");
             }}
           >

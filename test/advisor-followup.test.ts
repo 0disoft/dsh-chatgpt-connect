@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FollowUps, prompt } from "../src/plugin/advisor-followup.ts";
+import {
+  FollowUps,
+  isInspectionTool,
+  matchesToolPattern,
+  prompt,
+} from "../src/plugin/advisor-followup.ts";
 import { defaults, parsePolicy } from "../src/plugin/advisor-budget.ts";
 
 const success = { isError: false };
@@ -114,4 +119,32 @@ test("matching failures ignore JSON field order but preserve array order and val
   assert.equal(flow.take(false), undefined);
   flow.observe("lookup", { filters: { ids: [2, 1], path: "b" } }, missing);
   assert.equal(flow.take(false), "diagnosis");
+});
+
+test("generalized edit/shell tools and custom MCP wildcard toolPatterns trigger follow-up stages", () => {
+  assert.equal(matchesToolPattern("mcp__github__get_pr", "mcp__github__get_*"), true);
+  assert.equal(matchesToolPattern("mcp__github__create_pr", "mcp__github__get_*"), false);
+  assert.equal(isInspectionTool("mcp__docs__read", ["mcp__docs__*"]), true);
+  assert.equal(isInspectionTool("mcp__fs__write", ["mcp__docs__*"]), false);
+  const flow = new FollowUps({
+    postReview: true,
+    onRepeat: true,
+    toolPatterns: {
+      edits: ["mcp__fs__write_*"],
+      shell: ["mcp__runner__exec*"],
+    },
+  });
+  flow.observe(
+    "mcp__runner__exec_cmd",
+    { command: "pytest" },
+    { isError: false, value: { exitCode: 2 } },
+  );
+  flow.observe(
+    "mcp__runner__exec_cmd",
+    { command: "pytest" },
+    { isError: false, value: { exitCode: 2 } },
+  );
+  assert.equal(flow.take(false), "diagnosis");
+  flow.observe("mcp__fs__write_patch", {}, success);
+  assert.equal(flow.take(true), "implementation");
 });

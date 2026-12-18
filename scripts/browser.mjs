@@ -122,10 +122,12 @@ try {
     if (headers["x-connect-action"] === "usage-summary") summaries++;
     if (headers["x-connect-action"] === "usage") detailReads++;
     if (
-      headers["x-connect-action"] === "revision" &&
-      headers["x-connect-since"] !== undefined
+      headers["x-connect-action"] === "events" ||
+      (headers["x-connect-action"] === "revision" &&
+        headers["x-connect-since"] !== undefined)
     ) {
-      assert.match(headers["x-connect-since"], /^\d+$/);
+      if (headers["x-connect-action"] === "revision")
+        assert.match(headers["x-connect-since"], /^\d+$/);
       watchedRevisions++;
     }
   });
@@ -144,6 +146,16 @@ try {
     page.getByRole("button", { name, exact: true }).last().click();
   const visible = (text) =>
     page.getByText(text, { exact: true }).last().waitFor({ state: "visible" });
+  const openTab = (index) =>
+    page.locator('.cg-tabs [role="tab"]').nth(index).click();
+  async function confirmModal(accept = true) {
+    const box = page.locator('.cg-modal[role="alertdialog"]');
+    await box.waitFor({ state: "visible" });
+    const message = await box.locator("p").innerText();
+    await box.locator("button").nth(accept ? 1 : 0).click();
+    await box.waitFor({ state: "hidden" });
+    return message;
+  }
   await page.goto(url);
   await click("Continue");
   if (desktop) {
@@ -170,11 +182,14 @@ try {
   if (process.env.SETUP_PREVIEW)
     await guide.screenshot({ path: resolve(process.env.SETUP_PREVIEW) });
   await click("로그인으로 이동");
+  await page.locator("button[data-step=login]:focus").waitFor();
   assert.equal(await page.locator("button[data-step=login]:focus").count(), 1);
   await guide.getByText(/openai-codex/).waitFor();
   console.log("Korean section loaded for work");
+  await openTab(3);
   await click("진단 실행");
   await visible("LOGIN_REQUIRED");
+  await openTab(0);
   const popup = context.waitForEvent("page");
   await click("ChatGPT로 계속하기");
   const tab = await popup;
@@ -224,8 +239,10 @@ try {
     ["Español", "es", "Desconectado", "Ejecutar diagnóstico"],
     ["Français", "fr", "Déconnecté", "Lancer le diagnostic"],
   ]) {
+    await openTab(0);
     await click(name);
     await visible(status);
+    await openTab(3);
     await page
       .locator('.cgpc[lang="' + lang + '"]')
       .getByRole("button", { name: doctor, exact: true })
@@ -246,6 +263,7 @@ try {
     );
   }
   await page.setViewportSize({ width: 1280, height: 1200 });
+  await openTab(0);
   await click("Automatique");
   await visible("연결 안 됨");
   assert.equal(
@@ -277,7 +295,9 @@ try {
   await guide.getByText("Response check — Not tested").waitFor();
   await guide.getByText("Test tool call — Not tested").waitFor();
   await click("Go to response test");
+  await page.locator("button[data-step=test]:focus").waitFor();
   assert.equal(await page.locator("button[data-step=test]:focus").count(), 1);
+  await openTab(0);
   await guide.locator("summary").click();
   const stale = await page.evaluate(async () => {
     const r = await fetch("./chatgpt-connect/settings", {
@@ -290,7 +310,7 @@ try {
     });
     return [r.status, (await r.json()).error];
   });
-  assert.deepEqual(stale, [400, "SESSION_CHANGED"]);
+  assert.deepEqual(stale, [409, "SESSION_CHANGED"]);
   assert.ok((await store.read()).grant);
   // Harness can remount the settings slot when account changes refresh models.
   async function openAccounts() {
@@ -362,12 +382,12 @@ try {
     .locator(".cg-entry[data-current=true]")
     .filter({ hasText: "work" })
     .waitFor();
-  page.once("dialog", (dialog) => dialog.accept());
   await page
     .locator(".cg-entry")
     .filter({ hasText: "demo" })
     .getByRole("button", { name: "Remove" })
     .click();
+  await confirmModal(true);
   await page
     .locator(".cg-entry")
     .filter({ hasText: "demo" })
@@ -385,26 +405,29 @@ try {
     .filter({ hasText: "업무용" })
     .getByText(/d•••@example.com/)
     .waitFor();
+  await openTab(2);
   const advisor = page.getByRole("combobox", {
     name: "Advisor Mode",
     exact: true,
   });
   assert.ok(await advisor.isDisabled());
+  await openTab(1);
   await click("Favorite GPT-6.3 Sol");
   await page.waitForSelector('.cg-star[aria-pressed="true"]');
   assert.equal(
     await page.locator(".cg-list b").first().textContent(),
     "GPT-6.3 Sol",
   );
+  await openTab(2);
   assert.deepEqual(await advisor.locator("option").allTextContents(), [
     "Off",
     "GPT-6.3 Sol",
   ]);
-  page.once("dialog", (dialog) => dialog.dismiss());
   await advisor.selectOption("gpt-6.3-sol");
+  await confirmModal(false);
   assert.equal(await advisor.inputValue(), "");
-  page.once("dialog", (dialog) => dialog.accept());
   await advisor.selectOption("gpt-6.3-sol");
+  await confirmModal(true);
   await page.waitForFunction(
     () =>
       document.querySelector('select[aria-label="Advisor Mode"]')?.value ===
@@ -412,7 +435,8 @@ try {
   );
   assert.equal(preferences(dir).advisor("work").model, "gpt-6.3-sol");
   const limits = page.locator(".cg-advisor");
-  await limits.locator(":scope > summary").click();
+  if (!(await limits.evaluate((node) => node.open)))
+    await limits.locator(":scope > summary").click();
   const reviewHelp = limits.locator(".cg-review-help");
   assert.ok(!(await reviewHelp.evaluate((node) => node.open)));
   await reviewHelp.locator("summary").click();
@@ -465,34 +489,44 @@ try {
   reviews.finishReview("work", ticket, { success: true, elapsed: 27 });
   reviews.assessReview("work", choice.model, ticket, "partial", "agent");
   const history = limits.locator(".cg-history");
-  await history.locator("summary").filter({ hasText: "1/1" }).click();
+  await history.locator(":scope > summary").filter({ hasText: "1/1" }).click();
   await history
     .getByText("DeepSeek · Partly applied", { exact: true })
     .waitFor();
   const assessment = history.getByLabel("Your assessment");
   await assessment.selectOption("declined");
-  await history.locator("summary").filter({ hasText: "0/1" }).waitFor();
+  await history
+    .locator(":scope > summary")
+    .filter({ hasText: "0/1" })
+    .waitFor();
   assert.equal(
     reviews.advisorReport("work").history.recent[0].correction,
     "declined",
   );
   const filter = history.getByLabel("Latest 30 in 30 days");
   await filter.selectOption("diagnosis");
-  await history.locator("summary").filter({ hasText: "0/0" }).waitFor();
+  await history
+    .locator(":scope > summary")
+    .filter({ hasText: "0/0" })
+    .waitFor();
   await filter.selectOption("plan");
   await assessment.selectOption("");
-  await history.locator("summary").filter({ hasText: "1/1" }).waitFor();
+  await history
+    .locator(":scope > summary")
+    .filter({ hasText: "1/1" })
+    .waitFor();
   assert.equal(
     reviews.advisorReport("work").history.recent[0].correction,
     null,
   );
-  await history.locator("summary").click();
+  await history.locator(":scope > summary").click();
   await advisor.selectOption("");
   await page.waitForFunction(
     () =>
       document.querySelector('select[aria-label="Advisor Mode"]')?.value === "",
   );
   assert.equal(preferences(dir).advisor("work"), undefined);
+  await openTab(1);
   const row = page.locator(".cg-list > div").first();
   await row.getByText(/Images/).waitFor();
   assert.equal(await page.locator(".cg-list form").count(), 0);
@@ -538,10 +572,10 @@ try {
     .locator(".cg-alternatives button")
     .filter({ hasText: "GPT-6.3 Sol" })
     .waitFor();
-  page.once("dialog", (d) => d.accept());
   await copy
     .getByRole("button", { name: "Delete preset", exact: true })
     .click();
+  await confirmModal(true);
   await copy.waitFor({ state: "hidden" });
   await visible("개발");
   console.log("Preset rename, description and cross-model duplication passed");
@@ -569,6 +603,7 @@ try {
     watchedRevisions > 0,
     "Expected a revision subscription from the active settings panel",
   );
+  await openTab(0);
   const transfer = page.locator(".cg-transfer");
   const transferButton = (name) =>
     transfer.getByRole("button", { name, exact: true }).click();
@@ -706,21 +741,21 @@ try {
     click("Refresh status"),
   ]);
   const switchTo = async (id, expected) => {
+    await openTab(0);
     await openAccounts();
     const card = page
       .locator(".cg-entry[data-current=false]")
       .filter({ hasText: id });
-    page.once("dialog", (dialog) => dialog.accept());
     const start = Date.now();
     const button = card.getByRole("button", { name: "Switch", exact: true });
     await button.waitFor({ timeout: 30000 });
-    const [response] = await Promise.all([
-      page.waitForResponse(
-        (r) => r.request().headers()["x-connect-action"] === "switch",
-        { timeout: 30000 },
-      ),
-      button.click(),
-    ]);
+    const switchResp = page.waitForResponse(
+      (r) => r.request().headers()["x-connect-action"] === "switch",
+      { timeout: 30000 },
+    );
+    await button.click();
+    await confirmModal(true);
+    const response = await switchResp;
     console.log("Switch request", response.status(), Date.now() - start, "ms");
     assert.equal(response.status(), 200);
     assert.equal((await response.json()).switched, expected);
@@ -730,6 +765,7 @@ try {
       .waitFor({ timeout: 35000 });
   };
   await switchTo("default", "default");
+  await openTab(1);
   assert.equal(await page.locator(".cg-star[aria-pressed=true]").count(), 0);
   assert.match(
     readFileSync(join(profile, "cordis.patch.yml"), "utf8"),
@@ -740,7 +776,9 @@ try {
     readFileSync(join(profile, "cordis.patch.yml"), "utf8"),
     /accountId: work/,
   );
+  await openTab(1);
   assert.equal(await page.locator(".cg-star[aria-pressed=true]").count(), 1);
+  await openTab(0);
   await primary.write(old);
   if (process.env.ACCOUNTS_PREVIEW) {
     await click("한국어");
@@ -755,6 +793,7 @@ try {
   console.log(
     "Account addition cancellation, alias, profile switches and favorites passed",
   );
+  await openTab(3);
   await click("Run diagnostics");
   await visible("Copy diagnostics");
   assert.equal(await page.locator(".cg-check .cg-good").count(), 6);
@@ -783,6 +822,7 @@ try {
   assert.ok(
     ["verified", "experimental"].includes(JSON.parse(report).harness.status),
   );
+  await openTab(1);
   await page.getByText(/Model filters/).click();
   await click("Images only");
   assert.equal(await page.locator(".cg-list b").count(), 1);
@@ -793,14 +833,14 @@ try {
   await search.fill("sol");
   assert.equal(await page.locator(".cg-list b").count(), 1);
   await search.clear();
-  page.once("dialog", (d) => d.dismiss());
   await click("Test response");
+  await confirmModal(false);
   assert.equal(await page.getByText("Response verified").count(), 0);
   await page
     .getByRole("combobox", { name: "Test model" })
     .selectOption("gpt-6.3-sol");
-  page.once("dialog", (d) => d.accept());
   await click("Test response");
+  await confirmModal(true);
   await visible("Response verified");
   const picker = page.locator(".cg-pick").first();
   await picker.locator("summary").click();
@@ -826,10 +866,11 @@ try {
   assert.ok(await runBatch.isDisabled());
   await matrix.getByRole("combobox").selectOption("tool");
   await matrix.getByText("Maximum requests: 2").waitFor();
-  page.once("dialog", (d) => d.dismiss());
   await runBatch.click();
+  await confirmModal(false);
   assert.equal(external.usage("work").totals.requests, 1);
   await matrix.locator("summary").click();
+  await openTab(3);
   const usage = page.locator(".cg-usage").first();
   assert.ok(summaries > 0);
   assert.equal(detailReads, 0);
@@ -866,14 +907,13 @@ try {
   await usage.getByText("Local budgets", { exact: true }).click();
   await usage.getByRole("spinbutton", { name: "Daily requests" }).fill("1");
   const budgetRevision = external.revision("work") + 1;
-  const budgetSynced = page.waitForRequest(
-    (req) =>
-      req.headers()["x-connect-action"] === "revision" &&
-      Number(req.headers()["x-connect-since"]) >= budgetRevision,
+  const budgetSaved = page.waitForResponse(
+    (r) => r.request().headers()["x-connect-action"] === "budget" && r.ok(),
   );
   await click("Save budgets");
+  await budgetSaved;
   await page.getByText(/Local budget reached/).waitFor();
-  await budgetSynced;
+  assert.ok(external.revision("work") >= budgetRevision);
   for (const extension of ["csv", "json"]) {
     const download = page.waitForEvent("download");
     await click("Export " + extension.toUpperCase());
@@ -936,29 +976,38 @@ try {
       .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   );
   await page.setViewportSize({ width: 1280, height: 940 });
-  page.once("dialog", (d) => d.accept());
   await click("사용량 기록 삭제");
+  await confirmModal(true);
   await visible("이 기간의 요청이 없어요.");
   console.log("Local usage, date range, token totals and deletion passed");
+  await openTab(1);
   const details = page.locator(".cg-card.cg-probes");
   await details.getByText(/응답 · 통과/).waitFor();
   await details.getByText(/도구 · 미검사/).waitFor();
-  page.once("dialog", (d) => d.dismiss());
   await click("도구 호출 검사");
+  await confirmModal(false);
   await details.getByText(/도구 · 미검사/).waitFor();
-  page.once("dialog", (d) => d.accept());
   await click("도구 호출 검사");
+  await confirmModal(true);
   await visible("도구 호출 검사 통과");
   await details.getByText(/도구 · 통과/).waitFor();
   assert.equal(external.usage("work").totals.requests, 2);
   if (process.env.PROBE_PREVIEW)
     await details.screenshot({ path: resolve(process.env.PROBE_PREVIEW) });
+  await openTab(0);
   await guide
     .locator("summary")
     .getByText(/응답 확인 통과 · 도구 통과/)
     .waitFor();
   console.log("Web tool round trip and request accounting passed");
+  await openTab(1);
   await matrix.locator("summary").click();
+  await matrix
+    .locator("tbody tr")
+    .filter({ hasText: "gpt-6.3-sol" })
+    .getByRole("checkbox")
+    .check();
+  await matrix.getByRole("combobox").selectOption("tool");
   await matrix.getByText("최대 요청 횟수 0회").waitFor();
   await matrix.getByLabel("완료된 검사도 다시 실행").check();
   await matrix.getByText("최대 요청 횟수 2회").waitFor();
@@ -986,8 +1035,8 @@ try {
       });
     };
   });
-  page.once("dialog", (d) => d.accept());
   await matrix.getByRole("button", { name: "선택 모델 검사" }).click();
+  await confirmModal(true);
   const cancelBatch = matrix.getByRole("button", { name: "취소", exact: true });
   await cancelBatch.waitFor();
   await page.waitForFunction(
@@ -1002,8 +1051,8 @@ try {
     "aborted",
   );
   assert.equal(external.usage("work").totals.requests, 2);
-  page.once("dialog", (d) => d.accept());
   await matrix.getByRole("button", { name: "선택 모델 검사" }).click();
+  await confirmModal(true);
   await matrix.getByRole("status").filter({ hasText: "1/1" }).waitFor();
   assert.equal(external.usage("work").totals.requests, 4);
   await matrix.locator("summary").click();
@@ -1018,8 +1067,8 @@ try {
   await details.getByText(/응답 · 미검사/).waitFor();
   await review.click();
   await page.getByText(/컨텍스트 한도 변경/).waitFor();
-  page.once("dialog", (d) => d.accept());
   await click("호환되는 값만 유지");
+  await confirmModal(true);
   await review.waitFor({ state: "hidden" });
   assert.deepEqual(external.options("work").get("gpt-6.3-sol"), {
     context: undefined,
@@ -1029,17 +1078,13 @@ try {
   await page.getByText("Models", { exact: true }).first().click();
   await click("계정 관리");
   await visible("연결됨");
-  page.once("dialog", (d) => d.accept());
   await click("로그아웃");
+  await confirmModal(true);
   await visible("연결 안 됨");
   assert.equal((await store.read()).grant, undefined);
   await visible("다시 로그인");
-  const confirmation = page.waitForEvent("dialog");
-  const reset = click("계정 연결 초기화");
-  const dialog = await confirmation;
-  const warning = dialog.message();
-  await dialog.dismiss();
-  await reset;
+  await click("계정 연결 초기화");
+  const warning = await confirmModal(false);
   for (const term of [
     "work",
     "모든 프로필",
@@ -1049,8 +1094,8 @@ try {
   ])
     assert.ok(warning.includes(term));
   assert.ok(await store.read());
-  page.once("dialog", (d) => d.accept());
   await click("계정 연결 초기화");
+  await confirmModal(true);
   await page
     .getByText("계정 연결 초기화", { exact: true })
     .waitFor({ state: "hidden" });

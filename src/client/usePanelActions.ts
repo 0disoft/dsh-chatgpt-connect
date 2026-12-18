@@ -7,7 +7,8 @@ import {
   withPanelDeadline,
 } from "./requests.ts";
 import {
-  requestHeaders,
+  requestPayload,
+  rpcHeaders,
   usesSelectedModel,
   type Action,
   type Reply,
@@ -30,14 +31,17 @@ export async function send<A extends Action>(
     const r = await settingsFetch({
       method: "POST",
       signal,
-      headers: requestHeaders(
-        op,
-        accountId,
-        target,
-        label,
-        showAccounts,
-        since,
-        checkContext,
+      headers: rpcHeaders(op, showAccounts, since),
+      body: JSON.stringify(
+        requestPayload(
+          op,
+          accountId,
+          target,
+          label,
+          showAccounts,
+          since,
+          checkContext,
+        ),
       ),
       cache: "no-store",
       redirect: "error",
@@ -65,9 +69,12 @@ export function usePanelActions(
   const [requests] = useState(panelRequests);
   const failures = useRef(0);
   const authTab = useRef<Window | null>(null);
+  const context = useRef({ accountId, modelId, managing });
+  context.current = { accountId, modelId, managing };
   const run = useCallback(
     async function run(...args: PanelArgs) {
       const [op, quiet = false, target = "", label = ""] = args;
+      const { accountId, modelId, managing } = context.current;
       const signal = requests.start(quiet);
       if (!signal) return;
       if (!quiet) {
@@ -140,61 +147,65 @@ export function usePanelActions(
         if (requests.finish(signal) && !quiet) dispatch({ type: "end" });
       }
     },
-    [requests, dispatch, accountId, modelId, managing, choose],
+    [requests, dispatch, choose],
   );
-  async function batch(
-    plan: Plan,
-    checkContext: string,
-    caller: AbortSignal,
-    progress: (n: number) => void,
-  ) {
-    const owner = requests.start(false);
-    if (!owner) return false;
-    const signal = AbortSignal.any([owner, caller]);
-    const op = plan.kind === "tool" ? "test-tool" : "test";
-    dispatch({ type: "begin", op });
-    try {
-      await runChecks(
-        plan,
-        signal,
-        (action, id) =>
-          send(
-            action,
-            signal,
-            accountId,
-            id,
-            "",
-            managing,
-            undefined,
-            checkContext,
-          ),
-        (data, n) => {
+  const batch = useCallback(
+    async function batch(
+      plan: Plan,
+      checkContext: string,
+      caller: AbortSignal,
+      progress: (n: number) => void,
+    ) {
+      const { accountId, managing } = context.current;
+      const owner = requests.start(false);
+      if (!owner) return false;
+      const signal = AbortSignal.any([owner, caller]);
+      const op = plan.kind === "tool" ? "test-tool" : "test";
+      dispatch({ type: "begin", op });
+      try {
+        await runChecks(
+          plan,
+          signal,
+          (action, id) =>
+            send(
+              action,
+              signal,
+              accountId,
+              id,
+              "",
+              managing,
+              undefined,
+              checkContext,
+            ),
+          (data, n) => {
+            dispatch({
+              type: "result",
+              op: "local",
+              data: { ...data, verified: undefined },
+              quiet: false,
+            });
+            progress(n);
+          },
+        );
+        return true;
+      } catch (error) {
+        if (!signal.aborted)
           dispatch({
-            type: "result",
-            op: "local",
-            data: { ...data, verified: undefined },
-            quiet: false,
+            type: "failed",
+            error: publicCode(error),
+            retrySeconds:
+              error instanceof Error &&
+              "retrySeconds" in error &&
+              typeof error.retrySeconds === "number"
+                ? error.retrySeconds
+                : undefined,
           });
-          progress(n);
-        },
-      );
-      return true;
-    } catch (error) {
-      if (!signal.aborted)
-        dispatch({
-          type: "failed",
-          error: publicCode(error),
-          retrySeconds:
-            error instanceof Error &&
-            "retrySeconds" in error &&
-            typeof error.retrySeconds === "number"
-              ? error.retrySeconds
-              : undefined,
-        });
-      return false;
-    } finally {
-      if (requests.finish(owner)) dispatch({ type: "end" });
-    }
-  }
+        return false;
+      } finally {
+        if (requests.finish(owner)) dispatch({ type: "end" });
+      }
+    },
+    [requests, dispatch],
+  );
   return { requests, failures, run, batch };
 }

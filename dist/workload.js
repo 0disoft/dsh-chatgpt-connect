@@ -6,6 +6,7 @@ export const modes = [
     "image",
     "mixed",
     "probe",
+    "advisor",
 ];
 export const sizes = ["small", "medium", "large", "unknown"];
 const mediumStart = 4096;
@@ -24,7 +25,7 @@ export function inputSize(tokens) {
 export const workloadSchema = `
 CREATE TABLE IF NOT EXISTS workload_daily(
  id TEXT NOT NULL,day TEXT NOT NULL,model TEXT NOT NULL,
- mode TEXT NOT NULL CHECK(mode IN ('text','tools','call','image','mixed','probe')),
+ mode TEXT NOT NULL CHECK(mode IN ('text','tools','call','image','mixed','probe','advisor')),
  size TEXT NOT NULL CHECK(size IN ('small','medium','large','unknown')),
  n INTEGER NOT NULL,completed INTEGER NOT NULL,failed INTEGER NOT NULL,limited INTEGER NOT NULL,cancelled INTEGER NOT NULL,
  text_n INTEGER NOT NULL,text_ms INTEGER NOT NULL,speed_n INTEGER NOT NULL,output INTEGER NOT NULL,ms INTEGER NOT NULL,
@@ -45,7 +46,7 @@ export function recordWorkload(db, id, day, model, a, speed = speedSample(a)) {
         return;
     const done = a.outcome === "completed";
     const timed = done && a.textMs !== undefined;
-    accountingStatement(db, `INSERT INTO workload_daily VALUES(?,?,?,?,?,1,?,?,?,?,?,?,?,?,?)
+    accountingStatement(db, `INSERT INTO workload_daily(id,day,model,mode,size,n,completed,failed,limited,cancelled,text_n,text_ms,speed_n,output,ms) VALUES(?,?,?,?,?,1,?,?,?,?,?,?,?,?,?)
  ON CONFLICT(id,day,model,mode,size) DO UPDATE SET n=n+1,
  completed=completed+excluded.completed, failed=failed+excluded.failed, limited=limited+excluded.limited,
  cancelled=cancelled+excluded.cancelled,text_n=text_n+excluded.text_n,text_ms=text_ms+excluded.text_ms,

@@ -7,7 +7,9 @@ export function assertIdle(agents) {
         if (agent.status !== "running")
             return false;
         const route = agent.session?.requestContext?.()?.provider;
-        return !route || route === "chatgpt-connect";
+        return (!route ||
+            route === "chatgpt-connect" ||
+            route.startsWith("chatgpt-connect:"));
     }))
         throw Error("TASK_ACTIVE");
 }
@@ -43,6 +45,13 @@ export async function switchProfile(editor, agents, catalog, from, to) {
                 delete next.accountId;
             else
                 next.accountId = to;
+            if (Array.isArray(next.extraAccounts)) {
+                const remaining = next.extraAccounts.filter((id) => id !== to);
+                if (remaining.length)
+                    next.extraAccounts = remaining;
+                else
+                    delete next.extraAccounts;
+            }
             return next;
         });
     });

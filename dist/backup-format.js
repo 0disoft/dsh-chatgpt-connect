@@ -1,6 +1,7 @@
 import { historyStart, utcDay } from "./usage-period.js";
 import { bucketMinimum } from "./latency.js";
 import { presetLimits, restoreSections } from "./contract.js";
+import { parsePolicy } from "./advisor-budget.js";
 import { inputRanges, modes, sizes } from "./workload.js";
 import { validRequirements, validBudget, } from "./operations.js";
 function usageTable(dimensions, measures, numericDimensions = []) {
@@ -85,6 +86,14 @@ export function validate(data, usage) {
             if (row.effort !== undefined)
                 requireValid(typeof row.effort === "string" &&
                     /^[a-z0-9_-]{1,40}$/.test(row.effort));
+        }
+    }
+    if (data.advisor !== undefined) {
+        try {
+            parsePolicy(JSON.stringify(data.advisor));
+        }
+        catch {
+            throw Error("INVALID_BACKUP");
         }
     }
     if (usage)

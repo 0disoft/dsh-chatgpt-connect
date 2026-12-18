@@ -2,8 +2,8 @@ import { LlmError, projectToolUpdates, } from "@deepseek-ai/dsh-llm";
 import { imagePart } from "./images.js";
 import { declarations } from "./tools.js";
 import { provider } from "./harness.js";
-export function payload(options, model, urls) {
-    if (options.provider !== provider || options.model !== model.id)
+export function payload(options, model, urls, expectedProvider = provider) {
+    if (options.provider !== expectedProvider || options.model !== model.id)
         throw new LlmError("Incorrect ChatGPT route", "INVALID_REQUEST");
     if (options.stop?.length)
         throw new LlmError("Stop sequences unavailable", "UNSUPPORTED_OPTION");
@@ -50,6 +50,19 @@ export function payload(options, model, urls) {
                     throw new LlmError("Unsupported chat content", "UNSUPPORTED_CONTENT");
                 }),
             });
+            continue;
+        }
+        if (msg.role === "user" &&
+            !msg.content.some((b) => b.type === "image") &&
+            msg.content.every((b) => b.type === "text" || b.type === "reasoning")) {
+            const texts = msg.content.flatMap((b) => b.type === "text" && b.text ? [b.text] : []);
+            if (texts.length === 1)
+                input.push({ role: "user", content: texts[0] });
+            else if (texts.length > 1)
+                input.push({
+                    role: "user",
+                    content: texts.map((text) => ({ type: "input_text", text })),
+                });
             continue;
         }
         for (const b of msg.content) {

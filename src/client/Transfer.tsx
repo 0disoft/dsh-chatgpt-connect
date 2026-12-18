@@ -1,5 +1,5 @@
 import { settingsFetch, withPanelDeadline } from "./requests.ts";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   accountBoundSection,
   backupLimit,
@@ -17,6 +17,7 @@ const labels = {
   models: "transfer.models",
   presets: "presets.title",
   budget: "statistics.limits",
+  advisor: "advisor.title",
   usage: "usage.title",
 } as const satisfies Record<RestoreSection, string>;
 type Props = ConnectionState & { account: string };
@@ -47,14 +48,16 @@ function Form({ account, t, run, disabled, pending }: Props) {
     [message, setMessage] = useState("");
   const [listError, setListError] = useState<ReturnType<typeof publicCode>>();
   const [preview, setPreview] = useState<Preview>();
-  const [controller] = useState(() => new AbortController());
+  const owner = useRef<AbortController | null>(null);
   const visibleSections = restoreSections.filter(
     (k) => !source || !accountBoundSection(k),
   );
   const included = selected.filter((k) => visibleSections.includes(k));
   const only = included.join(",");
-  async function send(body: Request) {
-    return withPanelDeadline("transfer", controller.signal, async (signal) => {
+  async function send(body: Request, caller = owner.current?.signal) {
+    if (!caller || caller.aborted)
+      throw new DOMException("Aborted", "AbortError");
+    return withPanelDeadline("transfer", caller, async (signal) => {
       const response = await settingsFetch({
         method: "POST",
         signal,
@@ -73,11 +76,12 @@ function Form({ account, t, run, disabled, pending }: Props) {
       return data;
     });
   }
-  async function refreshList() {
+  async function refreshList(caller?: AbortSignal) {
     try {
-      setList(await send({ op: "list" }));
+      setList(await send({ op: "list" }, caller));
       setListError(undefined);
     } catch (error) {
+      if (caller?.aborted || owner.current?.signal.aborted) return;
       setList({ sources: [], history: [] });
       setSource("");
       setListError(publicCode(error));
@@ -89,16 +93,17 @@ function Form({ account, t, run, disabled, pending }: Props) {
   }
   async function perform(
     action: "list" | "export" | "preview" | "undo" | "apply",
+    caller?: AbortSignal,
   ) {
     setBusy(true);
     if (action !== "list") reset();
     try {
       if (action === "list") {
-        await refreshList();
+        await refreshList(caller);
         return;
       }
       if (action === "export") {
-        const data = await send({ op: "export", usage: include });
+        const data = await send({ op: "export", usage: include }, caller);
         const a = document.createElement("a");
         a.href = URL.createObjectURL(
           new Blob([JSON.stringify(data)], { type: "application/json" }),
@@ -127,32 +132,41 @@ function Form({ account, t, run, disabled, pending }: Props) {
         }
         request = { op: "import", file: data, only, merge, confirm };
       }
-      const result: Preview = await send(request);
+      const result: Preview = await send(request, caller);
       if (!result.applied) {
         setPreview(result);
         return;
       }
       setMessage(t("transfer.done"));
       void run("local");
-      await refreshList();
+      await refreshList(caller);
     } catch (e) {
+      if (caller?.aborted || owner.current?.signal.aborted) return;
       const code = publicCode(e);
       setMessage(t(hints[code]));
-      if (code === "RESTORE_CHANGED") await refreshList();
+      if (code === "RESTORE_CHANGED") await refreshList(caller);
     } finally {
-      setBusy(false);
+      if (!caller?.aborted && !owner.current?.signal.aborted) setBusy(false);
     }
   }
   useEffect(() => {
-    void perform("list");
-    return () => controller.abort();
+    const controller = new AbortController();
+    owner.current = controller;
+    void perform("list", controller.signal);
+    return () => {
+      controller.abort();
+      if (owner.current === controller) owner.current = null;
+    };
   }, []);
   const label = (name: string) =>
     Object.entries(labels).find(([k]) => k === name)?.[1];
   function names(csv: string) {
     return csv
       .split(",")
-      .map((k) => t(label(k)!))
+      .map((k) => {
+        const key = label(k);
+        return key ? t(key) : k;
+      })
       .join(", ");
   }
   return (

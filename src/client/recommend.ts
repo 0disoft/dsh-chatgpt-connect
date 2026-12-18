@@ -11,7 +11,7 @@ export const goals = [
 ] as const;
 export type Goal = (typeof goals)[number];
 type Model = View["models"][number];
-export type Filter = { mode?: Exclude<Mode, "probe">; size?: Size };
+export type Filter = { mode?: Exclude<Mode, "probe" | "advisor">; size?: Size };
 export { fits };
 function empty() {
   return {
@@ -33,6 +33,7 @@ export function evidence(rows: Workload[], filter: Filter = {}) {
   for (const r of rows) {
     if (
       r.mode === "probe" ||
+      r.mode === "advisor" ||
       (filter.mode && r.mode !== filter.mode) ||
       (filter.size && r.size !== filter.size) ||
       r.n === r.cancelled

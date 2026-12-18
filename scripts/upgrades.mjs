@@ -9,7 +9,8 @@ const pkg = json("package.json");
 const rows = json("market/index.json").plugins.find(
   (p) => p.name === pkg.name,
 ).versions;
-for (const version of [
+const milestones = ["0.15.0", "0.24.2", "0.32.1", "0.38.3"];
+const fullHistory = [
   "0.10.0",
   "0.11.0",
   "0.12.0",
@@ -27,7 +28,9 @@ for (const version of [
   "0.24.2",
   "0.25.0",
   "0.32.1",
-]) {
+  "0.38.3",
+];
+for (const version of process.argv.includes("--all") ? fullHistory : milestones) {
   const { commit } = rows.find((v) => v.version === version).source;
   assert.match(commit, /^[a-f0-9]{40}$/);
   run("git", ["merge-base", "--is-ancestor", commit, "HEAD"]);

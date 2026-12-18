@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { LlmError, } from "@deepseek-ai/dsh-llm";
 import { prepareImages } from "./images.js";
+import { recordDiagnostic } from "./errors.js";
 import { request } from "./http.js";
 import { payload } from "./payload.js";
 import { monitor } from "./timing.js";
@@ -12,7 +13,7 @@ function isToolResult(item) {
         "type" in item &&
         item.type === "function_call_output");
 }
-export async function* generate(catalog, options, prepared) {
+export async function* generate(catalog, options, prepared, routeId) {
     const leave = catalog.enter();
     try {
         if (prepared && options.model !== prepared.model.id)
@@ -24,9 +25,9 @@ export async function* generate(catalog, options, prepared) {
         if (prepared && auth.scope !== prepared.scope)
             throw new LlmError("ChatGPT account changed during preparation", "AUTH");
         const signal = catalog.dispatchSignal(auth.scope, options.signal);
-        const urls = await prepareImages(options, model, catalog.attachments, signal);
+        const urls = await prepareImages(options, model, catalog.attachments, signal, catalog.imageCache);
         signal.throwIfAborted();
-        const body = payload({ ...options, tools: offered }, model, urls);
+        const body = payload({ ...options, tools: offered }, model, urls, prepared?.routeId ?? routeId);
         // Keep only the ID in the accounting closure during generation.
         const modelId = body.model;
         const withImage = urls.size > 0;
@@ -44,22 +45,26 @@ export async function* generate(catalog, options, prepared) {
                 catalog.onAttempt?.(modelId, {
                     mode: prepared?.probe
                         ? "probe"
-                        : withImage
-                            ? toolTurn
-                                ? "mixed"
-                                : "image"
-                            : toolTurn
-                                ? "call"
-                                : offered.length
-                                    ? "tools"
-                                    : "text",
+                        : prepared?.advisor
+                            ? "advisor"
+                            : withImage
+                                ? toolTurn
+                                    ? "mixed"
+                                    : "image"
+                                : toolTurn
+                                    ? "call"
+                                    : offered.length
+                                        ? "tools"
+                                        : "text",
                     requestId: randomUUID(),
                     outcome,
                     tokens,
                     ...clock.snapshot(),
                 });
             }
-            catch { }
+            catch (error) {
+                recordDiagnostic("responses.meter", error);
+            }
         }
         try {
             const res = await request("responses", auth.access, catalog.send, clock.signal, body);

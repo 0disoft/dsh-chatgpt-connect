@@ -1,6 +1,6 @@
 import { publicCode } from "./errors.js";
 import { registration } from "./registry.js";
-export function signIn(auth, key, panel) {
+export function signIn(auth, key, panel, onComplete) {
     let additional;
     let adding;
     function cancel() {
@@ -10,13 +10,18 @@ export function signIn(auth, key, panel) {
             auth.cancel(key);
     }
     async function add(id, reconnect) {
+        if (pending)
+            throw Error("INVALID_REQUEST");
         if (!panel || panel.id === id)
             throw Error("INVALID_ACCOUNT");
         const other = await registration(id, panel.dir).manager();
         if ((await other.registered()) !== reconnect)
             throw Error(reconnect ? "SESSION_CHANGED" : "ACCOUNT_EXISTS");
+        if (pending)
+            throw Error("INVALID_REQUEST");
         pending = true;
         adding = id;
+        lastError = undefined;
         const controller = (additional = new AbortController());
         return new Promise((resolve) => {
             void other
@@ -30,6 +35,7 @@ export function signIn(auth, key, panel) {
                 additional = undefined;
                 adding = undefined;
                 pending = false;
+                onComplete?.();
                 resolve(undefined);
             });
         });
@@ -63,6 +69,7 @@ export function signIn(auth, key, panel) {
             })
                 .finally(() => {
                 pending = false;
+                onComplete?.();
                 resolve(undefined);
             });
         });

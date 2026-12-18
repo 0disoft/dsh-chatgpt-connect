@@ -5,6 +5,7 @@ export function signIn(
   auth: Pick<AuthorizationService, "begin" | "cancel">,
   key: Binding["credential"],
   panel?: { id: string; dir?: string },
+  onComplete?: () => void,
 ) {
   let additional: AbortController | undefined;
   let adding: string | undefined;
@@ -13,12 +14,15 @@ export function signIn(
     else if (pending) auth.cancel(key);
   }
   async function add(id: string, reconnect: boolean) {
+    if (pending) throw Error("INVALID_REQUEST");
     if (!panel || panel.id === id) throw Error("INVALID_ACCOUNT");
     const other = await registration(id, panel.dir).manager();
     if ((await other.registered()) !== reconnect)
       throw Error(reconnect ? "SESSION_CHANGED" : "ACCOUNT_EXISTS");
+    if (pending) throw Error("INVALID_REQUEST");
     pending = true;
     adding = id;
+    lastError = undefined;
     const controller = (additional = new AbortController());
     return new Promise<string | undefined>((resolve) => {
       void other
@@ -32,6 +36,7 @@ export function signIn(
           additional = undefined;
           adding = undefined;
           pending = false;
+          onComplete?.();
           resolve(undefined);
         });
     });
@@ -70,6 +75,7 @@ export function signIn(
         )
         .finally(() => {
           pending = false;
+          onComplete?.();
           resolve(undefined);
         });
     });

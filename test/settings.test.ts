@@ -1,11 +1,11 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { preferences } from "../src/plugin/preferences.ts";
-import { database } from "../src/plugin/database.ts";
+import { currentSchemaVersion, database } from "../src/plugin/database.ts";
 import { schema } from "../src/plugin/meter.ts";
 import { Catalog } from "../src/plugin/catalog.ts";
 import { watchPreferences } from "../src/plugin/refresh.ts";
@@ -255,8 +255,13 @@ test("schema upgrades run once and reject unknown extensions without changing ro
     assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 1);
     assert.equal(
       db.prepare("SELECT version FROM connect_schema").get()?.version,
-      2,
+      currentSchemaVersion,
     );
+    assert.equal(
+      db.prepare("SELECT version FROM schema_migrations WHERE version=?").get(currentSchemaVersion)?.version,
+      currentSchemaVersion,
+    );
+    assert.equal(existsSync(path + ".v39.bak"), true);
     const exec = DatabaseSync.prototype.exec;
     const ddl: string[] = [];
     t.mock.method(
@@ -333,4 +338,67 @@ test("probe feedback follows the selected model and the exact check across panel
       assert.deepEqual(manual.state?.models, data.models);
     }
   }
+});
+
+test("SQLite uses WAL mode, avoids write locks on non-expired usage reads and ignores recent-only revision churn", async (t) => {
+  const { path, a } = setup(t);
+  a.rename("work", "team");
+  const check = new DatabaseSync(path);
+  try {
+    assert.equal(check.prepare("PRAGMA journal_mode").get()?.journal_mode, "wal");
+    assert.equal(check.prepare("PRAGMA foreign_keys").get()?.foreign_keys, 1);
+  } finally {
+    check.close();
+  }
+  const revAfterRename = a.revision("work");
+  a.record("work", "m", ok);
+  assert.deepEqual(a.read("work").recent, ["m"]);
+  // Updating recent on an existing registration must not trigger revision storms.
+  assert.equal(a.revision("work"), revAfterRename);
+  a.favorite("work", "m", true);
+  assert.ok(a.revision("work") > revAfterRename);
+
+  const exec = DatabaseSync.prototype.exec;
+  const begins: string[] = [];
+  t.mock.method(
+    DatabaseSync.prototype,
+    "exec",
+    function (this: DatabaseSync, sql: string) {
+      if (sql.startsWith("BEGIN ")) begins.push(sql);
+      return exec.call(this, sql);
+    },
+  );
+  const report = a.usage("work", 7);
+  assert.equal(report.totals.requests, 1);
+  assert.deepEqual(begins, ["BEGIN DEFERRED"]);
+});
+
+test("catalog.reconfigure skips notifications when projected models and favorites are unchanged", async () => {
+  let notifications = 0;
+  let cap: number | undefined;
+  let favs = ["m"];
+  const catalog = new Catalog(
+    async () => ({ scope: "s", access: "a" }),
+    async () =>
+      Response.json({
+        models: [{ slug: "m", visibility: "list", context_window: 8192 }],
+      }),
+    () => {
+      notifications++;
+    },
+  );
+  catalog.options = () => (cap ? new Map([["m", { context: cap }]]) : new Map());
+  catalog.favorites = () => favs;
+  await catalog.snapshot();
+  assert.equal(notifications, 1);
+  catalog.reconfigure();
+  assert.equal(notifications, 1);
+  cap = 4096;
+  catalog.reconfigure();
+  assert.equal(notifications, 2);
+  catalog.reconfigure();
+  assert.equal(notifications, 2);
+  favs = [];
+  catalog.reconfigure();
+  assert.equal(notifications, 3);
 });

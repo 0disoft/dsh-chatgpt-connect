@@ -13,8 +13,12 @@ import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { windowsEntry } from "../src/plugin/windows.ts";
 import { candidates, hostRoot, moduleVersion } from "../src/plugin/platform.ts";
-import { browserCommand } from "../src/plugin/browser.ts";
-import { inspectHarness, supported } from "../src/plugin/harness.ts";
+import { browserCommand, openBrowser } from "../src/plugin/browser.ts";
+import {
+  inspectHarness,
+  supported,
+  supportsNestedAuth,
+} from "../src/plugin/harness.ts";
 import { preferences } from "../src/plugin/preferences.ts";
 import { keyring } from "../src/plugin/vault.ts";
 function folder(t: TestContext) {
@@ -73,6 +77,63 @@ test("browser handoff keeps OAuth query as one argument and rejects foreign orig
     /INVALID_REQUEST/,
   );
 });
+
+test("hostRoot skips an unrelated dsh binary earlier in PATH", (t) => {
+  const first = folder(t);
+  const second = folder(t);
+  const exe = process.platform === "win32" ? "dsh.cmd" : "dsh";
+  const sep = process.platform === "win32" ? ";" : ":";
+  writeFileSync(join(first, exe), "");
+  writeFileSync(join(second, exe), "");
+  const root = join(second, "node_modules", "@deepseek-ai", "dsh");
+  mkdirSync(root, { recursive: true });
+  writeFileSync(
+    join(root, "package.json"),
+    JSON.stringify({ name: "@deepseek-ai/dsh", version: "0.2.2-rc.5" }),
+  );
+  assert.equal(hostRoot({ PATH: first + sep + second }), realpathSync(root));
+});
+
+test("openBrowser falls back to firefox on PATH when Linux systemd-run fails", async () => {
+  const url = "https://auth.openai.com/api/accounts/authorize?state=ok";
+  const calls: [string, string[]][] = [];
+  await openBrowser(
+    url,
+    true,
+    async (file, args) => {
+      calls.push([file, args]);
+      if (file === "systemd-run") throw Error("ENOENT");
+    },
+    "linux",
+  );
+  assert.deepEqual(calls, [
+    [
+      "systemd-run",
+      [
+        "--user",
+        "--quiet",
+        "--wait",
+        "--collect",
+        "--description=ChatGPT Connect sign-in",
+        "/usr/bin/firefox",
+        "--new-tab",
+        url,
+      ],
+    ],
+    ["firefox", ["--new-tab", url]],
+  ]);
+  await assert.rejects(
+    openBrowser(
+      url,
+      true,
+      async () => {
+        throw Error("ENOENT");
+      },
+      "linux",
+    ),
+    /BROWSER_FAILED/,
+  );
+});
 test("web and CLI probes reject missing exports, unknown versions and mixed installations", () => {
   const api = {
     LlmAdapter: class {},
@@ -98,6 +159,12 @@ test("web and CLI probes reject missing exports, unknown versions and mixed inst
     inspectHarness("0.2.2-rc.5", api, "0.3.0-alpha.1").status,
     "unsupported",
   );
+  assert.equal(supportsNestedAuth(undefined), false);
+  assert.equal(supportsNestedAuth("0.2.2-rc.5"), false);
+  assert.equal(supportsNestedAuth("0.3.0-alpha.1"), true);
+  assert.equal(supportsNestedAuth("0.3.0-rc.4"), true);
+  assert.equal(supportsNestedAuth("0.4.0"), true);
+  assert.equal(supportsNestedAuth("1.0.0"), true);
 });
 test("deleting an override leaves all affected profiles blocked until reset or reselection", (t) => {
   const home = folder(t),

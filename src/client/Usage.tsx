@@ -253,16 +253,53 @@ export function Usage({
                   {v.cancelled} · {t("usage.limited")} {v.limited}
                 </p>
                 {(data.advisorUsage.requests > 0 ||
-                  data.advisorUsage.calls > 0) && (
-                  <p className="cg-muted">
-                    {t("usage.mainChat")}: {format(data.advisorUsage.mainRequests)}{" "}
-                    {t("statistics.requests")} ·{" "}
-                    {format(data.advisorUsage.mainTokens)} {t("statistics.tokens")}{" "}
-                    | {t("advisor.title")}: {format(data.advisorUsage.calls)}{" "}
-                    {t("statistics.requests")} ·{" "}
-                    {format(data.advisorUsage.tokens)} {t("statistics.tokens")}
-                  </p>
-                )}
+                  data.advisorUsage.calls > 0) &&
+                  (() => {
+                    const combinedTokens =
+                      data.advisorUsage.mainTokens + data.advisorUsage.tokens;
+                    const combinedReqs =
+                      data.advisorUsage.mainRequests + data.advisorUsage.calls;
+                    const mainPct = combinedTokens
+                      ? Math.round(
+                          (100 * data.advisorUsage.mainTokens) / combinedTokens,
+                        )
+                      : combinedReqs
+                        ? Math.round(
+                            (100 * data.advisorUsage.mainRequests) /
+                              combinedReqs,
+                          )
+                        : 0;
+                    return (
+                      <div className="cg-split">
+                        <div className="cg-row">
+                          <span>
+                            <b>{t("usage.mainChat")}</b>{" "}
+                            {format(data.advisorUsage.mainRequests)}{" "}
+                            {t("statistics.requests")} ·{" "}
+                            {format(data.advisorUsage.mainTokens)}{" "}
+                            {t("statistics.tokens")}
+                          </span>
+                          <span>
+                            <b>{t("advisor.title")}</b>{" "}
+                            {format(data.advisorUsage.calls)}{" "}
+                            {t("statistics.requests")} ·{" "}
+                            {format(data.advisorUsage.tokens)}{" "}
+                            {t("statistics.tokens")}
+                          </span>
+                        </div>
+                        <div className="cg-split-bar" aria-hidden="true">
+                          <span
+                            className="cg-split-main"
+                            style={{ width: `${mainPct}%` }}
+                          />
+                          <span
+                            className="cg-split-advisor"
+                            style={{ width: `${100 - mainPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })()}
                 {days > 1 && (
                   <details>
                     <summary>{t("usage.daily")}</summary>

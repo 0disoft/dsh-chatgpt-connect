@@ -1,4 +1,5 @@
 import { attachmentService, imageLimits } from "./harness.ts";
+import { recordDiagnostic } from "./errors.ts";
 import {
   LlmError,
   IMAGE_OFFLOAD_REQUIRED_CODE,
@@ -63,11 +64,55 @@ function overflow(offloadImages: number) {
     );
 }
 const types = new Set(["image/png", "image/jpeg", "image/webp"]);
+type CachedImage = { bytes: number; encoded: number; url: string };
+export class ImageCache {
+  private readonly entries = new Map<string, CachedImage>();
+  private total = 0;
+  private readonly limit: number;
+  constructor(limit = budget.maxBytes) {
+    this.limit = limit;
+  }
+  get size() {
+    return this.entries.size;
+  }
+  get(key: string) {
+    const entry = this.entries.get(key);
+    if (!entry) return;
+    // Refresh LRU recency.
+    this.entries.delete(key);
+    this.entries.set(key, entry);
+    return entry;
+  }
+  set(key: string, entry: CachedImage) {
+    if (entry.encoded > this.limit) return;
+    const prev = this.entries.get(key);
+    if (prev) {
+      this.total -= prev.encoded;
+      this.entries.delete(key);
+    }
+    while (this.total + entry.encoded > this.limit && this.entries.size) {
+      const oldest = this.entries.entries().next().value;
+      if (!oldest) break;
+      this.entries.delete(oldest[0]);
+      this.total -= oldest[1].encoded;
+    }
+    this.entries.set(key, entry);
+    this.total += entry.encoded;
+  }
+  clear() {
+    this.entries.clear();
+    this.total = 0;
+  }
+}
+function cacheKey(r: Ref, size: ReturnType<typeof target>) {
+  return `${r.attachmentId}:${r.mediaType}:${r.bytes}:${size.width}x${size.height}`;
+}
 export async function prepareImages(
   options: GenerateOptions,
   model: LlmResolvedModelInfo,
   store: (() => Attachments | undefined) | undefined,
   signal: AbortSignal,
+  cache?: ImageCache,
 ) {
   const refs = new Map<string, Ref>();
   for (const msg of options.messages)
@@ -99,7 +144,17 @@ export async function prepareImages(
   async function worker(source: Attachments) {
     for (const [id, r] of pending) {
       active.throwIfAborted();
-      const v = await source.readImageRequest(r, target(r), active);
+      const spec = target(r);
+      const key = cacheKey(r, spec);
+      const hit = cache?.get(key);
+      if (hit) {
+        sizes.set(id, hit.bytes);
+        encoded += hit.encoded;
+        if (encoded <= budget.maxBytes) urls.set(id, hit.url);
+        else urls.clear();
+        continue;
+      }
+      const v = await source.readImageRequest(r, spec, active);
       active.throwIfAborted();
       if (
         v.attachment?.attachmentId !== id ||
@@ -112,17 +167,18 @@ export async function prepareImages(
         unsupported();
       sizes.set(id, v.bytes);
       // Keep only encoded output. Finish counting on overflow for exact offload hints.
-      encoded += Math.ceil(v.bytes / 3) * 4;
+      const encodedBytes = Math.ceil(v.bytes / 3) * 4;
+      encoded += encodedBytes;
       if (encoded <= budget.maxBytes) {
         const bytes = Buffer.from(
           v.data.buffer,
           v.data.byteOffset,
           v.data.byteLength,
         );
-        urls.set(
-          id,
-          "data:" + v.mediaType + ";base64," + bytes.toString("base64"),
-        );
+        const url =
+          "data:" + v.mediaType + ";base64," + bytes.toString("base64");
+        urls.set(id, url);
+        cache?.set(key, { bytes: v.bytes, encoded: encodedBytes, url });
       } else urls.clear();
     }
   }
@@ -130,9 +186,10 @@ export async function prepareImages(
     await Promise.all(
       Array.from({ length: Math.min(2, refs.size) }, () => worker(service)),
     );
-  } catch {
+  } catch (error) {
     stop.abort();
     signal.throwIfAborted();
+    recordDiagnostic("images", error, "UNSUPPORTED_CONTENT");
     return unsupported();
   }
   overflow(

@@ -1,5 +1,11 @@
 import { LlmError } from "@deepseek-ai/dsh-llm";
-export type Session = { scope: string; access: string; expires?: number };
+export type Session = {
+  scope: string;
+  access: string;
+  expires?: number;
+  business?: boolean;
+  account?: string;
+};
 export type Source = (rejected?: Session) => Promise<Session | null>;
 // One observer can leave without interrupting a rotation or other subscribers.
 export function observe<T>(task: Promise<T>, signal?: AbortSignal): Promise<T> {

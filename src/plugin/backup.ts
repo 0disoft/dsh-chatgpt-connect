@@ -24,6 +24,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
+import { savedPolicy, writePolicy } from "./advisor-budget.ts";
 import { bump, budget, presets, preset, setBudget } from "./operations.ts";
 import type { Preferences } from "./preferences.ts";
 
@@ -91,6 +92,7 @@ export function readSnapshot(
   p: Preferences,
   withUsage: boolean,
 ) {
+  const advisor = savedPolicy(db, id);
   const data = {
     format,
     version: backupVersion,
@@ -108,6 +110,7 @@ export function readSnapshot(
       })),
     presets: presets(db, id),
     budget: budget(db, id),
+    ...(advisor ? { advisor } : {}),
     usage: withUsage
       ? Object.fromEntries(
           names.map((t) => [
@@ -209,6 +212,7 @@ export function restoreValidated(
     if (!plan.presets.length) bump(db, id);
   }
   if (plan.writes("budget")) setBudget(db, id, plan.budget);
+  if (plan.writes("advisor")) writePolicy(db, id, plan.advisor);
   if (withUsage) {
     db.prepare("DELETE FROM usage_daily WHERE id=?").run(id);
     for (const t of names) {

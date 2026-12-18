@@ -14,6 +14,8 @@ export default {
   "history.original": "使用 DeepSeek 报告",
   "history.unfinished": "未完成",
   "history.latest": "近 30 天最新 30 条",
+  "history.roi": "模型组合效果对比",
+  "history.avgTokens": "平均令牌",
   "history.note":
     "在全部采纳、部分采纳与未采纳中，全部或部分采纳的比例。以你的评价为准，此比例不衡量代码质量。",
 
@@ -56,6 +58,11 @@ export default {
   "advisor.title": "顾问模式",
   "advisor.off": "关闭",
   "advisor.hint": "点击下方模型旁的 ☆ 添加顾问。",
+  "advisor.effort": "审核推理强度",
+  "advisor.maxWords": "回复最大词数",
+  "advisor.allMain": "允许非 DeepSeek 主模型使用",
+  "advisor.confirmExternal":
+    "要在共享此账户的所有配置中将主模型的方案发送给 {n} 吗？方案可能包含任务详情或代码，并消耗该提供商的额度。",
   "advisor.confirm":
     "要为使用此账号配置的所有配置文件启用吗？DeepSeek 编写的方案将发送给 OpenAI，可能包含任务详情或代码，并消耗套餐额度。",
 
@@ -304,6 +311,7 @@ export default {
   "usage.incomplete": "用量和预算统计可能不完整。本次会话未保存的请求数：{n}",
   "usage.reached": "已达到本地预算",
   "usage.warning": "本地预算提醒",
+  "usage.mainChat": "主对话",
   "usage.title": "本地用量",
   "usage.today": "今天",
   "usage.days": "{n} 天",
@@ -338,6 +346,10 @@ export default {
   "ui.collapse": "收起",
   "ui.manage": "管理账号",
   "ui.auto": "自动",
+  "ui.confirm": "确认",
+  "ui.tabAccount": "账号",
+  "ui.tabModels": "模型",
+  "ui.tabUsage": "用量与诊断",
   "auth.invalid": "回调无效。",
   "auth.incomplete": "授权未完成。请返回终端。",
   "auth.received": "已收到回调。请返回应用确认登录。",

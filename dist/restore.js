@@ -74,6 +74,14 @@ function compare(before, incoming, key, value, merge) {
         },
     };
 }
+function canonical(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value))
+        return value;
+    return Object.fromEntries(Object.entries(value)
+        .filter(([, v]) => v !== undefined)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, v]) => [k, canonical(v)]));
+}
 export function planRestore(before, data, usage, options) {
     const selected = selection(usage, options);
     const merge = !!options.merge;
@@ -93,12 +101,13 @@ export function planRestore(before, data, usage, options) {
     ], merge);
     const entries = (b) => fields.flatMap((key) => b[key] === undefined ? [] : [{ key, value: b[key] }]);
     const budget = compare(entries(before.budget), entries(data.budget), (v) => v.key, (v) => v.value, merge);
+    const advisor = compare(before.advisor ? [before.advisor] : [], data.advisor ? [data.advisor] : [], () => "advisor", (v) => canonical(v), merge);
     if (selected.has("presets") && presets.rows.length > presetLimits.count)
         throw Error("PRESET_LIMIT");
     if ((selected.has("favorites") && favorites.rows.length > settingsLimit) ||
         (selected.has("models") && models.rows.length > settingsLimit))
         throw Error("INVALID_BACKUP");
-    const comparisons = { alias, favorites, models, presets, budget };
+    const comparisons = { alias, favorites, models, presets, budget, advisor };
     const changes = Object.fromEntries(restoreSettings
         .filter((k) => selected.has(k))
         .map((k) => [k, comparisons[k].counts]));
@@ -123,5 +132,6 @@ export function planRestore(before, data, usage, options) {
         models: models.inserts,
         presets: presets.inserts,
         budget: Object.fromEntries(budget.rows.map((v) => [v.key, v.value])),
+        advisor: writes("advisor") ? advisor.rows[0] : before.advisor,
     };
 }

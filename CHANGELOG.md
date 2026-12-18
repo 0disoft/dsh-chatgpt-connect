@@ -1,5 +1,48 @@
 # Changes
 
+## 0.44.0
+
+- Support opt-in concurrent multi-account routing (`extraAccounts` in profile config) exposing additional accounts under `chatgpt-connect:<accountId>` alongside the primary route without stopping active agents or reloading profiles.
+- Add SQLite schema v5 with a non-sensitive `account_meta` metadata index so panel account lists reuse cached metadata instead of running serial OS keyring scans on routine refreshes, while explicit account operations still refresh ground-truth keyring inventory.
+- Separate main-chat and Advisor usage accounting (`mode: "advisor"` in `workload_daily` and `advisorUsage` on usage reports, excluding Advisor calls from chat model recommendations) and add 7-day / 30-day per-model-pair Advisor ROI reports (`byPair` / `byPair30d`) with CSV and JSON export in the Advisor History panel.
+- Modularize `cli.ts` into a side-effect-free, injectable `runCli(argv, deps)` entrypoint with dedicated unit tests, and separate single-pass `verify:browser` from optional `verify:browser:determinism`.
+
+## 0.43.0
+
+- Support multi-provider Advisor Mode through Harness `ctx.llm` (enabling built-in providers such as Google AI Studio, Google Vertex AI, Anthropic, or OpenAI Codex as read-only reviewers alongside ChatGPT Connect favorites), backed by SQLite schema v4 (`advisor.provider` and provider-scoped favorite triggers).
+- Add configurable Advisor reasoning `effort`, `maxWords` reply limit, `allMainProviders` opt-in (allowing non-DeepSeek main models while guarding against self-review), and generalized/wildcard tool classification (`toolPatterns` for read-only, edit, and shell/MCP tools).
+- Fix `manual` Advisor mode skipping a mid-turn `/advise` command in the same turn.
+- Add estimated token reservation (`advisor_attempt.reserved`) so concurrent multi-profile Advisor reviews run in parallel when daily token budget remains available, and include the optional `advisor` policy section in settings backup/restore without ever auto-enabling Advisor Mode.
+
+## 0.42.0
+
+- Stream OpenAI Responses reasoning summaries (`response.reasoning_summary_text.delta` / `done` and completed `reasoning` items) into Harness `reasoning` stream blocks while keeping reasoning-only replies guarded by `EMPTY_RESPONSE`.
+- Replace quadratic tool-argument string concatenation in `ToolStream` with 128-delta chunked buffering, and coalesce multi-text-block user messages into a single Responses user item.
+- Add a session-scoped bounded LRU `ImageCache` (16 MiB) on `Catalog` to avoid re-reading and re-encoding unchanged screenshots on multi-turn chats, cleared on logout, switch or disposal.
+- Add a secret-free 50-entry diagnostic ring buffer included in `doctor` reports, replace bare catch blocks with redacted diagnostic recording, and surface sanitized failure codes and retry delays when Advisor reviews fail.
+
+## 0.41.0
+
+- Reorganize Settings → ChatGPT into four tabs (Account, Models, Advisor, Usage & Diagnostics) with cross-tab setup jumps, a dedicated Advisor tab with quick model-starring links, and a slim summary footer in `settings.models.footer`.
+- Replace all blocking `window.confirm()` dialogs with an accessible non-blocking confirmation modal (and an inline two-step confirmation strip inside the composer Advisor menu).
+- Deduplicate injected `<style>` tags in `document.head`, align panel styling with Harness `--dsw-*` design tokens, and protect dirty model, advisor, preset and budget forms from being reset by background sync updates.
+- Add authenticated SSE revision push (`x-connect-action: events`) with automatic fallback to revision long-polling, emit revision notifications immediately on OAuth sign-in completion, and keep the composer `AdvisorMenu` synchronized on open and across live updates.
+
+## 0.40.0
+
+- Migrate the settings panel transport to a versioned UTF-8 JSON POST body RPC (`v: 1`) while retaining legacy header parsing for older panels. Map panel and transfer errors to semantic HTTP status codes (`401`, `403`, `409`, `429`, `503`, `504`, `400`).
+- Split panel request locking into separate `auth`, `probe` and `settings` domains so quick settings edits stay responsive during slow model checks, and bring `transfer` requests under the `settings` mutex.
+- Replace SQLite table-count version detection with an explicit migration registry (`connect_schema` v3 + `schema_migrations`), create a pre-upgrade `preferences.sqlite.v39.bak` safety snapshot for pre-v3 databases, convert all positional SQLite `INSERT` statements to explicit column lists, and centralize account cleanup tables.
+- Generalize nested Harness authentication detection for DSH `>=0.3.0-alpha.0` (including `0.4.x`/`1.0.x`), cache synchronous DSH 0.3 `tools.include` advisor lookups against `RevisionFeed`, derive archive checks from `package.json` `files`, and focus default upgrade qualification on schema milestones (with `--all` for the full history).
+
+## 0.39.0
+
+- Cache account manager handles, `@napi-rs/keyring` module loads and OpenAI JWKS verification sets per registration, and eliminate duplicate keyring reads on connected panel status views. Handle extended SQLite lock error codes during cross-process vault locking.
+- Enable SQLite WAL mode with `PRAGMA synchronous=NORMAL` and `PRAGMA foreign_keys=ON`. Run non-expired usage reads inside `BEGIN DEFERRED` snapshots instead of exclusive write locks, check expiry before pruning, and stop `prefs.recent` updates or unchanged preference reconfigurations from causing revision and `llm/models-updated` storms.
+- Emit UTF-8 in the browser bundle and strip server-only CLI/callback locale strings, reducing `dist/client.js` by ~20% (~63 KB).
+- Fix React StrictMode `AbortController` handling and unknown section labels in settings transfer, protect in-flight budget saves from the 60-second usage poll, stabilize `usePanelActions` callbacks to restore `ModelRows` memoization, and reset model forms only after a confirmed reset request.
+- Continue scanning `PATH` when an unrelated `dsh` executable precedes DeepSeek Harness, guard `signIn.add()` against concurrent pending sign-ins, and fall back to `firefox` on `PATH` when Linux `systemd-run` is unavailable.
+
 ## 0.38.3
 
 - Fix ChatGPT Connect settings on Windows when Harness 0.3.0-rc.4 authenticates the desktop owner outside the device registry. Harness must verify the desktop session and return the same owner.

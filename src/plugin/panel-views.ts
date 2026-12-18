@@ -1,17 +1,18 @@
-import type { View } from "./contract.ts";
+import { formatAdvisorKey, type View } from "./contract.ts";
 import type { Store } from "./preferences.ts";
 import type { signIn } from "./signin.ts";
 import type { registration } from "./registry.ts";
 import { modelView, type Panel } from "./settings.ts";
+import { listExternalAdvisors } from "./advisor.ts";
+import { provider as route, type Catalog } from "./catalog.ts";
 import { inventory } from "./vault.ts";
 import { canSwitch } from "./switch.ts";
 import * as runtime from "@deepseek-ai/dsh-llm";
 import { inspectHarness, supported } from "./harness.ts";
 import { moduleVersion } from "./platform.ts";
 import type { AuthorizationService } from "@deepseek-ai/dsh-authorization";
-import type { Catalog } from "./catalog.ts";
 import { checkModel } from "./check.ts";
-import { publicCode, retrySeconds } from "./errors.ts";
+import { publicCode, recordDiagnostic, retrySeconds } from "./errors.ts";
 import { diagnose } from "./doctor.ts";
 
 export function panelViews(
@@ -31,34 +32,81 @@ export function panelViews(
     const { pending, adding, error: lastError } = flow;
     const revision = panel ? prefs.revision(panel.id) : undefined;
     catalog.syncPreferences(revision);
-    const session = await manager();
-    const status = await session.status();
+    const external = panel?.llm ? await listExternalAdvisors(panel.llm) : [];
     const base: View = {
       revision,
       checkHost: catalog.checks.store?.host,
-      connected: status.connected,
+      connected: false,
       pending,
       models: [],
       error: lastError,
       ...(adding ? { adding } : {}),
+      ...(external.length ? { externalAdvisors: external } : {}),
     };
-    if (!status.connected)
-      return { ...base, registered: await session.registered() };
-    base.business = status.business;
-    base.expires = status.expires;
-    base.account = status.account;
+    const applyAdvisor = (authScope?: string) => {
+      if (!panel) return;
+      const choice = prefs.advisor(panel.id);
+      if (!choice) return;
+      if (!choice.provider || choice.provider === route) {
+        if (authScope && choice.scope === authScope) base.advisor = choice.model;
+      } else if (choice.scope === "host:" + choice.provider) {
+        base.advisor = formatAdvisorKey(choice.model, choice.provider);
+      }
+    };
+    const recordMeta = (meta: {
+      connected: boolean;
+      account?: string;
+      business?: boolean;
+    }) => {
+      if (!panel) return;
+      try {
+        prefs.saveAccountMeta(panel.id, meta);
+      } catch (error) {
+        recordDiagnostic("panel.accountMeta", error);
+      }
+    };
     try {
       const result = await catalog.snapshot(force, signal, local);
       base.checkContext = catalog.checks.context;
-      if (!result.auth) return { connected: false, pending, models: [] };
-      if (panel) {
-        const choice = prefs.advisor(panel.id);
-        if (choice?.scope === result.auth.scope) base.advisor = choice.model;
+      if (!result.auth) {
+        applyAdvisor();
+        const session = await manager();
+        const registered = await session.registered();
+        if (registered) recordMeta({ connected: false });
+        return { ...base, registered };
       }
+      base.connected = true;
+      base.business = result.auth.business;
+      base.expires = result.auth.expires;
+      base.account = result.auth.account;
+      recordMeta({
+        connected: true,
+        account: result.auth.account,
+        business: result.auth.business,
+      });
+      applyAdvisor(result.auth.scope);
       Object.assign(base, modelView(catalog, prefs, panel, result.models));
       base.updated = catalog.updated;
       if (catalog.stale) base.error = "STALE";
     } catch (error) {
+      if (signal?.aborted) throw error;
+      applyAdvisor();
+      const session = await manager();
+      const status = await session.status();
+      if (!status.connected) {
+        const registered = await session.registered();
+        if (registered) recordMeta({ connected: false });
+        return { ...base, registered };
+      }
+      base.connected = true;
+      base.business = status.business;
+      base.expires = status.expires;
+      base.account = status.account;
+      recordMeta({
+        connected: true,
+        account: status.account,
+        business: status.business,
+      });
       base.error = publicCode(error);
       base.retrySeconds = retrySeconds(error);
     }
@@ -121,15 +169,20 @@ export function panelViews(
   }
   return { view, diagnostic, probe };
 }
+const accountMetaTtlMs = 5 * 60 * 1000;
 export async function completeView(
   data: View,
   id: string,
   list: boolean,
   prefs: Store,
+  hasEvents = false,
+  refreshAccounts = false,
+  listInventory = inventory,
 ) {
   if (!data.switched && !data.report && !data.url) {
-    if (data.connected) {
+    if (data.connected || data.advisor || data.externalAdvisors?.length)
       data.advisorReport = prefs.advisorReport(id);
+    if (data.connected) {
       data.presets = prefs.presets(id);
       data.changes = prefs.changes(id);
     }
@@ -141,13 +194,36 @@ export async function completeView(
       recent: current.recent.filter((model) => available.has(model)),
     };
     if (list) {
-      data.accounts = (await inventory()).map((row) => ({
+      const now = Date.now();
+      const cached = !refreshAccounts ? prefs.accountMeta() : [];
+      const cacheFresh =
+        cached.length > 0 &&
+        cached.every((row) => now - row.updatedAt < accountMetaTtlMs) &&
+        (!data.connected || cached.some((row) => row.id === id));
+      let rows: {
+        id: string;
+        connected: boolean;
+        account?: string;
+        business?: boolean;
+      }[];
+      if (cacheFresh) {
+        rows = cached.map(({ updatedAt: _updatedAt, ...row }) => row);
+      } else {
+        rows = await listInventory();
+        try {
+          prefs.replaceAccountMeta(rows, now);
+        } catch (error) {
+          recordDiagnostic("panel.accountMeta", error);
+        }
+      }
+      data.accounts = rows.map((row) => ({
         ...row,
         alias: prefs.read(row.id).alias,
       }));
     }
   }
   data.accountId = id;
+  if (hasEvents) data.events = true;
 
   return data;
 }

@@ -4,6 +4,7 @@ import type { ConnectionState } from "./useConnection.ts";
 
 export function Accounts({
   t,
+  ask,
   state,
   managing,
   manage,
@@ -78,9 +79,9 @@ export function Accounts({
                         <button
                           className="cg-main"
                           disabled={blocked}
-                          onClick={() => {
+                          onClick={async () => {
                             if (
-                              confirm(
+                              await ask(
                                 t("profiles.confirmSwitch") + "\n" + row.id,
                               )
                             )
@@ -110,8 +111,8 @@ export function Accounts({
                       <button
                         disabled={blocked}
                         className="cg-link"
-                        onClick={() => {
-                          if (confirm(removalWarning(t, row.id)))
+                        onClick={async () => {
+                          if (await ask(removalWarning(t, row.id)))
                             void run("remove", false, row.id);
                         }}
                       >

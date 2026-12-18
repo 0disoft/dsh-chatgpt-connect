@@ -71,35 +71,65 @@ export function Limits({
       <details className="cg-tune">
         <summary>{t("statistics.limits")}</summary>
         <p className="cg-muted">{t("statistics.warnings")}</p>
-        <form
-          key={JSON.stringify(data.limits)}
-          onSubmit={(e) => {
-            e.preventDefault();
-            const form = new FormData(e.currentTarget);
-            const limits: Budget = {};
-            for (const k of fields)
-              if (form.get(k)) limits[k] = Number(form.get(k));
-            save(limits);
-          }}
-        >
-          {fields.map((k) => (
-            <label key={k}>
-              {names[k]}
-              <input
-                type="number"
-                min={1}
-                max={Number.MAX_SAFE_INTEGER}
-                name={k}
-                defaultValue={data.limits[k]}
-                disabled={disabled}
-              />
-            </label>
-          ))}
-          <button disabled={disabled}>{t("statistics.save")}</button>
-        </form>
+        <LimitsForm
+          t={t}
+          limits={data.limits}
+          names={names}
+          disabled={disabled}
+          save={save}
+        />
       </details>
       <Downloads data={data} t={t} />
     </>
+  );
+}
+function LimitsForm({
+  t,
+  limits,
+  names,
+  disabled,
+  save,
+}: {
+  t: T;
+  limits: Budget;
+  names: ReturnType<typeof labels>;
+  disabled: boolean;
+  save: (v: Budget) => void;
+}) {
+  const [dirty, setDirty] = useState(false);
+  const serverKey = JSON.stringify(limits);
+  const [lockedKey, setLockedKey] = useState(serverKey);
+  if (!dirty && lockedKey !== serverKey) setLockedKey(serverKey);
+  return (
+    <form
+      key={lockedKey}
+      onChange={() => setDirty(true)}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const form = new FormData(e.currentTarget);
+        const next: Budget = {};
+        for (const k of fields)
+          if (form.get(k)) next[k] = Number(form.get(k));
+        setDirty(false);
+        setLockedKey(JSON.stringify(next));
+        save(next);
+      }}
+    >
+      {fields.map((k) => (
+        <label key={k}>
+          {names[k]}
+          <input
+            type="number"
+            min={1}
+            max={Number.MAX_SAFE_INTEGER}
+            name={k}
+            defaultValue={limits[k]}
+            disabled={disabled}
+          />
+        </label>
+      ))}
+      <button disabled={disabled}>{t("statistics.save")}</button>
+    </form>
   );
 }
 function localTime(t: T, iso: string) {

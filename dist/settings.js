@@ -1,9 +1,10 @@
 import { usagePeriods } from "./usage-period.js";
-import { Catalog } from "./catalog.js";
+import { Catalog, provider as route } from "./catalog.js";
+import { listExternalAdvisors } from "./advisor.js";
 import { registration } from "./registry.js";
 import { slotId } from "./vault.js";
 import { assertIdle, switchProfile, } from "./switch.js";
-import { compatibleOptions } from "./contract.js";
+import { compatibleOptions, parseAdvisorKey, } from "./contract.js";
 export function accountActions(panel, catalog, prefs, view) {
     return async (op, target, label, signal) => {
         if (op === "switch") {
@@ -98,8 +99,20 @@ export async function updateModel(command, panel, prefs, catalog, signal) {
         return;
     }
     if (op === "advise") {
-        const { auth } = await catalog.resolve(model, signal, true);
-        prefs.setAdvisor(panel.id, { model, scope: auth.scope });
+        const { provider: targetProvider, model: targetModel } = parseAdvisorKey(model);
+        if (targetProvider === route) {
+            const { auth } = await catalog.resolve(targetModel, signal, true);
+            prefs.setAdvisor(panel.id, { model: targetModel, scope: auth.scope });
+            return;
+        }
+        const external = await listExternalAdvisors(panel.llm);
+        if (!external.some((item) => item.provider === targetProvider && item.id === targetModel))
+            throw Error("UNKNOWN_MODEL");
+        prefs.setAdvisor(panel.id, {
+            provider: targetProvider,
+            model: targetModel,
+            scope: "host:" + targetProvider,
+        });
         return;
     }
     if (op === "delete-preset") {

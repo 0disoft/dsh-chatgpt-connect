@@ -214,3 +214,24 @@ test("idle profiles back off, active waits resume polling and local changes fan 
   t.mock.timers.tick(2000);
   assert.equal(await outside, 2);
 });
+
+test("RevisionFeed.subscribe fans out push updates up to its cap and cleans up on abort", () => {
+  let current = 1;
+  const feed = new RevisionFeed(() => current, "work");
+  const seen: number[] = [];
+  const ac = new AbortController();
+  const unsub = feed.subscribe((v) => seen.push(v), ac.signal, 2);
+  assert.ok(unsub);
+  const second = feed.subscribe(() => {}, ac.signal, 2);
+  assert.ok(second);
+  assert.equal(feed.subscribe(() => {}, ac.signal, 2), null);
+  current = 2;
+  feed.sample();
+  assert.deepEqual(seen, [2]);
+  assert.equal(feed.current, 2);
+  ac.abort();
+  current = 3;
+  feed.sample();
+  assert.deepEqual(seen, [2]);
+  feed.close();
+});

@@ -7,15 +7,37 @@ import type { AuthorizationService } from "@deepseek-ai/dsh-authorization";
 import type { Editor, Agents } from "./switch.ts";
 import type { Binding } from "./registry.ts";
 import type { Catalog } from "./catalog.ts";
+import type { AdvisorLlm } from "./advisor.ts";
 import { preferences } from "./preferences.ts";
 import { publicCode, retrySeconds } from "./errors.ts";
-import { parseRequest } from "./contract.ts";
+import {
+  errorStatus,
+  parseJsonRequest,
+  parseRequest,
+  rpcBodyLimit,
+} from "./contract.ts";
 import { controls, dispatch } from "./panel.ts";
 export { controls, credential } from "./panel.ts";
 export const path = "/chatgpt-connect/settings";
 export type { View } from "./contract.ts";
 import { admitted, authenticatedDesktop, type WebPeer, type Connection } from "./harness.ts";
 export { admitted };
+
+async function readJsonBody(req: IncomingMessage, limit = rpcBodyLimit) {
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  for await (const chunk of req) {
+    const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    bytes += buf.byteLength;
+    if (bytes > limit) throw Error("INVALID_REQUEST");
+    chunks.push(buf);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw Error("INVALID_REQUEST");
+  }
+}
 export type WebContext = {
   authorization: AuthorizationService;
   get(name: "configEditor"): Editor | undefined;
@@ -47,6 +69,7 @@ export function mount(
   registered: () => boolean,
   prefs = preferences(),
   revisions?: RevisionFeed,
+  llm?: AdvisorLlm,
 ) {
   const ui = controls(
     ctx.authorization,
@@ -58,8 +81,10 @@ export function mount(
       id: binding.accountId,
       editor: ctx.get("configEditor"),
       agents: ctx.get("agents"),
+      llm,
     },
     prefs,
+    () => revisions?.changed(),
   );
   async function handleTransfer(req: IncomingMessage, signal: AbortSignal) {
     const id = binding.accountId;
@@ -118,12 +143,80 @@ export function mount(
           ? AbortSignal.any([client.signal, peer.signal])
           : client.signal;
         try {
+          if (
+            req.headers["x-connect-action"] === "events" &&
+            typeof req.headers.accept === "string" &&
+            req.headers.accept.includes("text/event-stream")
+          ) {
+            if (!revisions) throw Error("UNAVAILABLE");
+            if (
+              req.headers["x-connect-account"] &&
+              req.headers["x-connect-account"] !== binding.accountId
+            )
+              throw Error("SESSION_CHANGED");
+            let lastSent = revisions.sample();
+            let finishStream: (() => void) | undefined;
+            const closed = new Promise<void>((resolve) => {
+              finishStream = resolve;
+            });
+            const sendRev = (rev: number) => {
+              if (res.destroyed || res.writableEnded) return;
+              lastSent = rev;
+              res.write(
+                `event: revision\ndata: ${JSON.stringify({ revision: rev })}\n\n`,
+              );
+            };
+            const unsub = revisions.subscribe(
+              (rev) => {
+                if (rev !== lastSent) sendRev(rev);
+              },
+              signal,
+              16,
+              () => finishStream?.(),
+            );
+            if (!unsub) throw Error("UNAVAILABLE");
+            res.writeHead(200, {
+              "Cache-Control": "no-store",
+              "Content-Type": "text/event-stream; charset=utf-8",
+              Connection: "keep-alive",
+            });
+            sendRev(lastSent);
+            const ping = setInterval(() => {
+              if (!res.destroyed && !res.writableEnded) res.write(": ping\n\n");
+            }, 25000);
+            ping.unref?.();
+            try {
+              await closed;
+            } finally {
+              clearInterval(ping);
+              unsub();
+            }
+            if (!res.destroyed && !res.writableEnded) res.end();
+            return;
+          }
           if (req.headers["x-connect-action"] === "transfer") {
-            const result = await handleTransfer(req, signal);
+            const result = await ui.runSettings(() =>
+              handleTransfer(req, signal),
+            );
             if (!res.destroyed) res.end(JSON.stringify(result));
             return;
           }
-          const command = parseRequest(req.headers, binding.accountId);
+          const isJson =
+            typeof req.headers["content-type"] === "string" &&
+            req.headers["content-type"]
+              .toLowerCase()
+              .startsWith("application/json");
+          const headerAction =
+            typeof req.headers["x-connect-action"] === "string"
+              ? req.headers["x-connect-action"]
+              : undefined;
+          const command = isJson
+            ? parseJsonRequest(
+                await readJsonBody(req),
+                binding.accountId,
+                headerAction,
+              )
+            : parseRequest(req.headers, binding.accountId);
           const data = await dispatch(
             command,
             signal,
@@ -134,13 +227,17 @@ export function mount(
           );
           if (!res.destroyed) res.end(JSON.stringify(data));
         } catch (e) {
-          if (!res.destroyed)
-            res.writeHead(400).end(
-              JSON.stringify({
-                error: publicCode(e),
-                retrySeconds: retrySeconds(e),
-              }),
-            );
+          const code = publicCode(e);
+          if (!res.destroyed && !res.writableEnded) {
+            if (res.headersSent) res.end();
+            else
+              res.writeHead(errorStatus(code)).end(
+                JSON.stringify({
+                  error: code,
+                  retrySeconds: retrySeconds(e),
+                }),
+              );
+          }
         } finally {
           res.off("close", close);
         }

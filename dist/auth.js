@@ -154,7 +154,11 @@ export function verifyScopes(token) {
     if (!Array.isArray(granted) || !required.every((s) => granted.includes(s)))
         throw Error("PLAN_NOT_GRANTED");
 }
-export async function verifyIdentity(id, client, nonce, key = createRemoteJWKSet(new URL(issuer + "/.well-known/jwks.json"))) {
+let cachedJwkSet;
+function defaultJwkSet() {
+    return (cachedJwkSet ??= createRemoteJWKSet(new URL(issuer + "/.well-known/jwks.json")));
+}
+export async function verifyIdentity(id, client, nonce, key = defaultJwkSet()) {
     const { payload } = await jwtVerify(id, key, {
         issuer,
         audience: client,

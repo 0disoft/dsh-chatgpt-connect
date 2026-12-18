@@ -1,9 +1,17 @@
 import { windowsEntry } from "./windows.js";
+import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { readdirSync, mkdirSync, lstatSync, chmodSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { hostID } from "./auth.js";
+let keyringModule;
+function loadKeyring() {
+    return (keyringModule ??= import("@napi-rs/keyring").catch((error) => {
+        keyringModule = undefined;
+        throw error;
+    }));
+}
 export function slotId(raw) {
     if (typeof raw !== "string" || !/^[a-z][a-z0-9-]{0,47}$/.test(raw))
         throw Error("INVALID_ACCOUNT");
@@ -62,7 +70,7 @@ export async function keyring(dir = baseDir(), id = "default") {
     const lock = join(dir, legacy ? "session.lock" : "session-v1-" + accountId + ".lock");
     secureDir(dir);
     const host = hostID(dir);
-    const { AsyncEntry } = await import("@napi-rs/keyring");
+    const { AsyncEntry } = await loadKeyring();
     const primary = new AsyncEntry("dsh-chatgpt-connect", legacy ? host : host + "/v1/" + accountId, {
         linux: { store: "secret-service" },
     });
@@ -74,7 +82,6 @@ export async function keyring(dir = baseDir(), id = "default") {
         accountId,
         async exclusive(fn) {
             // SQLite holds only a process lock. A crashed client automatically releases it.
-            const { DatabaseSync } = await import("node:sqlite");
             if (lstatSync(lock, { throwIfNoEntry: false })?.isSymbolicLink())
                 throw Error("VAULT_INVALID");
             const db = new DatabaseSync(lock);
@@ -86,8 +93,9 @@ export async function keyring(dir = baseDir(), id = "default") {
                         break;
                     }
                     catch (e) {
-                        if (e.errcode !== 5 ||
-                            Date.now() >= deadline)
+                        const raw = e.errcode;
+                        const code = typeof raw === "number" ? raw & 255 : 0;
+                        if ((code !== 5 && code !== 6) || Date.now() >= deadline)
                             throw Error("SESSION_BUSY");
                         await sleep(80);
                     }

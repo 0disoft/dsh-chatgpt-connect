@@ -4,6 +4,7 @@ import { Transfer } from "./Transfer.tsx";
 import { languages, resolveLocale } from "../plugin/locale.ts";
 import { Setup } from "./Setup.tsx";
 import { Usage } from "./Usage.tsx";
+import { labels as budgetLabels } from "./Statistics.tsx";
 import { Accounts } from "./Accounts.tsx";
 import { useState, type ComponentType } from "react";
 import { useConnection, type HostLocale } from "./useConnection.ts";
@@ -67,8 +68,23 @@ function Panel({
   useStylesheet("panel", css);
   const [tab, setTab] = useState<Tab>("account");
   const connection = useConnection(compact, host, tab === "usage");
-  const { t, expanded, expand, disabled, language, preference, state, active } =
-    connection;
+  const {
+    t,
+    expanded,
+    expand,
+    disabled,
+    language,
+    preference,
+    state,
+    active,
+    pending,
+    usage,
+  } = connection;
+  const favCount = active ? (state?.prefs?.favorites.length ?? 0) : 0;
+  const hasUsageAlert =
+    Boolean(usage?.alerts.length) ||
+    Boolean(usage?.recordingIssue) ||
+    Boolean(usage?.progress.some((p) => p.stage >= 50 && p.stage < 100));
   const tabs: [Tab, string][] = [
     ["account", t("ui.tabAccount")],
     ["models", t("ui.tabModels")],
@@ -93,11 +109,11 @@ function Panel({
   }
   return (
     <section className="cgpc" lang={t.locale} data-compact={compact}>
-      <div className="cg-row">
-        <strong>
-          ChatGPT Connect{" "}
-          <small className="cg-muted">v{manifest.version}</small>
-        </strong>
+      <div className="cg-header">
+        <div className="cg-brand">
+          <strong>ChatGPT Connect</strong>
+          <small className="cg-version">v{manifest.version}</small>
+        </div>
         {compact ? (
           <div className="cg-actions cg-compact-summary">
             {state && (
@@ -153,6 +169,12 @@ function Panel({
       {expanded && !compact && (
         <>
           <Feedback {...connection} />
+          {tab !== "usage" && !!usage?.alerts.length && (
+            <p className="cg-alert" role="status">
+              {t("usage.reached")} ·{" "}
+              {usage.alerts.map((k) => budgetLabels(t)[k]).join(", ")}
+            </p>
+          )}
           <div className="cg-tabs" role="tablist" aria-label="ChatGPT Connect">
             {tabs.map(([id, label]) => (
               <button
@@ -162,7 +184,33 @@ function Panel({
                 aria-selected={tab === id}
                 onClick={() => setTab(id)}
               >
-                {label}
+                {id === "account" && (active || pending) && (
+                  <span
+                    className="cg-tab-dot"
+                    aria-hidden="true"
+                    data-tone={pending ? "waiting" : "on"}
+                  />
+                )}
+                {id === "advisor" && state?.advisor && (
+                  <span
+                    className="cg-tab-dot"
+                    aria-hidden="true"
+                    data-tone="on"
+                  />
+                )}
+                {id === "usage" && hasUsageAlert && (
+                  <span
+                    className="cg-tab-dot"
+                    aria-hidden="true"
+                    data-tone="warn"
+                  />
+                )}
+                <span>{label}</span>
+                {id === "models" && favCount > 0 && (
+                  <span className="cg-tab-badge" aria-hidden="true">
+                    ★ {favCount}
+                  </span>
+                )}
               </button>
             ))}
           </div>

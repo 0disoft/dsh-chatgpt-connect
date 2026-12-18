@@ -2,6 +2,7 @@ import type { ConnectionState } from "./useConnection.ts";
 import { CheckSummary } from "./ModelTools.tsx";
 export function ConnectionTest({
   t,
+  ask,
   selected,
   disabled,
   state,
@@ -10,7 +11,7 @@ export function ConnectionTest({
   run,
 }: Pick<
   ConnectionState,
-  "t" | "selected" | "disabled" | "choose" | "tell" | "run"
+  "t" | "ask" | "selected" | "disabled" | "choose" | "tell" | "run"
 > & { state: NonNullable<ConnectionState["state"]> }) {
   return (
     <>
@@ -36,16 +37,16 @@ export function ConnectionTest({
           disabled={disabled}
           data-step="test"
           className="cg-main"
-          onClick={() => {
-            if (confirm(t("models.confirmResponse"))) void run("test");
+          onClick={async () => {
+            if (await ask(t("models.confirmResponse"))) void run("test");
           }}
         >
           {t("models.testResponse")}
         </button>
         <button
           disabled={disabled || !selected}
-          onClick={() => {
-            if (confirm(t("models.confirmTool"))) void run("test-tool");
+          onClick={async () => {
+            if (await ask(t("models.confirmTool"))) void run("test-tool");
           }}
         >
           {t("models.testTool")}

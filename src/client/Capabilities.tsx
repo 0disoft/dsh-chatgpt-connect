@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { ConnectionState } from "./useConnection.ts";
 import { planChecks, type CheckKind } from "./batch.ts";
 
-type Props = Pick<ConnectionState, "t" | "disabled" | "batch"> & {
+type Props = Pick<ConnectionState, "t" | "ask" | "disabled" | "batch"> & {
   state: NonNullable<ConnectionState["state"]>;
 };
-export function Capabilities({ state, t, disabled, batch }: Props) {
+export function Capabilities({ state, t, ask, disabled, batch }: Props) {
   const [open, expand] = useState(false);
   const [selected, select] = useState(new Set<string>());
   const [kind, choose] = useState<CheckKind>("text");
@@ -25,7 +25,7 @@ export function Capabilities({ state, t, disabled, batch }: Props) {
       !state.checkContext ||
       !plan.maximum ||
       current.current ||
-      !confirm(cost + " " + t("batch.confirm"))
+      !(await ask(cost + " " + t("batch.confirm")))
     )
       return;
     const controller = (current.current = new AbortController());

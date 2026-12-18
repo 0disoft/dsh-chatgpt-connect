@@ -3,18 +3,36 @@ import { readTransfer } from "./transfer.js";
 import { backupLimit } from "./backup-format.js";
 import { preferences } from "./preferences.js";
 import { publicCode, retrySeconds } from "./errors.js";
-import { parseRequest } from "./contract.js";
+import { errorStatus, parseJsonRequest, parseRequest, rpcBodyLimit, } from "./contract.js";
 import { controls, dispatch } from "./panel.js";
 export { controls, credential } from "./panel.js";
 export const path = "/chatgpt-connect/settings";
 import { admitted, authenticatedDesktop } from "./harness.js";
 export { admitted };
-export function mount(ctx, catalog, binding, registered, prefs = preferences(), revisions) {
+async function readJsonBody(req, limit = rpcBodyLimit) {
+    const chunks = [];
+    let bytes = 0;
+    for await (const chunk of req) {
+        const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+        bytes += buf.byteLength;
+        if (bytes > limit)
+            throw Error("INVALID_REQUEST");
+        chunks.push(buf);
+    }
+    try {
+        return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    }
+    catch {
+        throw Error("INVALID_REQUEST");
+    }
+}
+export function mount(ctx, catalog, binding, registered, prefs = preferences(), revisions, llm) {
     const ui = controls(ctx.authorization, catalog, binding.manager, registered, binding.credential, {
         id: binding.accountId,
         editor: ctx.get("configEditor"),
         agents: ctx.get("agents"),
-    }, prefs);
+        llm,
+    }, prefs, () => revisions?.changed());
     async function handleTransfer(req, signal) {
         const id = binding.accountId;
         const request = await readTransfer(req, id);
@@ -75,23 +93,84 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences(), 
                     ? AbortSignal.any([client.signal, peer.signal])
                     : client.signal;
                 try {
+                    if (req.headers["x-connect-action"] === "events" &&
+                        typeof req.headers.accept === "string" &&
+                        req.headers.accept.includes("text/event-stream")) {
+                        if (!revisions)
+                            throw Error("UNAVAILABLE");
+                        if (req.headers["x-connect-account"] &&
+                            req.headers["x-connect-account"] !== binding.accountId)
+                            throw Error("SESSION_CHANGED");
+                        let lastSent = revisions.sample();
+                        let finishStream;
+                        const closed = new Promise((resolve) => {
+                            finishStream = resolve;
+                        });
+                        const sendRev = (rev) => {
+                            if (res.destroyed || res.writableEnded)
+                                return;
+                            lastSent = rev;
+                            res.write(`event: revision\ndata: ${JSON.stringify({ revision: rev })}\n\n`);
+                        };
+                        const unsub = revisions.subscribe((rev) => {
+                            if (rev !== lastSent)
+                                sendRev(rev);
+                        }, signal, 16, () => finishStream?.());
+                        if (!unsub)
+                            throw Error("UNAVAILABLE");
+                        res.writeHead(200, {
+                            "Cache-Control": "no-store",
+                            "Content-Type": "text/event-stream; charset=utf-8",
+                            Connection: "keep-alive",
+                        });
+                        sendRev(lastSent);
+                        const ping = setInterval(() => {
+                            if (!res.destroyed && !res.writableEnded)
+                                res.write(": ping\n\n");
+                        }, 25000);
+                        ping.unref?.();
+                        try {
+                            await closed;
+                        }
+                        finally {
+                            clearInterval(ping);
+                            unsub();
+                        }
+                        if (!res.destroyed && !res.writableEnded)
+                            res.end();
+                        return;
+                    }
                     if (req.headers["x-connect-action"] === "transfer") {
-                        const result = await handleTransfer(req, signal);
+                        const result = await ui.runSettings(() => handleTransfer(req, signal));
                         if (!res.destroyed)
                             res.end(JSON.stringify(result));
                         return;
                     }
-                    const command = parseRequest(req.headers, binding.accountId);
+                    const isJson = typeof req.headers["content-type"] === "string" &&
+                        req.headers["content-type"]
+                            .toLowerCase()
+                            .startsWith("application/json");
+                    const headerAction = typeof req.headers["x-connect-action"] === "string"
+                        ? req.headers["x-connect-action"]
+                        : undefined;
+                    const command = isJson
+                        ? parseJsonRequest(await readJsonBody(req), binding.accountId, headerAction)
+                        : parseRequest(req.headers, binding.accountId);
                     const data = await dispatch(command, signal, ui, binding.accountId, prefs, revisions);
                     if (!res.destroyed)
                         res.end(JSON.stringify(data));
                 }
                 catch (e) {
-                    if (!res.destroyed)
-                        res.writeHead(400).end(JSON.stringify({
-                            error: publicCode(e),
-                            retrySeconds: retrySeconds(e),
-                        }));
+                    const code = publicCode(e);
+                    if (!res.destroyed && !res.writableEnded) {
+                        if (res.headersSent)
+                            res.end();
+                        else
+                            res.writeHead(errorStatus(code)).end(JSON.stringify({
+                                error: code,
+                                retrySeconds: retrySeconds(e),
+                            }));
+                    }
                 }
                 finally {
                     res.off("close", close);

@@ -3,11 +3,48 @@ import { reviewSchema } from "./advisor-budget.ts";
 import { workloadSchema } from "./workload.ts";
 import { operationalSchema } from "./operations.ts";
 import { DatabaseSync } from "node:sqlite";
-import { lstatSync } from "node:fs";
+import { constants, copyFileSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { secureDir } from "./vault.ts";
 import { schema, performanceSchema } from "./meter.ts";
 
+export const currentSchemaVersion = 5;
+export const accountTables = [
+  "account_meta",
+  "advisor_policy",
+  "advisor_attempt",
+  "advisor",
+  "restore_history",
+  "local_limits",
+  "model_presets",
+  "catalog_history",
+  "model_checks",
+  "usage_daily",
+] as const;
+
+export function readTransaction<T>(db: DatabaseSync, read: () => T) {
+  db.exec("BEGIN DEFERRED");
+  try {
+    const result = read();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    if (db.isTransaction !== false) {
+      try {
+        db.exec("ROLLBACK");
+      } catch (rollbackError) {
+        if (
+          !(rollbackError instanceof Error) ||
+          !rollbackError.message.includes("no transaction is active")
+        )
+          throw new AggregateError([error, rollbackError], "Rollback failed", {
+            cause: error,
+          });
+      }
+    }
+    throw error;
+  }
+}
 export function transaction<T>(db: DatabaseSync, write: () => T) {
   db.exec("BEGIN IMMEDIATE");
   try {
@@ -44,7 +81,15 @@ CREATE TABLE IF NOT EXISTS settings_revision(id TEXT PRIMARY KEY,revision INTEGE
   for (const table of ["prefs", "model_options"])
     for (const action of ["INSERT", "UPDATE", "DELETE"]) {
       const ref = action === "DELETE" ? "OLD" : "NEW";
-      db.exec(`CREATE TRIGGER IF NOT EXISTS revision_${table}_${action} AFTER ${action} ON ${table}
+      const event =
+        table === "prefs" && action === "UPDATE"
+          ? "UPDATE OF alias, favorites"
+          : action;
+      const condition =
+        table === "prefs" && action === "UPDATE"
+          ? "\nWHEN NEW.alias IS NOT OLD.alias OR NEW.favorites IS NOT OLD.favorites"
+          : "";
+      db.exec(`CREATE TRIGGER IF NOT EXISTS revision_${table}_${action} AFTER ${event} ON ${table}${condition}
 BEGIN
  INSERT INTO settings_revision(id,revision) VALUES(${ref}.id,1)
  ON CONFLICT(id) DO UPDATE SET revision=revision+1;
@@ -53,58 +98,37 @@ END;`);
   db.exec("PRAGMA user_version=1");
 }
 
-// Keep user_version at 1 so 0.16–0.27 profiles can still open this file.
-// Extensions are additive and committed with their version marker.
-function migrate(db: DatabaseSync) {
-  function current() {
-    const base = db.prepare("PRAGMA user_version").get()?.user_version;
-    if (base === 0) return 0;
-    if (base !== 1) throw Error("DATABASE_VERSION");
-    if (
-      !db
-        .prepare(
-          "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='connect_schema'",
-        )
-        .get()
-    )
-      return 1;
-    const version = db
-      .prepare("SELECT version FROM connect_schema")
-      .get()?.version;
-    if (version !== 2) throw Error("DATABASE_VERSION");
-    // Additive tables leave the version marker readable by older profiles.
-    const installed = db
-      .prepare(
-        "SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name IN ('model_checks','workload_daily','preset_requirements','restore_history','advisor','advisor_policy','advisor_attempt','advisor_history')",
-      )
-      .get()?.n;
-    return installed === 8 ? 5 : 2;
-  }
-  if (current() === 5) return;
-  transaction(db, () => {
-    const version = current();
-    if (version === 5) return;
-    if (version === 0) installBase(db);
-    if (version < 2)
+type Migration = { version: number; up(db: DatabaseSync): void };
+const migrations: readonly Migration[] = [
+  { version: 1, up: installBase },
+  {
+    version: 2,
+    up(db) {
       db.exec(
         performanceSchema +
           operationalSchema +
           `
-CREATE TABLE usage_receipts(
+CREATE TABLE IF NOT EXISTS usage_receipts(
  id TEXT NOT NULL, request TEXT NOT NULL, day TEXT NOT NULL, model TEXT NOT NULL,
  PRIMARY KEY(id,request)) WITHOUT ROWID;
-CREATE INDEX receipt_expiry ON usage_receipts(id,day,model);
-CREATE TRIGGER clear_receipts AFTER DELETE ON usage_daily BEGIN
+CREATE INDEX IF NOT EXISTS receipt_expiry ON usage_receipts(id,day,model);
+CREATE TRIGGER IF NOT EXISTS clear_receipts AFTER DELETE ON usage_daily BEGIN
  DELETE FROM usage_receipts WHERE id=OLD.id AND day=OLD.day AND model=OLD.model;
 END;
-CREATE TABLE connect_schema(version INTEGER PRIMARY KEY);
-INSERT INTO connect_schema VALUES(2);`,
+CREATE TABLE IF NOT EXISTS connect_schema(version INTEGER PRIMARY KEY);
+DELETE FROM connect_schema;
+INSERT INTO connect_schema(version) VALUES(2);`,
       );
-    db.exec(
-      reviewSchema +
-        historySchema +
-        workloadSchema +
-        `CREATE TABLE IF NOT EXISTS preset_requirements(
+    },
+  },
+  {
+    version: 3,
+    up(db) {
+      db.exec(
+        reviewSchema +
+          historySchema +
+          workloadSchema +
+          `CREATE TABLE IF NOT EXISTS preset_requirements(
       id TEXT,name TEXT,requirements TEXT NOT NULL,PRIMARY KEY(id,name),
       FOREIGN KEY(id,name) REFERENCES model_presets(id,name) ON DELETE CASCADE) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS advisor(id TEXT PRIMARY KEY,model TEXT NOT NULL,scope TEXT NOT NULL) WITHOUT ROWID;
@@ -120,8 +144,149 @@ INSERT INTO connect_schema VALUES(2);`,
       id TEXT NOT NULL, model TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('text','tool')),
       scope TEXT NOT NULL, host TEXT NOT NULL, raw TEXT NOT NULL, effective TEXT NOT NULL,
       passed INTEGER NOT NULL CHECK(passed IN (0,1)), at INTEGER NOT NULL,
-      PRIMARY KEY(id,model,kind)) WITHOUT ROWID;`,
-    );
+      PRIMARY KEY(id,model,kind)) WITHOUT ROWID;
+    DROP TRIGGER IF EXISTS revision_prefs_UPDATE;
+    CREATE TRIGGER revision_prefs_UPDATE AFTER UPDATE OF alias, favorites ON prefs
+    WHEN NEW.alias IS NOT OLD.alias OR NEW.favorites IS NOT OLD.favorites
+    BEGIN
+     INSERT INTO settings_revision(id,revision) VALUES(NEW.id,1)
+     ON CONFLICT(id) DO UPDATE SET revision=revision+1;
+    END;
+    CREATE TABLE IF NOT EXISTS schema_migrations(
+      version INTEGER PRIMARY KEY,
+      applied_at INTEGER NOT NULL
+    ) WITHOUT ROWID;
+    DELETE FROM connect_schema;
+    INSERT INTO connect_schema(version) VALUES(3);`,
+      );
+      db.prepare(
+        "INSERT OR REPLACE INTO schema_migrations(version,applied_at) VALUES(?,?)",
+      ).run(3, Date.now());
+    },
+  },
+  {
+    version: 4,
+    up(db) {
+      const advisorCols = db
+        .prepare("PRAGMA table_info(advisor)")
+        .all()
+        .map((c) => String(c.name));
+      if (!advisorCols.includes("provider"))
+        db.exec(
+          "ALTER TABLE advisor ADD COLUMN provider TEXT NOT NULL DEFAULT 'chatgpt-connect'",
+        );
+      const attemptCols = db
+        .prepare("PRAGMA table_info(advisor_attempt)")
+        .all()
+        .map((c) => String(c.name));
+      if (!attemptCols.includes("reserved"))
+        db.exec(
+          "ALTER TABLE advisor_attempt ADD COLUMN reserved INTEGER NOT NULL DEFAULT 0",
+        );
+      db.exec(`
+        DROP TRIGGER IF EXISTS advisor_insert;
+        DROP TRIGGER IF EXISTS advisor_update;
+        CREATE TRIGGER advisor_insert AFTER INSERT ON prefs BEGIN
+          DELETE FROM advisor WHERE id=NEW.id AND provider='chatgpt-connect' AND model NOT IN (SELECT value FROM json_each(NEW.favorites));
+        END;
+        CREATE TRIGGER advisor_update AFTER UPDATE OF favorites ON prefs BEGIN
+          DELETE FROM advisor WHERE id=NEW.id AND provider='chatgpt-connect' AND model NOT IN (SELECT value FROM json_each(NEW.favorites));
+        END;
+        DELETE FROM connect_schema;
+        INSERT INTO connect_schema(version) VALUES(4);`);
+      db.prepare(
+        "INSERT OR REPLACE INTO schema_migrations(version,applied_at) VALUES(?,?)",
+      ).run(4, Date.now());
+    },
+  },
+  {
+    version: 5,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS account_meta(
+          id TEXT PRIMARY KEY,
+          connected INTEGER NOT NULL CHECK(connected IN (0,1)),
+          account TEXT,
+          business INTEGER,
+          updated_at INTEGER NOT NULL
+        ) WITHOUT ROWID;`);
+      const workloadSql = String(
+        db
+          .prepare(
+            "SELECT sql FROM sqlite_schema WHERE type='table' AND name='workload_daily'",
+          )
+          .get()?.sql ?? "",
+      );
+      if (workloadSql && !workloadSql.includes("'advisor'")) {
+        db.exec(`
+          CREATE TABLE workload_daily_v5(
+            id TEXT NOT NULL,day TEXT NOT NULL,model TEXT NOT NULL,
+            mode TEXT NOT NULL CHECK(mode IN ('text','tools','call','image','mixed','probe','advisor')),
+            size TEXT NOT NULL CHECK(size IN ('small','medium','large','unknown')),
+            n INTEGER NOT NULL,completed INTEGER NOT NULL,failed INTEGER NOT NULL,limited INTEGER NOT NULL,cancelled INTEGER NOT NULL,
+            text_n INTEGER NOT NULL,text_ms INTEGER NOT NULL,speed_n INTEGER NOT NULL,output INTEGER NOT NULL,ms INTEGER NOT NULL,
+            PRIMARY KEY(id,day,model,mode,size)) WITHOUT ROWID;
+          INSERT INTO workload_daily_v5(id,day,model,mode,size,n,completed,failed,limited,cancelled,text_n,text_ms,speed_n,output,ms)
+          SELECT id,day,model,mode,size,n,completed,failed,limited,cancelled,text_n,text_ms,speed_n,output,ms FROM workload_daily;
+          DROP TABLE workload_daily;
+          ALTER TABLE workload_daily_v5 RENAME TO workload_daily;
+          CREATE TRIGGER IF NOT EXISTS clear_workload AFTER DELETE ON usage_daily BEGIN
+            DELETE FROM workload_daily WHERE id=OLD.id AND day=OLD.day AND model=OLD.model;
+          END;`);
+      }
+      db.exec(`
+        DELETE FROM connect_schema;
+        INSERT INTO connect_schema(version) VALUES(5);`);
+      db.prepare(
+        "INSERT OR REPLACE INTO schema_migrations(version,applied_at) VALUES(?,?)",
+      ).run(5, Date.now());
+    },
+  },
+];
+
+function readSchemaVersion(db: DatabaseSync) {
+  const base = db.prepare("PRAGMA user_version").get()?.user_version;
+  if (base === 0) return 0;
+  if (base !== 1) throw Error("DATABASE_VERSION");
+  if (
+    !db
+      .prepare(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='connect_schema'",
+      )
+      .get()
+  )
+    return 1;
+  const version = db.prepare("SELECT version FROM connect_schema").get()?.version;
+  if (
+    typeof version !== "number" ||
+    !Number.isSafeInteger(version) ||
+    version < 2 ||
+    version > currentSchemaVersion
+  )
+    throw Error("DATABASE_VERSION");
+  return version;
+}
+
+function backupBeforeUpgrade(path: string) {
+  try {
+    copyFileSync(path, path + ".v39.bak", constants.COPYFILE_EXCL);
+  } catch {
+    // Existing backup or transient copy failure must not block migration.
+  }
+}
+
+function migrate(db: DatabaseSync, path?: string) {
+  const initial = readSchemaVersion(db);
+  if (initial === currentSchemaVersion) return;
+  if (path && initial > 0 && initial < 3) backupBeforeUpgrade(path);
+  transaction(db, () => {
+    let version = readSchemaVersion(db);
+    if (version === currentSchemaVersion) return;
+    for (const step of migrations) {
+      if (step.version <= version) continue;
+      step.up(db);
+      version = step.version;
+    }
   });
 }
 
@@ -147,7 +312,11 @@ export function database(dir?: string, persistent = false) {
     try {
       // Concurrent profile writers can hold the Windows file lock across slow disk flushes.
       db.exec("PRAGMA busy_timeout=" + wait);
-      migrate(db);
+      migrate(db, file ? path : undefined);
+      db.exec("PRAGMA foreign_keys=ON");
+      if (db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "wal")
+        db.exec("PRAGMA journal_mode=WAL");
+      db.exec("PRAGMA synchronous=NORMAL");
       return db;
     } catch (error) {
       db.close();

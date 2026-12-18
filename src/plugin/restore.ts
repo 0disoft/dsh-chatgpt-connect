@@ -9,7 +9,7 @@ import { fields } from "./operations.ts";
 
 type Destination = Pick<
   Backup,
-  "alias" | "favorites" | "presets" | "budget"
+  "alias" | "favorites" | "presets" | "budget" | "advisor"
 > & {
   models: { model: unknown; context?: unknown; effort?: unknown }[];
 };
@@ -90,6 +90,15 @@ function compare<T, Incoming extends T>(
     },
   };
 }
+function canonical(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => [k, canonical(v)]),
+  );
+}
 export function planRestore(
   before: Destination,
   data: Backup,
@@ -147,6 +156,13 @@ export function planRestore(
     (v) => v.value,
     merge,
   );
+  const advisor = compare(
+    before.advisor ? [before.advisor] : [],
+    data.advisor ? [data.advisor] : [],
+    () => "advisor",
+    (v) => canonical(v),
+    merge,
+  );
   if (selected.has("presets") && presets.rows.length > presetLimits.count)
     throw Error("PRESET_LIMIT");
   if (
@@ -154,7 +170,7 @@ export function planRestore(
     (selected.has("models") && models.rows.length > settingsLimit)
   )
     throw Error("INVALID_BACKUP");
-  const comparisons = { alias, favorites, models, presets, budget };
+  const comparisons = { alias, favorites, models, presets, budget, advisor };
   const changes = Object.fromEntries(
     restoreSettings
       .filter((k) => selected.has(k))
@@ -183,5 +199,6 @@ export function planRestore(
     models: models.inserts,
     presets: presets.inserts,
     budget: Object.fromEntries(budget.rows.map((v) => [v.key, v.value])),
+    advisor: writes("advisor") ? advisor.rows[0] : before.advisor,
   };
 }

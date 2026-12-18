@@ -1,6 +1,11 @@
 import type { Catalog } from "./catalog.ts";
 import type { account } from "./account.ts";
-import { publicCode, type PublicCode } from "./errors.ts";
+import {
+  publicCode,
+  recentDiagnostics,
+  type DiagnosticEvent,
+  type PublicCode,
+} from "./errors.ts";
 export type Checks = Record<
   | "installation"
   | "compatibility"
@@ -24,6 +29,7 @@ export type Report = {
   checks: Checks;
   error?: PublicCode;
   count?: number;
+  recent?: DiagnosticEvent[];
 };
 export async function diagnose(
   host: Pick<Checks, "installation" | "compatibility" | "provider">,
@@ -62,5 +68,7 @@ export async function diagnose(
       checks.keyring === "failed" ? "KEYRING" : "UNKNOWN",
     );
   }
+  const recent = recentDiagnostics();
+  if (recent.length) result.recent = recent;
   return result;
 }

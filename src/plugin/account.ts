@@ -256,7 +256,13 @@ export function account(
     session: async (rejected?: { scope: string; access: string }) => {
       const grant = await current(true, rejected);
       return grant
-        ? { access: grant.access, scope: grant.scope, expires: grant.expires }
+        ? {
+            access: grant.access,
+            scope: grant.scope,
+            expires: grant.expires,
+            business: grant.business,
+            account: grant.account,
+          }
         : null;
     },
     access: async () => (await current())!.access,

@@ -12,6 +12,7 @@ function PresetRow({
   stats,
   state,
   t,
+  ask,
   run,
   disabled,
 }: ModelProps & { preset: Preset; stats: ReturnType<typeof evidence> }) {
@@ -106,8 +107,8 @@ function PresetRow({
         </button>
         <button
           disabled={disabled}
-          onClick={() => {
-            if (confirm(t("presets.confirmDelete")))
+          onClick={async () => {
+            if (await ask(t("presets.confirmDelete")))
               void run("delete-preset", false, preset.model, preset.name);
           }}
         >
@@ -117,14 +118,15 @@ function PresetRow({
       {mode && (
         <form
           key={mode}
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             if (!dest) return;
             const data = new FormData(e.currentTarget);
             const name = String(data.get("name")).trim();
             if (!name) return;
-            if (!plan.valid && !confirm(t("presets.confirmDefaults"))) return;
-            void run(
+            if (!plan.valid && !(await ask(t("presets.confirmDefaults"))))
+              return;
+            const saved = await run(
               "edit-preset",
               false,
               dest.id,
@@ -138,9 +140,8 @@ function PresetRow({
                 context: data.get("cap") ? Number(data.get("cap")) : undefined,
                 effort: data.get("effort") || undefined,
               }),
-            ).then((saved) => {
-              if (saved) setMode(undefined);
-            });
+            );
+            if (saved) setMode(undefined);
           }}
         >
           <label>
@@ -250,7 +251,7 @@ export function Presets(props: Props) {
       {state.presets.map((p) => (
         <PresetRow
           stats={stats}
-          key={JSON.stringify(p)}
+          key={p.name}
           preset={p}
           {...props}
         />

@@ -38,16 +38,24 @@ export function browserCommand(raw, firefox = false, os = process.platform, root
         args: [url.href],
     };
 }
-export async function openBrowser(url, firefox) {
-    const { file, args } = browserCommand(url, firefox);
+export async function openBrowser(url, firefox, run = promisify(execFile), os = process.platform) {
+    const { file, args } = browserCommand(url, firefox, os);
+    const options = {
+        windowsHide: true,
+        timeout: 20000,
+        shell: false,
+    };
     try {
-        await promisify(execFile)(file, args, {
-            windowsHide: true,
-            timeout: 20000,
-            shell: false,
-        });
+        await run(file, args, options);
     }
     catch {
+        if (firefox && os === "linux") {
+            try {
+                await run("firefox", ["--new-tab", args.at(-1)], options);
+                return;
+            }
+            catch { }
+        }
         throw Error("BROWSER_FAILED");
     }
 }

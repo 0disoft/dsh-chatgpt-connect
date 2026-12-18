@@ -1,4 +1,4 @@
-import { publicCode } from "./errors.js";
+import { publicCode, recentDiagnostics, } from "./errors.js";
 export function environment() {
     return {
         os: process.platform,
@@ -40,5 +40,8 @@ export async function diagnose(host, manager, catalog, signal) {
         signal?.throwIfAborted();
         result.error ??= publicCode(e, checks.keyring === "failed" ? "KEYRING" : "UNKNOWN");
     }
+    const recent = recentDiagnostics();
+    if (recent.length)
+        result.recent = recent;
     return result;
 }

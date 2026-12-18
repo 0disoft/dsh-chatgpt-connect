@@ -6,7 +6,7 @@ import { RevisionFeed, watchCatalog, watchPreferences } from "./refresh.js";
 import { LlmAdapter, LlmError, } from "@deepseek-ai/dsh-llm";
 import { mount } from "./web.js";
 import { publicCode } from "./errors.js";
-import { registration, selection } from "./registry.js";
+import { accountRoute, extraSelections, registration, selection, } from "./registry.js";
 import { Catalog, provider as route } from "./catalog.js";
 import { generate } from "./responses.js";
 export { route };
@@ -14,37 +14,45 @@ export const name = "dsh-chatgpt-connect";
 export const inject = ["llm"];
 export const mockId = "chatgpt-connect-mock";
 import { moduleVersion } from "./platform.js";
-import { compatibility } from "./harness.js";
+import { compatibility, supportsNestedAuth } from "./harness.js";
 export { compatibility };
 export class ConnectAdapter extends LlmAdapter {
     mock;
     catalog;
-    constructor(mock = false, catalog = new Catalog()) {
+    routeId;
+    displayName;
+    constructor(mock = false, catalog = new Catalog(), routeId = route, displayName) {
         super();
         this.catalog = catalog;
         this.mock = mock;
+        this.routeId = routeId;
+        this.displayName = displayName;
+    }
+    routeModel(model) {
+        return this.routeId === route ? model : { ...model, provider: this.routeId };
     }
     imageRequestTarget(provider, id, image) {
-        return provider === route && !this.mock
+        return provider === this.routeId && !this.mock
             ? target(image)
             : super.imageRequestTarget(provider, id, image);
     }
     imageRequestPricing(provider, id) {
-        return provider === route && this.catalog.supportsImages(id)
+        return provider === this.routeId && this.catalog.supportsImages(id)
             ? { priceImages }
             : undefined;
     }
     providerInfo() {
         return {
-            id: route,
-            name: this.mock ? "ChatGPT Connect (mock)" : "ChatGPT Connect",
+            id: this.routeId,
+            name: this.displayName ??
+                (this.mock ? "ChatGPT Connect (mock)" : "ChatGPT Connect"),
         };
     }
     async listModels() {
         if (this.mock)
             return [
                 {
-                    provider: route,
+                    provider: this.routeId,
                     id: mockId,
                     name: "Mock only · No OpenAI connection",
                 },
@@ -62,7 +70,7 @@ export class ConnectAdapter extends LlmAdapter {
             const images = this.catalog.imageInputAvailable;
             const models = snapshot.models
                 .filter((m) => ids.has(m.id))
-                .map((m) => this.catalog.hostModel(m, images));
+                .map((m) => this.routeModel(this.catalog.hostModel(m, images)));
             return rankModels(models, favorites);
         }
         catch (error) {
@@ -73,26 +81,33 @@ export class ConnectAdapter extends LlmAdapter {
     }
     async resolveModel(provider, id, signal) {
         signal?.throwIfAborted();
-        if (provider !== route)
+        if (provider !== this.routeId)
             throw new LlmError("Unexpected provider route", "INVALID_REQUEST");
         if (!this.mock)
-            return this.catalog.hostModel((await this.catalog.resolve(id, signal)).model);
+            return this.routeModel(this.catalog.hostModel((await this.catalog.resolve(id, signal)).model));
         if (id !== mockId)
             throw new LlmError("Unknown mock model", "UNKNOWN_MODEL");
         return { provider, id, name: "Mock only · No OpenAI connection" };
     }
     async prepareCall(provider, id, signal) {
-        if (this.mock || provider !== route)
+        if (this.mock || provider !== this.routeId)
             return super.prepareCall(provider, id, signal);
         const { scope, model } = await this.catalog.prepare(id, signal);
         return {
-            model: this.catalog.hostModel(model),
-            stream: (options) => generate(this.catalog, options, { scope, model }),
+            model: this.routeModel(this.catalog.hostModel(model)),
+            stream: (options) => generate(this.catalog, options, {
+                scope,
+                model,
+                routeId: this.routeId,
+            }),
         };
     }
     async *stream(options) {
-        if (!this.mock)
-            return yield* generate(this.catalog, options);
+        if (!this.mock) {
+            if (options.provider !== this.routeId)
+                throw new LlmError("Unexpected provider route", "INVALID_REQUEST");
+            return yield* generate(this.catalog, options, undefined, this.routeId);
+        }
         await this.resolveModel(options.provider, options.model, options.signal);
         if (options.tools?.length ||
             options.stop?.length ||
@@ -116,8 +131,11 @@ export class ConnectAdapter extends LlmAdapter {
 }
 export function apply(ctx, config = {}) {
     let binding;
+    let extraIds;
     try {
-        binding = registration(selection(config));
+        const primary = selection(config);
+        extraIds = extraSelections(config, primary);
+        binding = registration(primary);
     }
     catch (error) {
         ctx.logger.warn(name + " disabled: " + publicCode(error));
@@ -140,12 +158,12 @@ export function apply(ctx, config = {}) {
     if (config.mode === "mock" || config.mode === "disconnected")
         return;
     const prefs = preferences(undefined, true);
-    ctx.inject?.(["tools", "commands"], (child) => registerAdviceCommand(child, prefs, binding.accountId, catalog));
-    ctx.inject?.(["tools"], (child) => registerAdvisor(child, prefs, binding.accountId, catalog));
+    const revisions = new RevisionFeed(() => prefs.revision(binding.accountId), binding.accountId);
+    ctx.inject?.(["tools", "commands"], (child) => registerAdviceCommand(child, prefs, binding.accountId, catalog, ctx.llm));
+    ctx.inject?.(["tools"], (child) => registerAdvisor(child, prefs, binding.accountId, catalog, revisions, ctx.llm));
     const version = moduleVersion(import.meta.resolve("@deepseek-ai/dsh-llm"), "@deepseek-ai/dsh-llm");
     if (version)
         catalog.checks.store = prefs.probeStore(binding.accountId, version);
-    const revisions = new RevisionFeed(() => prefs.revision(binding.accountId), binding.accountId);
     catalog.revision = () => revisions.sample();
     catalog.attachments = () => ctx.get?.("attachments");
     catalog.onDiscovery = (models) => prefs.observeCatalog(binding.accountId, models);
@@ -168,9 +186,9 @@ export function apply(ctx, config = {}) {
     // Cordis requires the nested service to be declared for connection.admit().
     // Harness 0.2 exposes admission on the connection service alone.
     const webServices = ["authorization", "webServer", "connection"];
-    if (version?.startsWith("0.3."))
+    if (supportsNestedAuth(version))
         webServices.push("connection.authentication");
-    ctx.inject?.(webServices, (child) => mount(child, catalog, binding, () => ctx.llm.listProviders().some((p) => p.id === route), prefs, revisions));
+    ctx.inject?.(webServices, (child) => mount(child, catalog, binding, () => ctx.llm.listProviders().some((p) => p.id === route), prefs, revisions, ctx.llm));
     ctx.inject?.(["authorization"], ({ authorization }) => {
         if (typeof authorization.registerFlow !== "function") {
             ctx.logger.warn("ChatGPT Connect authorization service unavailable");
@@ -197,8 +215,74 @@ export function apply(ctx, config = {}) {
                 await catalog
                     .snapshot(true)
                     .catch(() => ctx.logger.warn("ChatGPT signed in. Model discovery failed."));
+                revisions.changed();
             },
         });
     });
     ctx.effect?.(() => watchCatalog(catalog, () => ctx.logger.warn("ChatGPT Connect refresh unavailable. Check account status.")));
+    // Opt-in concurrent extra accounts mounted under chatgpt-connect:<accountId>.
+    for (const extraId of extraIds) {
+        const extraBinding = registration(extraId);
+        const extraRoute = accountRoute(extraId);
+        const extraCatalog = new Catalog(extraBinding.session, undefined, () => ctx.emit?.("llm/models-updated", extraRoute));
+        try {
+            ctx.llm.registerAdapter([extraRoute], new ConnectAdapter(false, extraCatalog, extraRoute, "ChatGPT Connect · " + extraId));
+        }
+        catch {
+            ctx.logger.warn(extraRoute + " disabled: REGISTRATION_FAILED");
+            extraCatalog.dispose();
+            continue;
+        }
+        const extraRevisions = new RevisionFeed(() => prefs.revision(extraId), extraId);
+        if (version)
+            extraCatalog.checks.store = prefs.probeStore(extraId, version);
+        extraCatalog.revision = () => extraRevisions.sample();
+        extraCatalog.attachments = () => ctx.get?.("attachments");
+        extraCatalog.onDiscovery = (models) => prefs.observeCatalog(extraId, models);
+        extraCatalog.options = () => prefs.options(extraId);
+        const saveExtra = recorder(prefs, extraId, (message) => ctx.logger.warn(message));
+        extraCatalog.onAttempt = (model, attempt) => {
+            if (saveExtra(model, attempt) && attempt.outcome === "completed")
+                extraRevisions.changed();
+        };
+        extraCatalog.favorites = () => prefs.read(extraId).favorites;
+        ctx.effect?.(() => {
+            const stopPrefs = watchPreferences(extraCatalog, extraRevisions);
+            const stopCatalog = watchCatalog(extraCatalog, () => ctx.logger.warn(extraRoute + " refresh unavailable. Check account status."));
+            return () => {
+                stopPrefs();
+                stopCatalog();
+                extraRevisions.close();
+                extraCatalog.dispose();
+            };
+        });
+        ctx.inject?.(["authorization"], ({ authorization }) => {
+            if (typeof authorization.registerFlow !== "function")
+                return;
+            authorization.registerFlow({
+                key: extraBinding.credential,
+                label: "ChatGPT Connect · " + extraId,
+                methods: [{ id: "oauth", label: "Continue with ChatGPT" }],
+                async run(session) {
+                    try {
+                        const manager = await extraBinding.manager();
+                        await manager.login((url) => session.notify({
+                            message: "Continue with ChatGPT in your browser",
+                            url,
+                        }), session.signal, () => session.commit({
+                            kind: "grant",
+                            payload: { store: "os-keyring", service: name },
+                        }));
+                    }
+                    catch (error) {
+                        throw Error(publicCode(error, "SIGN_IN"));
+                    }
+                    await extraCatalog
+                        .snapshot(true)
+                        .catch(() => ctx.logger.warn(extraRoute + " signed in. Model discovery failed."));
+                    extraRevisions.changed();
+                },
+            });
+        });
+    }
 }

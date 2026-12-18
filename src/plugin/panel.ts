@@ -274,6 +274,7 @@ export async function dispatch(
   if (op !== "status" && op !== "local" && op !== "accounts")
     revisions?.changed();
   const refreshAccounts = [
+    "status",
     "accounts",
     "sync",
     "add",

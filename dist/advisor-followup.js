@@ -12,8 +12,62 @@ export function prompt(stage) {
     return (guidance[stage] +
         " Submit the summary in the plan field alone. Exclude secrets, personal data, raw files and logs. End this step after the call.");
 }
-const edits = new Set(["write", "apply_patch", "edit"]);
-const shell = new Set(["bash", "pwsh"]);
+const inspection = new Set(["read", "read_image", "glob", "grep"]);
+const edits = new Set([
+    "write",
+    "apply_patch",
+    "edit",
+    "write_file",
+    "edit_file",
+    "patch_file",
+    "create_file",
+    "replace_file_content",
+    "multi_replace_file_content",
+]);
+const shell = new Set([
+    "bash",
+    "pwsh",
+    "sh",
+    "zsh",
+    "cmd",
+    "exec",
+    "run_command",
+    "terminal",
+]);
+export function matchesToolPattern(name, pattern) {
+    if (!pattern.includes("*"))
+        return name === pattern;
+    const parts = pattern.split("*");
+    let pos = 0;
+    for (let i = 0; i < parts.length; i++) {
+        const part = parts[i];
+        if (!part)
+            continue;
+        const found = name.indexOf(part, pos);
+        if (found === -1)
+            return false;
+        if (i === 0 && found !== 0)
+            return false;
+        pos = found + part.length;
+    }
+    const last = parts[parts.length - 1];
+    return last ? name.endsWith(last) : true;
+}
+function matchesAny(name, patterns) {
+    return !!patterns?.some((pattern) => matchesToolPattern(name, pattern));
+}
+export function isInspectionTool(name, extra) {
+    return inspection.has(name) || matchesAny(name, extra);
+}
+export function isEditTool(name, args, extra) {
+    return (edits.has(name) ||
+        (name === "str_replace_editor" &&
+            ["create", "insert", "str_replace"].includes(String(field(args, "command")))) ||
+        matchesAny(name, extra));
+}
+export function isShellTool(name, extra) {
+    return shell.has(name) || matchesAny(name, extra);
+}
 function field(value, key) {
     if (!value || typeof value !== "object")
         return;
@@ -24,22 +78,23 @@ function orderedFields(_key, value) {
         return value;
     return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
-function failure(name, args, result) {
+function failure(name, args, result, patterns) {
     const command = field(args, "command");
     const exit = field(result.value, "exitCode");
     const code = result.error?.info?.code;
     if (code && /ABORT|CANCEL|DENIED|PERMISSION|APPROVAL/.test(code))
         return;
+    const isShell = isShellTool(name, patterns?.shell);
     const status = result.isError
         ? [code, result.error?.message]
-        : shell.has(name) && typeof exit === "number" && exit !== 0
+        : isShell && typeof exit === "number" && exit !== 0
             ? exit
             : undefined;
     if (status === undefined)
         return;
     // Keep a fingerprint only. Neither arguments nor tool output are copied into review requests.
     return createHash("sha256")
-        .update(JSON.stringify([name, shell.has(name) ? command : args, status], orderedFields))
+        .update(JSON.stringify([name, isShell ? command : args, status], orderedFields))
         .digest("hex");
 }
 export class FollowUps {
@@ -59,13 +114,11 @@ export class FollowUps {
             return;
         if (this.options.postReview &&
             !result.isError &&
-            (edits.has(name) ||
-                (name === "str_replace_editor" &&
-                    ["create", "insert", "str_replace"].includes(String(field(args, "command"))))))
+            isEditTool(name, args, this.options.toolPatterns?.edits))
             this.changed = true;
         if (!this.options.onRepeat || this.repeated)
             return;
-        const key = failure(name, args, result);
+        const key = failure(name, args, result, this.options.toolPatterns);
         this.repeated = !!key && key === this.previous;
         this.previous = key;
     }

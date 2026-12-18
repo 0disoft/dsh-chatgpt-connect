@@ -8,7 +8,10 @@ export function Setup({
   disabled,
   selected,
   errorCode,
-}: ConnectionState) {
+  onJump,
+}: ConnectionState & {
+  onJump?: (step: string, root: Element | null) => void;
+}) {
   const checks = report?.checks;
   const ready =
     !!state?.connected && !!state.models.length && state.error !== "STALE";
@@ -102,11 +105,14 @@ export function Setup({
           type="button"
           disabled={disabled}
           onClick={(event) => {
-            const button = event.currentTarget
-              .closest(".cgpc")
-              ?.querySelector<HTMLButtonElement>(
-                `button[data-step="${target}"]`,
-              );
+            const root = event.currentTarget.closest(".cgpc");
+            if (onJump) {
+              onJump(target, root);
+              return;
+            }
+            const button = root?.querySelector<HTMLButtonElement>(
+              `button[data-step="${target}"]`,
+            );
             button?.focus();
             button?.scrollIntoView({ block: "center" });
           }}
