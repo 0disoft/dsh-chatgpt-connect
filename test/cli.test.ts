@@ -12,6 +12,7 @@ import {
 import { ConnectAdapter } from "../src/plugin/index.ts";
 import { Catalog } from "../src/plugin/catalog.ts";
 import { completeView } from "../src/plugin/panel-views.ts";
+import { assertIdle, switchProfile } from "../src/plugin/switch.ts";
 
 function capture(t: import("node:test").TestContext, overrides: CliDeps = {}) {
   const dir = mkdtempSync(join(tmpdir(), "cli-test-"));
@@ -202,6 +203,66 @@ test("opt-in multi-account routing validates extraAccounts and namespaces Connec
       // expected throw
     }
   }, /Unexpected provider route/);
+});
+
+test("assertIdle blocks running extraAccounts agents and switchProfile strips target from extraAccounts", async () => {
+  assert.throws(
+    () =>
+      assertIdle({
+        list: () => [
+          {
+            status: "running",
+            session: {
+              requestContext: () => ({ provider: "chatgpt-connect:work" }),
+            },
+          },
+        ],
+      }),
+    /TASK_ACTIVE/,
+  );
+  let saved: Record<string, unknown> = {
+    mode: "account",
+    extraAccounts: ["work", "lab"],
+  };
+  const entry = {
+    options: {
+      id: "chatgpt-connect",
+      name: "@0disoft/dsh-chatgpt-connect",
+    },
+  };
+  await switchProfile(
+    {
+      entries: () => [entry],
+      edit: async (_e, change) => {
+        saved = change(saved);
+      },
+    },
+    { list: () => [] },
+    new Catalog(),
+    "default",
+    "work",
+  );
+  assert.deepEqual(saved, {
+    mode: "profile",
+    accountId: "work",
+    extraAccounts: ["lab"],
+  });
+  assert.deepEqual(extraSelections(saved, "work"), ["lab"]);
+
+  await switchProfile(
+    {
+      entries: () => [entry],
+      edit: async (_e, change) => {
+        saved = change(saved);
+      },
+    },
+    { list: () => [] },
+    new Catalog(),
+    "work",
+    "lab",
+  );
+  assert.deepEqual(saved, { mode: "profile", accountId: "lab" });
+  assert.deepEqual(extraSelections(saved, "lab"), []);
 });
 
 test("completeView uses cached account_meta on routine refreshes and refreshes inventory when requested", async (t) => {
