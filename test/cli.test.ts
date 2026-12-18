@@ -273,6 +273,9 @@ test("completeView uses cached account_meta on routine refreshes and refreshes i
     rmSync(dir, { recursive: true, force: true });
   });
   prefs.rename("work", "Work");
+  // A single-account status update before any full inventory scan must NOT poison the cache.
+  prefs.saveAccountMeta("work", { connected: true, account: "u***@example.com" });
+  assert.deepEqual(prefs.accountMeta(), []);
   let scans = 0;
   const fakeInventory = async () => {
     scans++;
@@ -295,6 +298,18 @@ test("completeView uses cached account_meta on routine refreshes and refreshes i
   assert.equal(first.accounts?.length, 2);
   assert.equal(first.accounts?.find((a) => a.id === "work")?.alias, "Work");
 
+  // Updating an existing cached row updates its state without changing snapshot updatedAt.
+  const priorUpdated = prefs.accountMeta().find((r) => r.id === "work")?.updatedAt;
+  prefs.saveAccountMeta("work", { connected: false });
+  const afterUpdate = prefs.accountMeta().find((r) => r.id === "work");
+  assert.equal(afterUpdate?.connected, false);
+  assert.equal(afterUpdate?.updatedAt, priorUpdated);
+  prefs.saveAccountMeta("work", {
+    connected: true,
+    account: "u***@example.com",
+    business: true,
+  });
+
   const second = await completeView(
     { ...baseView },
     "work",
@@ -307,6 +322,19 @@ test("completeView uses cached account_meta on routine refreshes and refreshes i
   assert.equal(scans, 1);
   assert.deepEqual(second.accounts, first.accounts);
 
+  // Clearing metadata (e.g. after OAuth add/reconnect or CLI mutation) forces a fresh scan.
+  prefs.clearAccountMeta();
+  await completeView(
+    { ...baseView },
+    "work",
+    true,
+    prefs,
+    false,
+    false,
+    fakeInventory,
+  );
+  assert.equal(scans, 2);
+
   await completeView(
     { ...baseView },
     "work",
@@ -316,5 +344,5 @@ test("completeView uses cached account_meta on routine refreshes and refreshes i
     true,
     fakeInventory,
   );
-  assert.equal(scans, 2);
+  assert.equal(scans, 3);
 });

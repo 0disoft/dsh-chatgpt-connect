@@ -1,5 +1,5 @@
 import { panelViews, completeView } from "./panel-views.ts";
-import { publicCode } from "./errors.ts";
+import { publicCode, recordDiagnostic } from "./errors.ts";
 import type { RevisionFeed } from "./refresh.ts";
 import {
   isUsageAction,
@@ -38,8 +38,16 @@ export function controls(
   key = credential,
   panel?: Panel,
   prefs = preferences(panel?.dir),
+  onAuthChange?: () => void,
 ) {
-  const flow = signIn(auth, key, panel);
+  const flow = signIn(auth, key, panel, () => {
+    try {
+      prefs.clearAccountMeta();
+    } catch (error) {
+      recordDiagnostic("panel.accountMeta", error);
+    }
+    onAuthChange?.();
+  });
   const { view, diagnostic, probe } = panelViews(
     auth,
     catalog,
@@ -52,7 +60,19 @@ export function controls(
   const accounts = panel
     ? accountActions(panel, catalog, prefs, view)
     : undefined;
-  let busy = false;
+  let authBusy = false;
+  let probeBusy = false;
+  let settingsBusy = false;
+  async function runSettings<T>(task: () => Promise<T>): Promise<T> {
+    if (authBusy || settingsBusy || flow.pending)
+      throw new LlmError("Busy", "INVALID_REQUEST");
+    settingsBusy = true;
+    try {
+      return await task();
+    } finally {
+      settingsBusy = false;
+    }
+  }
   async function signOut(op: "logout" | "forget"): Promise<View> {
     let result;
     if (panel) {
@@ -65,7 +85,13 @@ export function controls(
     } else result = await (await manager()).logout(op === "forget");
     catalog.clear();
     if (panel && op === "forget") prefs.forget(panel.id);
-    else if(panel)prefs.setAdvisor(panel.id);
+    else if (panel && !prefs.advisor(panel.id)?.provider)
+      prefs.setAdvisor(panel.id);
+    try {
+      prefs.clearAccountMeta();
+    } catch (error) {
+      recordDiagnostic("panel.accountMeta", error);
+    }
     return {
       connected: false,
       pending: flow.pending,
@@ -121,8 +147,30 @@ export function controls(
       flow.cancel();
       return view();
     }
-    if (busy || flow.pending) throw new LlmError("Busy", "INVALID_REQUEST");
-    busy = true;
+    const isAuth = [
+      "login",
+      "add",
+      "reconnect",
+      "switch",
+      "remove",
+      "logout",
+      "forget",
+    ].includes(command.op);
+    const isProbe =
+      command.op === "test" ||
+      command.op === "test-tool" ||
+      command.op === "doctor";
+    if (
+      flow.pending ||
+      authBusy ||
+      (isAuth && (probeBusy || settingsBusy)) ||
+      (isProbe && probeBusy) ||
+      (!isAuth && !isProbe && settingsBusy)
+    )
+      throw new LlmError("Busy", "INVALID_REQUEST");
+    if (isAuth) authBusy = true;
+    else if (isProbe) probeBusy = true;
+    else settingsBusy = true;
     try {
       flow.reset();
 
@@ -181,12 +229,15 @@ export function controls(
           return invalid();
       }
     } finally {
-      busy = false;
+      if (isAuth) authBusy = false;
+      else if (isProbe) probeBusy = false;
+      else settingsBusy = false;
     }
   }
   return {
     action,
     execute,
+    runSettings,
     dispose: () => {
       flow.cancel();
     },
@@ -222,5 +273,15 @@ export async function dispatch(
   const data = await ui.execute(request, signal);
   if (op !== "status" && op !== "local" && op !== "accounts")
     revisions?.changed();
-  return completeView(data, id, command.list, prefs);
+  const refreshAccounts = [
+    "accounts",
+    "sync",
+    "add",
+    "reconnect",
+    "remove",
+    "switch",
+    "logout",
+    "forget",
+  ].includes(op);
+  return completeView(data, id, command.list, prefs, !!revisions, refreshAccounts);
 }

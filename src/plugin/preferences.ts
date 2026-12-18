@@ -5,9 +5,22 @@ import { defaultUsageDays, utcDay } from "./usage-period.ts";
 import type { RestoreOptions } from "./restore.ts";
 import { snapshot } from "./backup.ts";
 import * as ops from "./operations.ts";
-import { record, report, type Attempt, type RecordingIssue } from "./meter.ts";
+import {
+  hasExpired,
+  prune,
+  record,
+  report,
+  type Attempt,
+  type RecordingIssue,
+} from "./meter.ts";
 import type { DatabaseSync } from "node:sqlite";
-import { lockFailure, transaction, database } from "./database.ts";
+import {
+  accountTables,
+  lockFailure,
+  readTransaction,
+  transaction,
+  database,
+} from "./database.ts";
 import { slotId } from "./vault.ts";
 
 export type ModelOptions = { context?: number; effort?: string };
@@ -15,6 +28,13 @@ export type Preferences = {
   alias: string;
   favorites: string[];
   recent: string[];
+};
+export type AccountMeta = {
+  id: string;
+  connected: boolean;
+  account?: string;
+  business?: boolean;
+  updatedAt: number;
 };
 export type Store = ReturnType<typeof preferences>;
 export function preferences(dir?: string, persistent = false) {
@@ -53,7 +73,7 @@ export function preferences(dir?: string, persistent = false) {
     ops
       .accountingStatement(
         db,
-        "INSERT OR REPLACE INTO prefs(id,alias,favorites,recent) VALUES(?,?,?,?)",
+        "INSERT INTO prefs(id,alias,favorites,recent) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET alias=excluded.alias,favorites=excluded.favorites,recent=excluded.recent",
       )
       .run(
         id,
@@ -93,10 +113,10 @@ export function preferences(dir?: string, persistent = false) {
       ),
     reserveReview: (
       id: string,
-      choice: { model: string; scope: string },
+      choice: { model: string; scope: string; provider?: string },
       used: number,
       now = Date.now(),
-      context?: ReviewContext,
+      context?: ReviewContext & { planLength?: number },
     ) =>
       use((db) =>
         transaction(db, () =>
@@ -114,25 +134,44 @@ export function preferences(dir?: string, persistent = false) {
     advisor: (id: string) =>
       use((db) => {
         const row = db
-          .prepare("SELECT model,scope FROM advisor WHERE id=?")
+          .prepare("SELECT provider,model,scope FROM advisor WHERE id=?")
           .get(slotId(id));
-        if (
-          typeof row?.model === "string" &&
-          typeof row.scope === "string" &&
-          read(db, id).favorites.includes(row.model)
-        )
-          return { model: row.model, scope: row.scope };
+        if (typeof row?.model !== "string" || typeof row.scope !== "string")
+          return;
+        const p =
+          typeof row.provider === "string" && row.provider
+            ? row.provider
+            : "chatgpt-connect";
+        if (p === "chatgpt-connect") {
+          if (read(db, id).favorites.includes(row.model))
+            return { model: row.model, scope: row.scope };
+          return;
+        }
+        return { provider: p, model: row.model, scope: row.scope };
       }),
-    setAdvisor: (id: string, choice?: { model: string; scope: string }) =>
+    setAdvisor: (
+      id: string,
+      choice?: { model: string; scope: string; provider?: string },
+    ) =>
       use((db) =>
         transaction(db, () => {
           slotId(id);
           if (choice) {
-            if (!read(db, id).favorites.includes(choice.model))
-              throw Error("UNKNOWN_MODEL");
+            const p = choice.provider || "chatgpt-connect";
+            if (p === "chatgpt-connect") {
+              if (!read(db, id).favorites.includes(choice.model))
+                throw Error("UNKNOWN_MODEL");
+            } else if (
+              p.length > 64 ||
+              /[\p{Cc}\p{Cf}]/u.test(p) ||
+              !choice.model.trim() ||
+              /[\p{Cc}\p{Cf}]/u.test(choice.model)
+            ) {
+              throw Error("INVALID_REQUEST");
+            }
             db.prepare(
-              "INSERT OR REPLACE INTO advisor(id,model,scope) VALUES(?,?,?)",
-            ).run(id, choice.model, choice.scope);
+              "INSERT OR REPLACE INTO advisor(id,provider,model,scope) VALUES(?,?,?,?)",
+            ).run(id, p, choice.model, choice.scope);
           } else if (
             !db.prepare("DELETE FROM advisor WHERE id=?").run(id).changes
           )
@@ -222,7 +261,7 @@ export function preferences(dir?: string, persistent = false) {
           );
         else
           db.prepare(
-            "INSERT OR REPLACE INTO model_options VALUES(?,?,?,?)",
+            "INSERT OR REPLACE INTO model_options(id,model,cap,effort) VALUES(?,?,?,?)",
           ).run(slotId(id), model, value.context ?? null, value.effort ?? null);
       }),
     record(id: string, model: string, attempt: Attempt, now = Date.now()) {
@@ -238,7 +277,7 @@ export function preferences(dir?: string, persistent = false) {
                   !ops
                     .accountingStatement(
                       db,
-                      "INSERT INTO usage_receipts VALUES(?,?,?,?) ON CONFLICT(id,request) DO NOTHING",
+                      "INSERT INTO usage_receipts(id,request,day,model) VALUES(?,?,?,?) ON CONFLICT(id,request) DO NOTHING",
                     )
                     .run(id, attempt.requestId, utcDay(now), model).changes
                 )
@@ -351,11 +390,18 @@ export function preferences(dir?: string, persistent = false) {
       now = Date.now(),
       detail = true,
     ) =>
-      use((db) =>
-        transaction(db, () =>
-          report(db, slotId(id), days, now, detail, issues.get(id)),
-        ),
-      ),
+      use((db) => {
+        const account = slotId(id);
+        const issue = issues.get(account);
+        if (hasExpired(db, now))
+          return transaction(db, () => {
+            prune(db, now);
+            return report(db, account, days, now, detail, issue);
+          });
+        return readTransaction(db, () =>
+          report(db, account, days, now, detail, issue),
+        );
+      }),
     clearUsage: (id: string) =>
       use((db) => {
         transaction(db, () => {
@@ -390,17 +436,7 @@ export function preferences(dir?: string, persistent = false) {
             .prepare("DELETE FROM prefs WHERE id=?")
             .run(slotId(id)).changes;
           let removedOther = false;
-          for (const table of [
-            "advisor_policy",
-            "advisor_attempt",
-            "advisor",
-            "restore_history",
-            "local_limits",
-            "model_presets",
-            "catalog_history",
-            "model_checks",
-            "usage_daily",
-          ])
+          for (const table of accountTables)
             if (
               db.prepare("DELETE FROM " + table + " WHERE id=?").run(id).changes
             )
@@ -424,6 +460,71 @@ export function preferences(dir?: string, persistent = false) {
         if (id === "") throw Error("ACCOUNT_REMOVED");
         return id as string | undefined;
       }),
+    saveAccountMeta: (
+      id: string,
+      meta: { connected: boolean; account?: string; business?: boolean },
+    ) =>
+      use((db) =>
+        transaction(db, () => {
+          // Only refresh an already-cached inventory row without extending snapshot TTL.
+          db.prepare(
+            "UPDATE account_meta SET connected=?,account=?,business=? WHERE id=?",
+          ).run(
+            Number(meta.connected),
+            meta.account ?? null,
+            meta.business === undefined ? null : Number(meta.business),
+            slotId(id),
+          );
+        }),
+      ),
+    clearAccountMeta: () =>
+      use((db) =>
+        transaction(db, () => {
+          db.prepare("DELETE FROM account_meta").run();
+        }),
+      ),
+    replaceAccountMeta: (
+      rows: {
+        id: string;
+        connected: boolean;
+        account?: string;
+        business?: boolean;
+      }[],
+      now = Date.now(),
+    ) =>
+      use((db) =>
+        transaction(db, () => {
+          db.prepare("DELETE FROM account_meta").run();
+          const insert = db.prepare(
+            "INSERT INTO account_meta(id,connected,account,business,updated_at) VALUES(?,?,?,?,?)",
+          );
+          for (const row of rows)
+            insert.run(
+              slotId(row.id),
+              Number(row.connected),
+              row.account ?? null,
+              row.business === undefined ? null : Number(row.business),
+              now,
+            );
+        }),
+      ),
+    accountMeta: (): AccountMeta[] =>
+      use((db) =>
+        db
+          .prepare(
+            "SELECT id,connected,account,business,updated_at FROM account_meta ORDER BY id",
+          )
+          .all()
+          .map((row) => ({
+            id: String(row.id),
+            connected: Number(row.connected) === 1,
+            ...(typeof row.account === "string" ? { account: row.account } : {}),
+            ...(row.business === null
+              ? {}
+              : { business: Number(row.business) === 1 }),
+            updatedAt: Number(row.updated_at),
+          })),
+      ),
     resetCli: (name: string) =>
       use((db) => {
         db.prepare("DELETE FROM cli WHERE name=?").run(name);
