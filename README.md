@@ -4,11 +4,11 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [简体中文](docs/zh-Hans.md) · [हिन्दी](docs/hi.md) · [Español](docs/es.md) · [Français](docs/fr.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.38.1** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.38.2** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
-Run `dsh-chatgpt-connect compatibility` to identify the installed Harness version or append an exact version to check the matrix offline. The verified version is 0.2.2-rc.5. Installation accepts DSH >=0.2.2-rc.5, including newer prereleases under the Harness version policy. Support for 0.3.0-alpha.1, 0.3.0-rc.1 and 0.3.0-rc.2 is experimental. Unlisted versions remain unverified and must provide the required LLM APIs. See the [release procedure](docs/release.md) for checksum generation and publication gates.
+Run `dsh-chatgpt-connect compatibility` to identify the installed Harness version or append an exact version to check the matrix offline. The verified version is 0.2.2-rc.5. Installation accepts DSH >=0.2.2-rc.5, including newer prereleases under the Harness version policy. Support for 0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2 and 0.3.0-rc.4 is experimental. Unlisted versions remain unverified and must provide the required LLM APIs. See the [release procedure](docs/release.md) for checksum generation and publication gates.
 
 Use a supported DSH version on a local desktop with an unlocked OS keyring. Start with a separate profile. Choose one installation method.
 
@@ -22,7 +22,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.38.1.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.38.2.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Star a model, then select it under **ChatGPT Connect** in chat. The built-in `openai-codex` route uses separate configuration.
@@ -120,7 +120,7 @@ Run **Diagnostics** in settings to check whether the running host provides brows
 
 ### Compatibility policy
 
-The bundle names two tested Harness versions. Keep the existing runtime until the new one passes the same tests. No version exemptions are required. The 0.3 alpha uses authenticated per-browser peers and a different PTC registry. Both versions require a local browser, same-origin POST and an owner session to access account actions.
+Settings require a local owner session. Browser requests must use a same-origin POST. If the desktop app omits Origin, the plugin also checks the desktop bridge marker and the device associated with the authenticated Harness peer. This path has been simulated on 0.3.0-rc.4. Native Windows verification is pending.
 
 Inference allows 90 seconds for response headers, 180 seconds for the first SSE event and 180 seconds between events, up to 20 minutes from dispatch. Harness and diagnostic probes may set shorter deadlines. A valid Retry-After on HTTP 429 or 503 supplies a suggested wait of up to seven days. Check partial output before manually retrying. A disconnected stream cannot finalize a pending tool call.
 
@@ -256,8 +256,8 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 Windows support awaits native CI and desktop validation. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.38.1.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.38.1.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.38.2.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.38.2.tgz"
 ```
 
 Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
@@ -324,7 +324,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.38.1.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.38.2.tgz"
 dsh --profile demo --dump-config
 ```
 

@@ -44,7 +44,7 @@ export function compatibility(service) {
         return "ROUTE_OCCUPIED";
     return "READY";
 }
-export function admitted(connection, req, peer) {
+export function admitted(connection, req, peer, isDesktop) {
     // 0.3 provides a distinct authenticated browser peer to the route itself.
     // 0.2 requires explicit admission against the singleton browser peer.
     if (req.headers.authorization)
@@ -73,7 +73,9 @@ export function admitted(connection, req, peer) {
         !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?$/i.test(req.headers.host) ||
         (req.headers["sec-fetch-site"] !== undefined &&
             req.headers["sec-fetch-site"] !== "same-origin") ||
-        req.headers.origin !== scheme + "://" + req.headers.host ||
+        (req.headers.origin === undefined
+            ? !peer || req.headers["x-chatgpt-desktop"] !== "1" || !isDesktop?.(peer)
+            : req.headers.origin !== scheme + "://" + req.headers.host) ||
         req.headers["x-chatgpt-connect"] !== "1")
         return 403;
     return 200;

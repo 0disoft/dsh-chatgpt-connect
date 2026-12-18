@@ -1,4 +1,4 @@
-import { withPanelDeadline } from "./requests.ts";
+import { settingsFetch, withPanelDeadline } from "./requests.ts";
 import { useState, useEffect } from "react";
 import {
   accountBoundSection,
@@ -55,7 +55,7 @@ function Form({ account, t, run, disabled, pending }: Props) {
   const only = included.join(",");
   async function send(body: Request) {
     return withPanelDeadline("transfer", controller.signal, async (signal) => {
-      const response = await fetch("./chatgpt-connect/settings", {
+      const response = await settingsFetch({
         method: "POST",
         signal,
         cache: "no-store",

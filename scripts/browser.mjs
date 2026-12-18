@@ -77,7 +77,13 @@ try {
       : { channel: "chrome" }),
     headless: true,
   });
+  const desktop = process.env.CGPC_DESKTOP_TEST === "1";
+  const desktopActions = new Set();
   const context = await browser.newContext({
+    ...(desktop && {
+      userAgent:
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Electron/38.0.0 Safari/537.36",
+    }),
     locale: "ko-KR",
     colorScheme: "dark",
     reducedMotion: "reduce",
@@ -140,6 +146,19 @@ try {
     page.getByText(text, { exact: true }).last().waitFor({ state: "visible" });
   await page.goto(url);
   await click("Continue");
+  if (desktop) {
+    // Install after web startup so the real Harness still boots the test page.
+    await page.evaluate(() => {
+      globalThis.dshDesktopBoot = {
+        ready: async () => {},
+        failed: async () => {},
+      };
+    });
+    page.on("response", (response) => {
+      if (response.ok() && response.headers()["x-test-origin-removed"] === "1")
+        desktopActions.add(response.request().headers()["x-connect-action"]);
+    });
+  }
   await click("Account menu");
   await page.getByText("Settings", { exact: true }).first().click();
   await page.getByText("ChatGPT", { exact: true }).first().click();
@@ -416,7 +435,9 @@ try {
   assert.equal(await trigger.inputValue(), "always");
   assert.equal(await preset.inputValue(), "balanced");
   await trigger.selectOption("manual");
-  await limits.getByText("Reviews run only when you use /advise in chat.").waitFor();
+  await limits
+    .getByText("Reviews run only when you use /advise in chat.")
+    .waitFor();
   await trigger.selectOption("smart");
   await limits.getByText("Skip simple edits such as typo fixes.").waitFor();
   await preset.selectOption("architect");
@@ -1035,6 +1056,10 @@ try {
     .waitFor({ state: "hidden" });
   assert.equal(await store.read(), null);
   assert.equal((await primary.read()).revision, "untouched");
+  if (desktop) {
+    for (const op of ["status", "login", "transfer", "logout"])
+      assert.ok(desktopActions.has(op), "Missing desktop response for " + op);
+  }
   console.log(
     "Browser verification passed: login cancellation, localization, account, catalog, search, response, Models footer, logout and reset",
   );

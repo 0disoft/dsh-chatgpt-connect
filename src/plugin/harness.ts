@@ -60,6 +60,7 @@ export function admitted(
   connection: Connection,
   req: IncomingMessage,
   peer?: WebPeer,
+  isDesktop?: (peer: WebPeer) => boolean,
 ) {
   // 0.3 provides a distinct authenticated browser peer to the route itself.
   // 0.2 requires explicit admission against the singleton browser peer.
@@ -93,7 +94,9 @@ export function admitted(
     ) ||
     (req.headers["sec-fetch-site"] !== undefined &&
       req.headers["sec-fetch-site"] !== "same-origin") ||
-    req.headers.origin !== scheme + "://" + req.headers.host ||
+    (req.headers.origin === undefined
+      ? !peer || req.headers["x-chatgpt-desktop"] !== "1" || !isDesktop?.(peer)
+      : req.headers.origin !== scheme + "://" + req.headers.host) ||
     req.headers["x-chatgpt-connect"] !== "1"
   )
     return 403;

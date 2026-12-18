@@ -3,7 +3,7 @@
 | Classification | Harness | Behavior |
 | --- | --- | --- |
 | Verified | 0.2.2-rc.5 | Browser admission through the connection service and the original image byte target |
-| Experimental | 0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2 | Authenticated owner peer, separate image target and hard limit |
+| Experimental | 0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.4 | Authenticated owner peer, separate image target and hard limit |
 | Unverified | Any other version | The compatibility command reports eligibility separately and exits with status 1 for unverified versions. DSH >=0.2.2-rc.5 can load the plugin subject to runtime API checks. |
 | Unsupported | Missing mandatory interfaces | Diagnostic fails or the adapter refuses registration |
 
@@ -68,3 +68,5 @@ Run `node scripts/discover.mjs` to list candidates without installing them. The 
 ### Web transfers (0.32)
 
 The authenticated settings POST accepts a transfer action with an account-bound JSON body. Backup contents are limited to 8 MiB, with 1 KiB of additional framing. No server paths are accepted. Preview fingerprints include the destination revision, settings, selected source, conflict policy and catalog warnings. Apply recomputes the fingerprint inside the SQLite write transaction. The additional restore_history table uses the existing schema marker. Older releases ignore it and cannot clear its contents on account deletion. Clear registrations on the current version before downgrading if needed.
+
+To simulate the desktop bridge on 0.3.0-rc.4, run `CGPC_DESKTOP_TEST=1 npm run test:web` in the isolated test environment. The fixture removes Origin for desktop plugin calls and checks successful status, login, transfer and logout responses. This does not launch the native app.

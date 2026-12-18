@@ -37,6 +37,7 @@ test("offline compatibility CLI handles unlisted versions without loading a host
     "0.3.0-alpha.1",
     "0.3.0-rc.1",
     "0.3.0-rc.2",
+    "0.3.0-rc.4",
     "99.99.99",
   ]) {
     const r = spawnSync(

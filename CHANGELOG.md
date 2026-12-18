@@ -1,5 +1,10 @@
 # Changes
 
+## 0.38.2
+
+- Support settings and transfer requests when the desktop bridge omits Origin and Harness identifies the authenticated local owner as a desktop device. Browser requests still require a matching Origin.
+- Add DSH 0.3.0-rc.4 to the experimental compatibility matrix. Desktop requests were simulated on Linux. Native Windows app verification is pending.
+
 ## 0.38.1
 
 - Group Advisor Mode controls by review timing and budget. Show tips for the selected options and keep examples and usage details collapsed.

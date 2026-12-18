@@ -170,6 +170,34 @@ test("new Harness peers require an active cookie owner, local authority and same
   request.headers.origin = "http://other.example";
   assert.equal(admitted(strict, request, owner), 403);
 });
+test("only host-bound local desktop owners can send settings without Origin", () => {
+  const owner = { principal: { kind: "owner" } };
+  const desktop = (peer: object) => peer === owner;
+  const request = req();
+  request.headers.cookie = "fixture";
+  delete request.headers.origin;
+  const check = () => admitted(connection, request, owner, desktop);
+  assert.equal(check(), 403);
+  request.headers["x-chatgpt-desktop"] = "1";
+  assert.equal(check(), 200);
+  assert.equal(admitted(connection, request), 403);
+  assert.equal(admitted(connection, request, owner), 403);
+  assert.equal(admitted(connection, request, { ...owner }, desktop), 403);
+  assert.equal(
+    admitted(connection, request, { principal: { kind: "user" } }, () => true),
+    403,
+  );
+  for (const origin of ["", "null", "https://other.example"]) {
+    request.headers.origin = origin;
+    assert.equal(check(), 403);
+  }
+  delete request.headers.origin;
+  request.headers["sec-fetch-site"] = "cross-site";
+  assert.equal(check(), 403);
+  delete request.headers["sec-fetch-site"];
+  delete request.headers.cookie;
+  assert.equal(check(), 403);
+});
 test("doctor checks discovery without including account details or inference", async () => {
   const { ui, fetches } = setup();
   const { report } = await ui.action("doctor");

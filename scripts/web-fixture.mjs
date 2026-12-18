@@ -6,6 +6,18 @@ import { resolve } from "node:path";
 export function apply(ctx) {
   assert.match(homedir(), /cgpc-browser-/);
   assert.equal(homedir(), resolve(process.env.DSH_HOME, ".."));
+  if (process.env.CGPC_DESKTOP_TEST === "1") {
+    ctx.on("webserver/request", async (req, res, next) => {
+      if (
+        req.url === "/chatgpt-connect/settings" &&
+        req.headers["x-chatgpt-desktop"] === "1"
+      ) {
+        delete req.headers.origin;
+        res.setHeader("x-test-origin-removed", "1");
+      }
+      await next();
+    });
+  }
   const { publicKey, privateKey } = generateKeyPairSync("rsa", {
     modulusLength: 2048,
   });

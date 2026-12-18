@@ -2,6 +2,7 @@ import { runChecks, type Plan } from "./batch.ts";
 import {
   panelRequests,
   confirmProfile,
+  settingsFetch,
   withPanelDeadline,
 } from "./requests.ts";
 import {
@@ -25,7 +26,7 @@ export async function send<A extends Action>(
   checkContext?: string,
 ): Promise<Reply<A>> {
   return withPanelDeadline(op, owner, async (signal) => {
-    const r = await fetch("./chatgpt-connect/settings", {
+    const r = await settingsFetch({
       method: "POST",
       signal,
       headers: requestHeaders(

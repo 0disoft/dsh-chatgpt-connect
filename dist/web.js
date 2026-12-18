@@ -53,7 +53,16 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences(), 
             async handler(req, res, peer) {
                 res.setHeader("Cache-Control", "no-store");
                 res.setHeader("Content-Type", "application/json; charset=utf-8");
-                const rejection = admitted(ctx.connection, req, peer);
+                const rejection = admitted(ctx.connection, req, peer, (owner) => {
+                    // Desktop transport can omit Origin. Check the host-bound device,
+                    // never a user agent or client header alone.
+                    try {
+                        return ctx.get("deviceHub")?.lookup(owner)?.kind === "desktop";
+                    }
+                    catch {
+                        return false;
+                    }
+                });
                 if (rejection !== 200) {
                     res.writeHead(rejection).end("{}");
                     return;
