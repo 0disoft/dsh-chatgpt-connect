@@ -123,3 +123,159 @@ for (const pending of ["local", "status"] as const) {
     assert.equal(run.mock.callCount(), 3);
   });
 }
+
+test("usePanelSync uses SSE push when state.events is true and falls back to revision long-poll on SSE error", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const tab = Object.assign(new EventTarget(), { hidden: false });
+  Object.defineProperty(globalThis, "document", {
+    value: tab,
+    configurable: true,
+  });
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, "document");
+  });
+  const state = {
+    accountId: "work",
+    connected: true,
+    pending: false,
+    models: [],
+    revision: 1,
+    events: true,
+  };
+  const ops: string[] = [];
+  let sseAttempts = 0;
+  let streamController!: ReadableStreamDefaultController<Uint8Array>;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: string, init: RequestInit) => {
+      const op = new Headers(init.headers).get("x-connect-action");
+      ops.push(op ?? "");
+      if (op === "events") {
+        sseAttempts++;
+        if (sseAttempts === 1) {
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                streamController = controller;
+              },
+            }),
+            { headers: { "content-type": "text/event-stream; charset=utf-8" } },
+          );
+        }
+        return new Response("{}", {
+          status: 503,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (op === "revision") return Response.json(3);
+      return Response.json(state);
+    },
+  );
+  const actions = usePanelActions(
+    () => {},
+    state.accountId,
+    undefined,
+    false,
+    () => {},
+  );
+  usePanelSync(actions, state, true, "", false, "");
+  await flush();
+  assert.deepEqual(ops, ["status"]);
+  t.mock.timers.tick(2000);
+  await flush();
+  assert.ok(ops.includes("events"));
+  streamController.enqueue(
+    new TextEncoder().encode('event: revision\ndata: {"revision":2}\n\n'),
+  );
+  await flush();
+  await flush();
+  assert.ok(ops.includes("local"));
+  streamController.close();
+  await flush();
+  t.mock.timers.tick(2000);
+  await flush();
+  t.mock.timers.tick(2000);
+  await flush();
+  assert.ok(ops.includes("revision"));
+  tab.dispatchEvent(new Event("unmount"));
+});
+
+test("usePanelSync defers SSE revision push arriving during a busy quiet request instead of dropping it", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const tab = Object.assign(new EventTarget(), { hidden: false });
+  Object.defineProperty(globalThis, "document", {
+    value: tab,
+    configurable: true,
+  });
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, "document");
+  });
+  const state = {
+    accountId: "work",
+    connected: true,
+    pending: false,
+    models: [],
+    revision: 1,
+    events: true,
+  };
+  const ops: string[] = [];
+  let streamController!: ReadableStreamDefaultController<Uint8Array>;
+  let statusCount = 0;
+  const heldStatus = Promise.withResolvers<void>();
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: string, init: RequestInit) => {
+      const op = new Headers(init.headers).get("x-connect-action");
+      ops.push(op ?? "");
+      if (op === "events") {
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              streamController = controller;
+            },
+          }),
+          { headers: { "content-type": "text/event-stream; charset=utf-8" } },
+        );
+      }
+      if (op === "status") {
+        statusCount++;
+        if (statusCount === 2) await heldStatus.promise;
+      }
+      return Response.json(state);
+    },
+  );
+  const actions = usePanelActions(
+    () => {},
+    state.accountId,
+    undefined,
+    false,
+    () => {},
+  );
+  usePanelSync(actions, state, true, "", false, "");
+  await flush();
+  t.mock.timers.tick(2000);
+  await flush();
+  assert.ok(ops.includes("events"));
+  // Trigger the 60s periodic status poll so requests.busy becomes true.
+  t.mock.timers.tick(58000);
+  await flush();
+  assert.equal(actions.requests.busy, true);
+  // Push revision 2 via SSE while status is still in flight.
+  streamController.enqueue(
+    new TextEncoder().encode('event: revision\ndata: {"revision":2}\n\n'),
+  );
+  await flush();
+  assert.equal(ops.includes("local"), false);
+  // Complete the in-flight status request, then advance the 250ms retry timer.
+  heldStatus.resolve();
+  await flush();
+  assert.equal(actions.requests.busy, false);
+  t.mock.timers.tick(250);
+  await flush();
+  await flush();
+  assert.ok(ops.includes("local"));
+  streamController.close();
+  tab.dispatchEvent(new Event("unmount"));
+});

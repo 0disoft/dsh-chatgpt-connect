@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { send, type usePanelActions } from "./usePanelActions.ts";
+import { watchEvents } from "./events.ts";
 import type { View } from "../plugin/contract.ts";
 export function usePanelSync(
   { requests, failures, run }: ReturnType<typeof usePanelActions>,
@@ -68,11 +69,11 @@ export function usePanelSync(
     managing,
     error,
   ]);
-  // Check only the registration revision while visible. A change reuses the
-  // loaded catalog without moving its network refresh deadline.
+  // Prefer SSE push when supported by the server; fall back to revision long-poll.
   useEffect(() => {
     const id = state?.accountId,
-      revision = state?.revision;
+      revision = state?.revision,
+      useSse = state?.events === true;
     if (
       !expanded ||
       !active ||
@@ -83,10 +84,27 @@ export function usePanelSync(
     )
       return;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let pendingRev: number | undefined;
     let current: AbortController | undefined;
     let stopped = false;
+    let sseFailed = !useSse;
     function schedule(ms: number) {
       if (!stopped && !document.hidden) timer = setTimeout(poll, ms);
+    }
+    function flushRevision(value: number) {
+      if (stopped || value === revision) return;
+      if (requests.busy) {
+        pendingRev = value;
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(() => {
+          if (pendingRev !== undefined) flushRevision(pendingRev);
+        }, 250);
+        return;
+      }
+      pendingRev = undefined;
+      clearTimeout(retryTimer);
+      void run("local", true);
     }
     async function poll() {
       if (stopped || document.hidden || current) return;
@@ -94,18 +112,25 @@ export function usePanelSync(
       const controller = (current = new AbortController());
       const started = performance.now();
       try {
-        const value = await send(
-          "revision",
-          controller.signal,
-          id,
-          "",
-          "",
-          false,
-          revision,
-        );
-        if (!controller.signal.aborted && !requests.busy && value !== revision)
-          await run("local", true);
+        if (!sseFailed) {
+          await watchEvents(id!, controller.signal, (value) => {
+            if (!controller.signal.aborted) flushRevision(value);
+          });
+        } else {
+          const value = await send(
+            "revision",
+            controller.signal,
+            id,
+            "",
+            "",
+            false,
+            revision,
+          );
+          if (!controller.signal.aborted && !requests.busy && value !== revision)
+            await run("local", true);
+        }
       } catch {
+        if (!controller.signal.aborted && !sseFailed) sseFailed = true;
         // Older servers may also return an immediate revision.
       } finally {
         if (current === controller) {
@@ -116,6 +141,8 @@ export function usePanelSync(
     }
     function visibility() {
       clearTimeout(timer);
+      clearTimeout(retryTimer);
+      pendingRev = undefined;
       current?.abort();
       current = undefined;
       if (!document.hidden) void poll();
@@ -126,6 +153,8 @@ export function usePanelSync(
       stopped = true;
       document.removeEventListener("visibilitychange", visibility);
       clearTimeout(timer);
+      clearTimeout(retryTimer);
+      pendingRev = undefined;
       current?.abort();
     };
   }, [
@@ -135,6 +164,7 @@ export function usePanelSync(
     busy,
     state?.accountId,
     state?.revision,
+    state?.events,
     managing,
   ]);
 }
