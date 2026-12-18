@@ -23,13 +23,15 @@ export function Usage({
     [busy, loading] = useState(false),
     [failed, fail] = useState(false);
   const expanded = useRef(false);
-  const request = useRef<AbortController | null>(null);
+  const readRequest = useRef<AbortController | null>(null);
+  const writeRequest = useRef<AbortController | null>(null);
   const inFlightAction = useRef<string | undefined>(undefined);
   const mutating = useRef(false);
   const format = (n: number) => n.toLocaleString(t.locale);
   const show = (data?: ConnectionState["usage"]) => setStats({ account, data });
   async function load(clear = false, limits?: Budget) {
     const writing = clear || limits !== undefined;
+    if (!writing && mutating.current) return;
     const action = clear
       ? "clear-usage"
       : limits
@@ -37,11 +39,16 @@ export function Usage({
         : expanded.current
           ? "usage"
           : "usage-summary";
-    request.current?.abort();
+    readRequest.current?.abort();
+    if (writing) writeRequest.current?.abort();
     const controller = new AbortController();
-    request.current = controller;
+    if (writing) {
+      writeRequest.current = controller;
+      mutating.current = true;
+    } else {
+      readRequest.current = controller;
+    }
     inFlightAction.current = action;
-    if (writing) mutating.current = true;
     loading(true);
     fail(false);
     try {
@@ -65,27 +72,37 @@ export function Usage({
         fail(true);
       }
     } finally {
-      if (request.current === controller) {
+      if (writing && writeRequest.current === controller) {
+        writeRequest.current = null;
         inFlightAction.current = undefined;
-        if (writing) mutating.current = false;
+        mutating.current = false;
+      } else if (!writing && readRequest.current === controller) {
+        readRequest.current = null;
+        inFlightAction.current = undefined;
       }
       if (!controller.signal.aborted) loading(false);
     }
   }
   useEffect(() => {
-    void load();
+    return () => {
+      readRequest.current?.abort();
+      writeRequest.current?.abort();
+      mutating.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!mutating.current) void load();
     const timer = setInterval(() => {
       if (
         !document.hidden &&
-        !request.current?.signal.aborted &&
+        !readRequest.current?.signal.aborted &&
         !mutating.current
       )
         void load();
     }, 60000);
     return () => {
       clearInterval(timer);
-      request.current?.abort();
-      mutating.current = false;
+      readRequest.current?.abort();
     };
   }, [days, state?.checkedAt, state?.revision]);
   const v = data?.totals;
