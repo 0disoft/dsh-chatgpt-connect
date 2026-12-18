@@ -11,8 +11,9 @@ export function payload(
   options: GenerateOptions,
   model: LlmResolvedModelInfo,
   urls?: ReadonlyMap<string, string>,
+  expectedProvider = provider,
 ) {
-  if (options.provider !== provider || options.model !== model.id)
+  if (options.provider !== expectedProvider || options.model !== model.id)
     throw new LlmError("Incorrect ChatGPT route", "INVALID_REQUEST");
   if (options.stop?.length)
     throw new LlmError("Stop sequences unavailable", "UNSUPPORTED_OPTION");
@@ -70,6 +71,23 @@ export function payload(
           throw new LlmError("Unsupported chat content", "UNSUPPORTED_CONTENT");
         }),
       });
+      continue;
+    }
+    if (
+      msg.role === "user" &&
+      !msg.content.some((b) => b.type === "image") &&
+      msg.content.every((b) => b.type === "text" || b.type === "reasoning")
+    ) {
+      const texts = msg.content.flatMap((b) =>
+        b.type === "text" && b.text ? [b.text] : [],
+      );
+      if (texts.length === 1)
+        input.push({ role: "user", content: texts[0] });
+      else if (texts.length > 1)
+        input.push({
+          role: "user",
+          content: texts.map((text) => ({ type: "input_text", text })),
+        });
       continue;
     }
     for (const b of msg.content) {

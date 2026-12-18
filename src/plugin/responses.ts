@@ -8,6 +8,7 @@ import {
 import type { Catalog } from "./catalog.ts";
 import type { Attempt } from "./meter.ts";
 import { prepareImages } from "./images.ts";
+import { recordDiagnostic } from "./errors.ts";
 import { request } from "./http.ts";
 import { payload } from "./payload.ts";
 import { monitor } from "./timing.ts";
@@ -25,7 +26,14 @@ function isToolResult(item: unknown) {
 export async function* generate(
   catalog: Catalog,
   options: GenerateOptions,
-  prepared?: { scope: string; model: LlmResolvedModelInfo; probe?: boolean },
+  prepared?: {
+    scope: string;
+    model: LlmResolvedModelInfo;
+    probe?: boolean;
+    advisor?: boolean;
+    routeId?: string;
+  },
+  routeId?: string,
 ): AsyncGenerator<StreamChunk> {
   const leave = catalog.enter();
   try {
@@ -46,9 +54,15 @@ export async function* generate(
       model,
       catalog.attachments,
       signal,
+      catalog.imageCache,
     );
     signal.throwIfAborted();
-    const body = payload({ ...options, tools: offered }, model, urls);
+    const body = payload(
+      { ...options, tools: offered },
+      model,
+      urls,
+      prepared?.routeId ?? routeId,
+    );
     // Keep only the ID in the accounting closure during generation.
     const modelId = body.model;
     const withImage = urls.size > 0;
@@ -65,21 +79,25 @@ export async function* generate(
         catalog.onAttempt?.(modelId, {
           mode: prepared?.probe
             ? "probe"
-            : withImage
-              ? toolTurn
-                ? "mixed"
-                : "image"
-              : toolTurn
-                ? "call"
-                : offered.length
-                  ? "tools"
-                  : "text",
+            : prepared?.advisor
+              ? "advisor"
+              : withImage
+                ? toolTurn
+                  ? "mixed"
+                  : "image"
+                : toolTurn
+                  ? "call"
+                  : offered.length
+                    ? "tools"
+                    : "text",
           requestId: randomUUID(),
           outcome,
           tokens,
           ...clock.snapshot(),
         });
-      } catch {}
+      } catch (error) {
+        recordDiagnostic("responses.meter", error);
+      }
     }
     try {
       const res = await request(
