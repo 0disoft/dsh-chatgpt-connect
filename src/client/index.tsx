@@ -1,14 +1,16 @@
 import { AdvisorMenu } from "./AdvisorMenu.tsx";
+import { AdvisorSection } from "./Advisor.tsx";
 import { Transfer } from "./Transfer.tsx";
 import { languages, resolveLocale } from "../plugin/locale.ts";
 import { Setup } from "./Setup.tsx";
 import { Usage } from "./Usage.tsx";
 import { Accounts } from "./Accounts.tsx";
-import type { ComponentType } from "react";
+import { useState, type ComponentType } from "react";
 import { useConnection, type HostLocale } from "./useConnection.ts";
 import { Account } from "./Account.tsx";
 import { Models } from "./Models.tsx";
 import { Diagnostics, Feedback } from "./Diagnostics.tsx";
+import { useStylesheet } from "./styles.ts";
 import manifest from "../../package.json" with { type: "json" };
 import css from "./style.css";
 export const inject = ["slots", "locale"];
@@ -19,6 +21,7 @@ type Slots = {
     component: ComponentType<any>,
   ) => () => void;
 };
+type Tab = "account" | "models" | "advisor" | "usage";
 export function apply(ctx: { slots: Slots; locale?: HostLocale }) {
   function add(name: string, component: ComponentType<any>, options = {}) {
     ctx.slots.inject(name, () =>
@@ -61,25 +64,64 @@ function Panel({
   compact?: boolean;
   host?: HostLocale;
 }) {
-  const connection = useConnection(compact, host);
-  const { t, expanded, expand, disabled, language, preference } = connection;
+  useStylesheet("panel", css);
+  const [tab, setTab] = useState<Tab>("account");
+  const connection = useConnection(compact, host, tab === "usage");
+  const { t, expanded, expand, disabled, language, preference, state, active } =
+    connection;
+  const tabs: [Tab, string][] = [
+    ["account", t("ui.tabAccount")],
+    ["models", t("ui.tabModels")],
+    ["advisor", t("advisor.title")],
+    ["usage", t("ui.tabUsage")],
+  ];
+  function jumpToStep(step: string, root: Element | null) {
+    const targetTab: Tab =
+      step === "doctor"
+        ? "usage"
+        : step === "sync" || step === "test"
+          ? "models"
+          : "account";
+    setTab(targetTab);
+    setTimeout(() => {
+      const button = root?.querySelector<HTMLButtonElement>(
+        `button[data-step="${step}"]`,
+      );
+      button?.focus();
+      button?.scrollIntoView({ block: "center" });
+    }, 0);
+  }
   return (
     <section className="cgpc" lang={t.locale} data-compact={compact}>
-      <style>{css}</style>
       <div className="cg-row">
         <strong>
           ChatGPT Connect{" "}
           <small className="cg-muted">v{manifest.version}</small>
         </strong>
         {compact ? (
-          <button
-            className="cg-link"
-            disabled={disabled}
-            aria-expanded={expanded}
-            onClick={() => expand(!expanded)}
-          >
-            {expanded ? t("ui.collapse") : t("ui.manage")}
-          </button>
+          <div className="cg-actions cg-compact-summary">
+            {state && (
+              <small className="cg-muted">
+                {active
+                  ? [
+                      state.prefs?.alias || state.accountId,
+                      `★ ${state.prefs?.favorites.length ?? 0}`,
+                      state.advisor ? `${t("advisor.title")}: ${state.advisor}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : t("account.disconnected")}
+              </small>
+            )}
+            <button
+              className="cg-link"
+              disabled={disabled}
+              aria-expanded={expanded}
+              onClick={() => expand(!expanded)}
+            >
+              {expanded ? t("ui.collapse") : t("ui.manage")}
+            </button>
+          </div>
         ) : (
           <div className="cg-lang">
             <button
@@ -101,33 +143,71 @@ function Panel({
           </div>
         )}
       </div>
-      {expanded && (
+      {expanded && compact && (
         <>
-          {!compact && <Setup {...connection} />}
           <Account {...connection} />
-          <Accounts key={connection.state?.accountId} {...connection} />
-          {!compact && connection.active && connection.state?.accountId && (
-            <Transfer
-              key={"transfer:" + connection.state.accountId}
-              account={connection.state.accountId}
-              {...connection}
-            />
-          )}
+          <Accounts key={state?.accountId} {...connection} />
           <Feedback {...connection} />
-          {connection.active && connection.state?.accountId && (
-            <Usage
-              key={"usage:" + connection.state.accountId}
-              account={connection.state.accountId}
-              {...connection}
-            />
-          )}
-          <Models
-            key={"models:" + connection.state?.accountId}
-            {...connection}
-          />
-          <Diagnostics {...connection} />
         </>
       )}
+      {expanded && !compact && (
+        <>
+          <Feedback {...connection} />
+          <div className="cg-tabs" role="tablist" aria-label="ChatGPT Connect">
+            {tabs.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                onClick={() => setTab(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {tab === "account" && (
+            <div role="tabpanel" className="cg-tabpanel">
+              <Setup {...connection} onJump={jumpToStep} />
+              <Account {...connection} />
+              <Accounts key={state?.accountId} {...connection} />
+              {active && state?.accountId && (
+                <Transfer
+                  key={"transfer:" + state.accountId}
+                  account={state.accountId}
+                  {...connection}
+                />
+              )}
+            </div>
+          )}
+          {tab === "models" && (
+            <div role="tabpanel" className="cg-tabpanel">
+              <Models key={"models:" + state?.accountId} {...connection} />
+            </div>
+          )}
+          {tab === "advisor" && (
+            <div role="tabpanel" className="cg-tabpanel">
+              <AdvisorSection
+                {...connection}
+                onOpenModels={() => setTab("models")}
+              />
+            </div>
+          )}
+          {tab === "usage" && (
+            <div role="tabpanel" className="cg-tabpanel">
+              {active && state?.accountId && (
+                <Usage
+                  key={"usage:" + state.accountId}
+                  account={state.accountId}
+                  {...connection}
+                />
+              )}
+              <Diagnostics {...connection} />
+            </div>
+          )}
+        </>
+      )}
+      {connection.confirmDialog}
     </section>
   );
 }

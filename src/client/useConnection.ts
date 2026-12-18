@@ -3,10 +3,17 @@ import { transition, initialState } from "./connectionState.ts";
 import { useLanguage, type HostLocale } from "./useLanguage.ts";
 export type { HostLocale } from "./useLanguage.ts";
 import { useModelList } from "./useModelList.ts";
-import { usePanelActions } from "./usePanelActions.ts";
+import { send, usePanelActions } from "./usePanelActions.ts";
 import { usePanelSync } from "./usePanelSync.ts";
-export function useConnection(compact: boolean, host?: HostLocale) {
+import { useConfirm } from "./Confirm.tsx";
+import { defaultUsageDays } from "../plugin/usage-period.ts";
+export function useConnection(
+  compact: boolean,
+  host?: HostLocale,
+  usageTabActive = false,
+) {
   const { t, preference, language } = useLanguage(host);
+  const { ask, dialog: confirmDialog } = useConfirm(t);
   const listKey =
     "dsh-chatgpt-connect.accounts." + (compact ? "footer" : "panel");
   const [expanded, expand] = useState(!compact);
@@ -36,7 +43,10 @@ export function useConnection(compact: boolean, host?: HostLocale) {
       else sessionStorage.removeItem(listKey);
     } catch {}
   }, [managing, listKey]);
-  const manage = (value: boolean) => dispatch({ type: "manage", value });
+  const manage = useCallback(
+    (value: boolean) => dispatch({ type: "manage", value }),
+    [],
+  );
   const filter = useCallback(
     (value: string) => dispatch({ type: "query", value }),
     [],
@@ -67,11 +77,37 @@ export function useConnection(compact: boolean, host?: HostLocale) {
     account: string;
     data?: import("../plugin/meter.ts").UsageReport;
   }>();
+  const accountId = state?.accountId;
+  useEffect(() => {
+    if (compact || !expanded || !active || !accountId || usageTabActive) return;
+    const controller = new AbortController();
+    void send(
+      "usage-summary",
+      controller.signal,
+      accountId,
+      String(defaultUsageDays),
+    )
+      .then((data) => {
+        if (!controller.signal.aborted) setStats({ account: accountId, data });
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [
+    compact,
+    expanded,
+    active,
+    accountId,
+    usageTabActive,
+    state?.checkedAt,
+    state?.revision,
+  ]);
   const usage =
-    active && stats?.account === state?.accountId ? stats?.data : undefined;
+    active && stats?.account === accountId ? stats?.data : undefined;
 
   return {
     t,
+    ask,
+    confirmDialog,
     usage,
     setStats,
     managing,
