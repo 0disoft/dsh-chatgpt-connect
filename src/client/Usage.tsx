@@ -15,6 +15,7 @@ export function Usage({
   usage: data,
   setStats,
   t,
+  ask,
   disabled,
   state,
 }: ConnectionState & { account: string }) {
@@ -23,35 +24,51 @@ export function Usage({
     [failed, fail] = useState(false);
   const expanded = useRef(false);
   const request = useRef<AbortController | null>(null);
+  const inFlightAction = useRef<string | undefined>(undefined);
+  const mutating = useRef(false);
   const format = (n: number) => n.toLocaleString(t.locale);
   const show = (data?: ConnectionState["usage"]) => setStats({ account, data });
   async function load(clear = false, limits?: Budget) {
+    const writing = clear || limits !== undefined;
+    const action = clear
+      ? "clear-usage"
+      : limits
+        ? "budget"
+        : expanded.current
+          ? "usage"
+          : "usage-summary";
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
+    inFlightAction.current = action;
+    if (writing) mutating.current = true;
     loading(true);
     fail(false);
     try {
       const result = await send(
-        clear
-          ? "clear-usage"
-          : limits
-            ? "budget"
-            : expanded.current
-              ? "usage"
-              : "usage-summary",
+        action,
         controller.signal,
         account,
         String(days),
         limits ? JSON.stringify(limits) : "",
       );
-      if (!controller.signal.aborted) show(result);
+      if (!controller.signal.aborted) {
+        if (action === "usage-summary" && expanded.current) {
+          void load();
+          return;
+        }
+        show(result);
+      }
     } catch {
       if (!controller.signal.aborted) {
         show(undefined);
         fail(true);
       }
     } finally {
+      if (request.current === controller) {
+        inFlightAction.current = undefined;
+        if (writing) mutating.current = false;
+      }
       if (!controller.signal.aborted) loading(false);
     }
   }
@@ -61,16 +78,16 @@ export function Usage({
       if (
         !document.hidden &&
         !request.current?.signal.aborted &&
-        !clearing.current
+        !mutating.current
       )
         void load();
     }, 60000);
     return () => {
       clearInterval(timer);
       request.current?.abort();
+      mutating.current = false;
     };
   }, [days, state?.checkedAt, state?.revision]);
-  const clearing = useRef(false);
   const v = data?.totals;
   const max = Math.max(1, ...(data?.daily.map((d) => d.total) ?? []));
   return (
@@ -97,7 +114,11 @@ export function Usage({
         className="cg-card cg-usage"
         onToggle={(e) => {
           expanded.current = e.currentTarget.open;
-          if (expanded.current && !data?.detail && !clearing.current)
+          if (
+            expanded.current &&
+            (!data?.detail || inFlightAction.current === "usage-summary") &&
+            !mutating.current
+          )
             void load();
         }}
       >
@@ -214,6 +235,17 @@ export function Usage({
                   {t("setup.failed")} {v.failed} · {t("statistics.cancelled")}{" "}
                   {v.cancelled} · {t("usage.limited")} {v.limited}
                 </p>
+                {(data.advisorUsage.requests > 0 ||
+                  data.advisorUsage.calls > 0) && (
+                  <p className="cg-muted">
+                    {t("usage.mainChat")}: {format(data.advisorUsage.mainRequests)}{" "}
+                    {t("statistics.requests")} ·{" "}
+                    {format(data.advisorUsage.mainTokens)} {t("statistics.tokens")}{" "}
+                    | {t("advisor.title")}: {format(data.advisorUsage.calls)}{" "}
+                    {t("statistics.requests")} ·{" "}
+                    {format(data.advisorUsage.tokens)} {t("statistics.tokens")}
+                  </p>
+                )}
                 {days > 1 && (
                   <details>
                     <summary>{t("usage.daily")}</summary>
@@ -241,13 +273,8 @@ export function Usage({
                 className="cg-link"
                 disabled={busy || disabled}
                 onClick={async () => {
-                  if (!confirm(t("usage.confirmClear"))) return;
-                  clearing.current = true;
-                  try {
-                    await load(true);
-                  } finally {
-                    clearing.current = false;
-                  }
+                  if (!(await ask(t("usage.confirmClear")))) return;
+                  await load(true);
                 }}
               >
                 {t("usage.clear")}
