@@ -1,5 +1,10 @@
 # Changes
 
+## 0.38.1
+
+- Group Advisor Mode controls by review timing and budget. Show tips for the selected options and keep examples and usage details collapsed.
+- Clarify daily limits and distinguish successful reviews from a success rate in all six languages.
+
 ## 0.38.0
 
 - Choose a starred reviewer or turn off Advisor Mode directly from the composer menu alongside Model and Effort. DeepSeek stays in charge of the task.

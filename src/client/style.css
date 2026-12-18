@@ -479,6 +479,68 @@
   overflow-wrap: anywhere;
 }
 
+.cgpc .cg-advisor > summary {
+  font-size: 14px;
+  margin-top: 12px;
+}
+.cgpc .cg-review-today {
+  display: inline-block;
+  margin-inline-start: 6px;
+  font-size: 12px;
+  opacity: 0.76;
+  font-variant-numeric: tabular-nums;
+}
+.cgpc .cg-advisor .cg-review-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 14px 0 0;
+}
+.cgpc .cg-review-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  align-items: end;
+  gap: 10px;
+}
+.cgpc .cg-review-form label {
+  font-size: 13px;
+}
+.cgpc .cg-review-form select,
+.cgpc .cg-review-form input[type="number"] {
+  width: 100%;
+  box-sizing: border-box;
+}
+.cgpc .cg-review-budget,
+.cgpc .cg-review-extras {
+  display: grid;
+  gap: 6px;
+}
+.cgpc .cg-review-budget {
+  border-top: 1px solid #8884;
+  padding-top: 12px;
+}
+.cgpc .cg-review-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cgpc .cg-review-save button {
+  padding-inline: 22px;
+}
+.cgpc .cg-review-help {
+  font-size: 13px;
+}
+.cgpc .cg-review-help p {
+  margin-top: 6px;
+}
+.cgpc .cg-review-help summary,
+.cgpc .cg-review-stats > summary {
+  font-size: 13px;
+  margin: 0;
+  padding: 6px 0;
+}
 .cgpc .cg-advisor .cg-extra {
   display: flex;
   align-items: center;

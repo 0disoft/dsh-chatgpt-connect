@@ -73,7 +73,13 @@ export function Models({
                   ))}
               </select>
             </label>
-            <p className="cg-muted">{t("advisor.hint")}</p>
+            {!state.advisor && (
+              <p className="cg-muted">
+                {state.prefs?.favorites.length
+                  ? t("advisor.chooseMenu")
+                  : t("advisor.hint")}
+              </p>
+            )}
             <AdvisorLimits t={t} state={state} run={run} disabled={disabled} />
           </section>
           <div className="cg-row">

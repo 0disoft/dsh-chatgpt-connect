@@ -19,9 +19,17 @@ export default {
 
   "advisor.postReview": "完成前审核代码修改",
   "advisor.onRepeat": "连续两次出现相同错误时咨询",
-  "advisor.extraHelp":
-    "仅适用于自动审核。每个选项需增加一次每轮尝试次数，最多三次。DeepSeek 可能向 OpenAI 发送脱敏代码片段或错误摘要。仍受每日限额限制。",
+  "advisor.extraHelp": "自动审查时可能向 OpenAI 发送代码片段或错误摘要。",
 
+  "advisor.smartHint": "跳过修正错别字等简单任务。",
+  "advisor.manualHint": "仅在聊天中使用 /advise 时审查。",
+  "advisor.minimum": "所选选项每轮至少需要 {n} 次尝试。",
+  "advisor.dailyCalls": "每日请求数",
+  "advisor.dailyTokens": "每日令牌预算",
+  "advisor.daily": "每日限额在 UTC 00:00 重置。设为 0 表示不限。",
+  "advisor.help": "示例和限额规则",
+  "advisor.stats": "今天和最近 7 天的用量",
+  "advisor.success": "成功",
   "advisor.trigger": "审核时机",
   "advisor.always": "实施前始终审核",
   "advisor.smart": "智能",
@@ -32,16 +40,14 @@ export default {
   "advisor.reviewer": "代码审查",
   "advisor.performance": "性能",
   "advisor.devil": "质疑假设",
-  "advisor.routing":
-    "智能模式会跳过纠正错别字等简短修改。仅手动模式通过 /advise 请求审核。使用 /advise architect 加上问题即可进行只读设计评审。",
+  "advisor.routing": "输入「/advise architect 审查登录流程」即可获取设计建议，不会更改代码。",
 
   "advisor.limits": "顾问预算与用量",
   "advisor.turn": "每轮最多尝试次数",
   "advisor.failure": "审核失败或达到限额时",
   "advisor.block": "停止实施",
   "advisor.solo": "由 DeepSeek 独立继续",
-  "advisor.rules":
-    "每日限额于 UTC 零点重置，0 表示不限。按已报告的输入和输出令牌总数计算，最后一次请求可能超出预算。选择停止实施后，若仍有尝试次数，可以重新提交修改后的方案。",
+  "advisor.rules": "输入和输出令牌合并计数。最后一次请求可能超出限额，之后的请求将被阻止。审查失败后，若仍有尝试次数，可再次提交修改后的计划。",
 
   "advisor.setupMenu": "在设置 → ChatGPT 中连接账户并收藏顾问模型。",
   "advisor.selectMain": "请选择 DeepSeek 作为主模型以获取建议。",
@@ -49,8 +55,7 @@ export default {
   "advisor.chooseMenu": "DeepSeek 主导，所选 GPT 提供建议。",
   "advisor.title": "顾问模式",
   "advisor.off": "关闭",
-  "advisor.hint":
-    "DeepSeek 负责设计和实现。顾问在修改前审查方案。请先在下方收藏模型。",
+  "advisor.hint": "点击下方模型旁的 ☆ 添加顾问。",
   "advisor.confirm":
     "要为使用此账号配置的所有配置文件启用吗？DeepSeek 编写的方案将发送给 OpenAI，可能包含任务详情或代码，并消耗套餐额度。",
 

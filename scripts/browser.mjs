@@ -393,7 +393,12 @@ try {
   );
   assert.equal(preferences(dir).advisor("work").model, "gpt-6.3-sol");
   const limits = page.locator(".cg-advisor");
-  await limits.locator("summary").click();
+  await limits.locator(":scope > summary").click();
+  const reviewHelp = limits.locator(".cg-review-help");
+  assert.ok(!(await reviewHelp.evaluate((node) => node.open)));
+  await reviewHelp.locator("summary").click();
+  await reviewHelp.getByText(/advise architect/).waitFor();
+  await reviewHelp.locator("summary").click();
   const attempts = limits.getByLabel("Attempts per turn");
   const after = limits.getByLabel("Review changes before finishing");
   const repeat = limits.getByLabel("Ask after two matching failures");
@@ -402,6 +407,7 @@ try {
   await repeat.check();
   assert.equal(await attempts.getAttribute("min"), "3");
   assert.equal(await attempts.inputValue(), "1");
+  await limits.getByText(/at least 3 attempts/).waitFor();
   await attempts.fill("3");
   await limits.getByLabel("Daily requests").fill("5");
   await limits.getByLabel("Daily tokens budget").fill("12000");
@@ -409,7 +415,10 @@ try {
   const preset = limits.getByLabel("Review focus");
   assert.equal(await trigger.inputValue(), "always");
   assert.equal(await preset.inputValue(), "balanced");
+  await trigger.selectOption("manual");
+  await limits.getByText("Reviews run only when you use /advise in chat.").waitFor();
   await trigger.selectOption("smart");
+  await limits.getByText("Skip simple edits such as typo fixes.").waitFor();
   await preset.selectOption("architect");
   await limits.locator('select[name="failure"]').selectOption("solo");
   await limits.getByRole("button", { name: "Save" }).click();
