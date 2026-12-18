@@ -1,15 +1,77 @@
 import { useState } from "react";
 import type { ConnectionState } from "./useConnection.ts";
 import type { View } from "../plugin/contract.ts";
-import { weekDays } from "../plugin/usage-period.ts";
+import type { PairRoi } from "../plugin/advisor-history.ts";
+import { retentionDays, weekDays } from "../plugin/usage-period.ts";
+
+function csvCell(value: string | number | null) {
+  const s = value === null ? "" : String(value);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function roiCsv(rows: PairRoi[]) {
+  const header = [
+    "main",
+    "advisor",
+    "calls",
+    "success",
+    "applied",
+    "partial",
+    "declined",
+    "unchanged",
+    "unknown",
+    "adoption_pct",
+    "avg_elapsed_ms",
+    "total_tokens",
+    "avg_tokens",
+  ];
+  return (
+    [
+      header.join(","),
+      ...rows.map((r) =>
+        [
+          r.main,
+          r.advisor,
+          r.calls,
+          r.success,
+          r.applied,
+          r.partial,
+          r.declined,
+          r.unchanged,
+          r.unknown,
+          r.adoptionPct,
+          r.avgElapsedMs,
+          r.totalTokens,
+          r.avgTokens,
+        ]
+          .map(csvCell)
+          .join(","),
+      ),
+    ].join("\n") + "\n"
+  );
+}
+
+function downloadBlob(filename: string, text: string, type: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 
 type Props = Pick<ConnectionState, "t" | "disabled" | "run"> & {
   history: NonNullable<View["advisorReport"]>["history"];
 };
 export function AdvisorHistory({ t, disabled, run, history }: Props) {
   const [filter, setFilter] = useState("");
+  const [roiDays, setRoiDays] = useState<7 | 30>(() =>
+    history.byPair.length > 0 ? 7 : 30,
+  );
   const { recent } = history;
   const counts = history.byStage[filter] ?? history.counts;
+  const hasAnyPairs =
+    history.byPair.length > 0 || history.byPair30d.length > 0;
+  const pairs = roiDays === 30 ? history.byPair30d : history.byPair;
   if (!recent.length) return null;
   const stages: Record<string, string> = {
     plan: t("history.plan"),
@@ -56,6 +118,90 @@ export function AdvisorHistory({ t, disabled, run, history }: Props) {
           {t("history.unknown")} {counts.unknown}
         </span>
       </div>
+      {hasAnyPairs && (
+        <details className="cg-tune">
+          <summary>{t("history.roi")}</summary>
+          <div className="cg-row">
+            <div className="cg-lang">
+              <button
+                type="button"
+                aria-pressed={roiDays === 7}
+                onClick={() => setRoiDays(7)}
+              >
+                {t("usage.days", weekDays)}
+              </button>
+              <button
+                type="button"
+                aria-pressed={roiDays === 30}
+                onClick={() => setRoiDays(30)}
+              >
+                {t("usage.days", retentionDays)}
+              </button>
+            </div>
+            <div className="cg-actions">
+              <button
+                type="button"
+                className="cg-link"
+                disabled={!pairs.length}
+                onClick={() =>
+                  downloadBlob(
+                    `advisor-roi-${roiDays}d.csv`,
+                    roiCsv(pairs),
+                    "text/csv;charset=utf-8",
+                  )
+                }
+              >
+                {t("statistics.export", "CSV")}
+              </button>
+              <button
+                type="button"
+                className="cg-link"
+                disabled={!pairs.length}
+                onClick={() =>
+                  downloadBlob(
+                    `advisor-roi-${roiDays}d.json`,
+                    JSON.stringify(pairs, null, 2),
+                    "application/json",
+                  )
+                }
+              >
+                {t("statistics.export", "JSON")}
+              </button>
+            </div>
+          </div>
+          {!pairs.length && <p>{t("usage.empty")}</p>}
+          {pairs.map((pair) => (
+            <div key={pair.main + "->" + pair.advisor} className="cg-compare">
+              <div className="cg-row">
+                <strong>
+                  {pair.main} → {pair.advisor}
+                </strong>
+                <span>
+                  {t("usage.requests")} {pair.calls.toLocaleString(t.locale)} ·{" "}
+                  {t("history.rate")}{" "}
+                  {pair.adoptionPct === null ? "—" : `${pair.adoptionPct}%`}
+                </span>
+              </div>
+              <div className="cg-row">
+                <span>
+                  {t("usage.duration")}{" "}
+                  {pair.avgElapsedMs === null
+                    ? "—"
+                    : `${pair.avgElapsedMs.toLocaleString(t.locale)} ms`}
+                </span>
+                <span>
+                  {t("history.avgTokens")}{" "}
+                  {pair.avgTokens === null
+                    ? "—"
+                    : pair.avgTokens.toLocaleString(t.locale)}{" "}
+                  ({pair.totalTokens.toLocaleString(t.locale)}{" "}
+                  {t("statistics.tokens")})
+                </span>
+              </div>
+            </div>
+          ))}
+        </details>
+      )}
       <label>
         {t("history.latest")}
         <select
