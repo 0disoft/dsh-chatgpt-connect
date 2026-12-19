@@ -1,4 +1,15 @@
 import { LlmError } from "@deepseek-ai/dsh-llm";
+import { recordDiagnostic } from "./errors.js";
+export const terminalAuthCodes = new Set([
+    "LOGIN_REQUIRED",
+    "VAULT_INVALID",
+    "SESSION_CHANGED",
+    "ACCOUNT_REMOVED",
+]);
+const credentialErrors = new WeakMap();
+export function credentialErrorCode(error) {
+    return error instanceof Error ? credentialErrors.get(error) : undefined;
+}
 // One observer can leave without interrupting a rotation or other subscribers.
 export function observe(task, signal) {
     if (!signal)
@@ -44,10 +55,13 @@ export class CatalogSession {
         if (this.reading)
             return this.reading;
         const task = this.source()
-            .catch(() => {
-            if (this.reading === task)
+            .catch((error) => {
+            const code = recordDiagnostic("catalog.credentials", error, "AUTH");
+            if (terminalAuthCodes.has(code) && this.reading === task)
                 this.onFailure();
-            throw new LlmError("ChatGPT session unavailable", "AUTH");
+            const wrapped = new LlmError(code, code === "TIMEOUT" || code === "TRANSPORT" ? code : "AUTH");
+            credentialErrors.set(wrapped, code);
+            throw wrapped;
         })
             .finally(() => {
             if (this.reading === task)
@@ -66,7 +80,13 @@ export class CatalogSession {
             return null;
         let rotation = this.rotation;
         if (!rotation || rotation.rejected.access !== rejected.access) {
-            rotation = { rejected, result: this.source(rejected).catch(() => null) };
+            rotation = {
+                rejected,
+                result: this.source(rejected).catch((error) => {
+                    recordDiagnostic("catalog.rotate", error);
+                    return null;
+                }),
+            };
             this.rotation = rotation;
         }
         try {

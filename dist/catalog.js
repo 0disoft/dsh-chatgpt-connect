@@ -6,7 +6,7 @@ export { request } from "./http.js";
 import { registration } from "./registry.js";
 import { attachmentService, provider } from "./harness.js";
 export { provider };
-import { CatalogSession, observe, } from "./catalog-session.js";
+import { CatalogSession, credentialErrorCode, observe, terminalAuthCodes, } from "./catalog-session.js";
 import { CatalogCache } from "./catalog-cache.js";
 import { projectModels } from "./catalog-projection.js";
 import { fetchModels } from "./catalog-source.js";
@@ -225,6 +225,12 @@ export class Catalog {
         catch (error) {
             signal.throwIfAborted();
             if (version === this.identity.generation && error instanceof LlmError) {
+                const credCode = credentialErrorCode(error);
+                if (credCode) {
+                    if (terminalAuthCodes.has(credCode))
+                        this.clear();
+                    throw error;
+                }
                 if (error.code === "AUTH")
                     this.clear();
                 if (this.cache.models &&

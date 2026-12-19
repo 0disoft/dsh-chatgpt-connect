@@ -207,3 +207,32 @@ test("cancelling a 401 waiter releases the profile without duplicating rotation"
     await cancelled;
   }
 });
+
+test("transient credential refresh failure preserves catalog cache and error code without clearing session", async () => {
+  let failRefresh = false;
+  let calls = 0;
+  const c = new Catalog(
+    async () => {
+      calls++;
+      if (failRefresh) throw Error("REFRESH_FAILED");
+      return expired;
+    },
+    async () => visible(),
+  );
+  const initial = await c.snapshot(true);
+  assert.equal(initial.models.length, 1);
+  failRefresh = true;
+  await assert.rejects(
+    c.snapshot(true),
+    (error: unknown) => {
+      assert.ok(error instanceof LlmError);
+      assert.equal(error.message, "REFRESH_FAILED");
+      return true;
+    },
+  );
+  // Cached models remain available when credential refresh fails transiently.
+  failRefresh = false;
+  const recovered = await c.snapshot(false);
+  assert.equal(recovered.models.length, 1);
+  assert.ok(calls >= 2);
+});

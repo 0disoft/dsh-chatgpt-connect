@@ -12,6 +12,7 @@ import { inspectHarness, supported } from "./harness.ts";
 import { moduleVersion } from "./platform.ts";
 import type { AuthorizationService } from "@deepseek-ai/dsh-authorization";
 import { checkModel } from "./check.ts";
+import { credentialErrorCode, terminalAuthCodes } from "./catalog-session.ts";
 import { publicCode, recordDiagnostic, retrySeconds } from "./errors.ts";
 import { diagnose } from "./doctor.ts";
 
@@ -91,8 +92,27 @@ export function panelViews(
     } catch (error) {
       if (signal?.aborted) throw error;
       applyAdvisor();
-      const session = await manager();
-      const status = await session.status();
+      const credCode = credentialErrorCode(error);
+      if (credCode) {
+        return {
+          ...base,
+          connected: !terminalAuthCodes.has(credCode),
+          error: credCode,
+          retrySeconds: retrySeconds(error),
+        };
+      }
+      let status;
+      let session;
+      try {
+        session = await manager();
+        status = await session.status();
+      } catch (statusError) {
+        return {
+          ...base,
+          error: publicCode(statusError),
+          retrySeconds: retrySeconds(statusError),
+        };
+      }
       if (!status.connected) {
         const registered = await session.registered();
         if (registered) recordMeta({ connected: false });

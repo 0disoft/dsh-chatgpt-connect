@@ -11,7 +11,9 @@ export { provider };
 
 import {
   CatalogSession,
+  credentialErrorCode,
   observe,
+  terminalAuthCodes,
   type Session,
   type Source,
 } from "./catalog-session.ts";
@@ -254,6 +256,11 @@ export class Catalog {
     } catch (error) {
       signal.throwIfAborted();
       if (version === this.identity.generation && error instanceof LlmError) {
+        const credCode = credentialErrorCode(error);
+        if (credCode) {
+          if (terminalAuthCodes.has(credCode)) this.clear();
+          throw error;
+        }
         if (error.code === "AUTH") this.clear();
         if (
           this.cache.models &&

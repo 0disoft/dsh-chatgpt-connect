@@ -8,6 +8,7 @@ import * as runtime from "@deepseek-ai/dsh-llm";
 import { inspectHarness, supported } from "./harness.js";
 import { moduleVersion } from "./platform.js";
 import { checkModel } from "./check.js";
+import { credentialErrorCode, terminalAuthCodes } from "./catalog-session.js";
 import { publicCode, recordDiagnostic, retrySeconds } from "./errors.js";
 import { diagnose } from "./doctor.js";
 export function panelViews(auth, catalog, manager, registered, flow, prefs, panel) {
@@ -80,8 +81,28 @@ export function panelViews(auth, catalog, manager, registered, flow, prefs, pane
             if (signal?.aborted)
                 throw error;
             applyAdvisor();
-            const session = await manager();
-            const status = await session.status();
+            const credCode = credentialErrorCode(error);
+            if (credCode) {
+                return {
+                    ...base,
+                    connected: !terminalAuthCodes.has(credCode),
+                    error: credCode,
+                    retrySeconds: retrySeconds(error),
+                };
+            }
+            let status;
+            let session;
+            try {
+                session = await manager();
+                status = await session.status();
+            }
+            catch (statusError) {
+                return {
+                    ...base,
+                    error: publicCode(statusError),
+                    retrySeconds: retrySeconds(statusError),
+                };
+            }
             if (!status.connected) {
                 const registered = await session.registered();
                 if (registered)

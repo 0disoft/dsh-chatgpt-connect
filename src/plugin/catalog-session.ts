@@ -1,4 +1,16 @@
 import { LlmError } from "@deepseek-ai/dsh-llm";
+import { recordDiagnostic, type PublicCode } from "./errors.ts";
+
+export const terminalAuthCodes: ReadonlySet<PublicCode> = new Set([
+  "LOGIN_REQUIRED",
+  "VAULT_INVALID",
+  "SESSION_CHANGED",
+  "ACCOUNT_REMOVED",
+]);
+const credentialErrors = new WeakMap<Error, PublicCode>();
+export function credentialErrorCode(error: unknown): PublicCode | undefined {
+  return error instanceof Error ? credentialErrors.get(error) : undefined;
+}
 export type Session = {
   scope: string;
   access: string;
@@ -51,9 +63,16 @@ export class CatalogSession {
   credentials() {
     if (this.reading) return this.reading;
     const task = this.source()
-      .catch(() => {
-        if (this.reading === task) this.onFailure();
-        throw new LlmError("ChatGPT session unavailable", "AUTH");
+      .catch((error) => {
+        const code = recordDiagnostic("catalog.credentials", error, "AUTH");
+        if (terminalAuthCodes.has(code) && this.reading === task)
+          this.onFailure();
+        const wrapped = new LlmError(
+          code,
+          code === "TIMEOUT" || code === "TRANSPORT" ? code : "AUTH",
+        );
+        credentialErrors.set(wrapped, code);
+        throw wrapped;
       })
       .finally(() => {
         if (this.reading === task) this.reading = undefined;
@@ -70,7 +89,13 @@ export class CatalogSession {
     if (this.scope !== rejected.scope) return null;
     let rotation = this.rotation;
     if (!rotation || rotation.rejected.access !== rejected.access) {
-      rotation = { rejected, result: this.source(rejected).catch(() => null) };
+      rotation = {
+        rejected,
+        result: this.source(rejected).catch((error) => {
+          recordDiagnostic("catalog.rotate", error);
+          return null;
+        }),
+      };
       this.rotation = rotation;
     }
     try {
