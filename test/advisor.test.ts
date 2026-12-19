@@ -1224,3 +1224,71 @@ test("aborting during external advisor resolveModelInfo never calls prepareCall 
   assert.equal(prepareCalled, false);
   assert.equal(streamCalled, false);
 });
+
+test("aborting mid-stream during external advisor stream rejects instead of succeeding", async (t) => {
+  const { prefs, catalog } = fixture(t);
+  prefs.setAdvisor("work", {
+    provider: "google",
+    model: "gemini-2.5-pro",
+    scope: "host:google",
+  });
+  const ac = new AbortController();
+  const llm: AdvisorLlm = {
+    listProviders: () => [{ id: "google", name: "Google" }],
+    listModels: async () => [
+      { provider: "google", id: "gemini-2.5-pro", name: "Gemini 2.5 Pro" },
+    ],
+    stream: async function* () {
+      yield { type: "text-delta", index: 0, text: "Partial " };
+      ac.abort(Error("aborted mid-stream"));
+      yield { type: "text-delta", index: 0, text: "feedback" };
+      yield { type: "finish", reason: { kind: "stop" } };
+    },
+  };
+  let advice: Parameters<AdvisorHost["tools"]["register"]>[0] | undefined;
+  let preStep: Listener<"agent/pre-step"> | undefined;
+  registerAdvisor(
+    {
+      tools: {
+        register(tool) {
+          if (tool.name === "request_advice") advice = tool;
+        },
+      },
+      on(...[event, listener]: Registration) {
+        if (event === "agent/pre-step") preStep = listener;
+      },
+    },
+    prefs,
+    "work",
+    catalog,
+    undefined,
+    llm,
+  );
+  assert.ok(advice && preStep);
+  const agent = { session: { header: {} } };
+  await preStep(
+    {
+      agent,
+      signal: ac.signal,
+      turn: 1,
+      step: 1,
+      modelSelection: { provider: "deepseek-account", model: "v3" },
+    },
+    async () => ({
+      kind: "enter",
+      messages: [
+        createUserMessage({
+          source: { kind: "user" },
+          content: [{ type: "text", text: "Review design" }],
+        }),
+      ],
+    }),
+  );
+  await assert.rejects(
+    advice.execute(
+      { plan: "Plan" },
+      { agent, signal: ac.signal, name: advice.name },
+    ),
+    /aborted mid-stream/,
+  );
+});

@@ -617,3 +617,125 @@ test("SSE events stream closes on revisions.close() and handles pre-stream sampl
   await running;
   assert.equal(liveRes.res.writableEnded, true);
 });
+
+test("SSE events stream cleans up on res.write() error, socket error event, and 16-subscriber cap", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "sse-err-"));
+  const prefs = preferences(dir, true);
+  t.after(() => {
+    prefs.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  let handler!: (
+    req: IncomingMessage,
+    res: ServerResponse,
+  ) => Promise<void>;
+  let rev = 1;
+  const revisions = new RevisionFeed(() => rev, "work");
+  let cleanup: (() => void) | undefined;
+  mount(
+    {
+      authorization: dummyAuth as any,
+      get: () => undefined,
+      connection,
+      webServer: {
+        register(route) {
+          handler = route.handler;
+          return () => {};
+        },
+      },
+      effect(fn) {
+        cleanup = fn();
+      },
+    },
+    new Catalog(),
+    {
+      accountId: "work",
+      credential,
+      manager: async () =>
+        ({
+          status: async () => ({ connected: false }),
+          registered: async () => false,
+        }) as any,
+      session: async () => null,
+    },
+    () => true,
+    prefs,
+    revisions,
+  );
+  t.after(() => {
+    revisions.close();
+    cleanup?.();
+  });
+
+  function makeRes(throwOnWrite?: boolean) {
+    const emitter = new EventEmitter();
+    const writes: string[] = [];
+    let status = 200;
+    const res = Object.assign(emitter, {
+      destroyed: false,
+      headersSent: false,
+      writableEnded: false,
+      setHeader() {},
+      writeHead(code: number) {
+        if (res.headersSent) throw Error("ERR_HTTP_HEADERS_SENT");
+        res.headersSent = true;
+        status = code;
+        return res;
+      },
+      write(chunk: string) {
+        if (throwOnWrite) throw Error("ERR_STREAM_DESTROYED");
+        writes.push(chunk);
+        return true;
+      },
+      end(chunk?: string) {
+        if (chunk) writes.push(chunk);
+        res.writableEnded = true;
+        return res;
+      },
+    });
+    return {
+      emitter,
+      res: res as unknown as ServerResponse,
+      writes,
+      status: () => status,
+    };
+  }
+
+  const sseReq = {
+    headers: {
+      host: "127.0.0.1:3080",
+      origin: "http://127.0.0.1:3080",
+      "x-chatgpt-connect": "1",
+      "x-connect-action": "events",
+      "x-connect-account": "work",
+      accept: "text/event-stream",
+    },
+    socket: { remoteAddress: "127.0.0.1" },
+    method: "POST",
+  } as unknown as IncomingMessage;
+
+  // (a) Initial synchronous res.write() throw exits cleanly without leaking error listener
+  const broken = makeRes(true);
+  await handler(sseReq, broken.res);
+  assert.equal(broken.emitter.listenerCount("error"), 0);
+
+  // (b) Mid-stream socket error event closes stream and detaches listener
+  const sockErr = makeRes();
+  const runningErr = handler(sseReq, sockErr.res);
+  await new Promise((r) => setTimeout(r, 10));
+  sockErr.emitter.emit("error", Error("ECONNRESET"));
+  await runningErr;
+  assert.equal(sockErr.emitter.listenerCount("error"), 0);
+
+  // (c) 17th subscriber at cap receives UNAVAILABLE JSON without leaking error listener
+  const holders = Array.from({ length: 16 }, () => makeRes());
+  const holderRuns = holders.map((h) => handler(sseReq, h.res));
+  await new Promise((r) => setTimeout(r, 10));
+  const overflow = makeRes();
+  await handler(sseReq, overflow.res);
+  assert.equal(overflow.status(), 503);
+  assert.deepEqual(JSON.parse(overflow.writes.join("")), { error: "UNAVAILABLE" });
+  assert.equal(overflow.emitter.listenerCount("error"), 0);
+  revisions.close();
+  await Promise.all(holderRuns);
+});
