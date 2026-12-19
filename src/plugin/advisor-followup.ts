@@ -26,7 +26,7 @@ export type Outcome = {
   value?: unknown;
   error?: { message: string; info?: { code: string } };
 };
-const inspection = new Set(["read", "read_image", "glob", "grep"]);
+const inspection = new Set(["read", "read_image", "glob", "grep", "web_search", "web_fetch", "context7_search", "context7_get_docs"]);
 const edits = new Set([
   "write",
   "apply_patch",

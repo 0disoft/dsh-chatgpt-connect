@@ -406,6 +406,12 @@ export async function advisorProbe(ctx, ptc, setLimits) {
     assert.match(observations[34], /Post-implementation review/);
     assert.match(observations[35], /POST_REVIEW_OK/);
     assert.equal(readFileSync(resolve(cwd, "corrected.txt"), "utf8"), "done");
+    setLimits({ ...policy, trigger: "smart" });
+    calls[39] = ["request_advice", { plan: "Separate calculation and display logic." }];
+    await followup("Wails v3 공학용 계산기 설계안과 버튼 색상 제안");
+    assert.equal(n, 41);
+    assert.match(observations[39], /Required review missing/);
+    assert.match(observations[40], /DESIGN_REVIEW_OK/);
     console.log("PASS advisor");
   } finally {
     await handle.dispose();

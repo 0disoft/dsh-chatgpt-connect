@@ -1,3 +1,4 @@
+import { AdvisorLive } from "./advisor-live.ts";
 import {
   registerAdviceCommand,
   type CommandHost,
@@ -307,6 +308,7 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
       });
     });
   }
+  const live = new AdvisorLive();
   const revisions = new RevisionFeed(
     () => prefs.revision(binding.accountId),
     binding.accountId,
@@ -315,13 +317,14 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
     registerAdviceCommand(child, prefs, binding.accountId, catalog, ctx.llm),
   );
   ctx.inject?.(["tools"], (child) =>
-    registerAdvisor(child, prefs, binding.accountId, catalog, revisions, ctx.llm),
+    registerAdvisor(child, prefs, binding.accountId, catalog, revisions, ctx.llm, live),
   );
   wireCatalog(binding.accountId, catalog, revisions);
   ctx.effect?.(() => {
     const stop = watchPreferences(catalog, revisions);
     return () => {
       stop();
+      live.close();
       revisions.close();
       catalog.dispose();
       prefs.close();
@@ -340,6 +343,7 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
       prefs,
       revisions,
       ctx.llm,
+      live,
     ),
   );
   registerOAuthFlow(

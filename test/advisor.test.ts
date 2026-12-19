@@ -1,3 +1,4 @@
+import { AdvisorLive } from "../src/plugin/advisor-live.ts";
 import { createUserMessage } from "@deepseek-ai/dsh-llm";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -364,6 +365,9 @@ type Listener<E extends Registration[0]> = Extract<
 
 function advisorHooks(t: import("node:test").TestContext) {
   const { prefs, catalog } = enabled(t);
+  const live = new AdvisorLive();
+  t.after(() => live.close());
+  let stop: Listener<"agent/turn-stopping"> | undefined;
   let preStep: Listener<"agent/pre-step"> | undefined;
   let gate: Listener<"tools/pre-execute"> | undefined;
   let advice: Parameters<AdvisorHost["tools"]["register"]>[0] | undefined;
@@ -375,24 +379,26 @@ function advisorHooks(t: import("node:test").TestContext) {
         },
       },
       on(...[event, listener]: Registration) {
+        if (event === "agent/turn-stopping") stop = listener;
         if (event === "agent/pre-step") preStep = listener;
         if (event === "tools/pre-execute") gate = listener;
       },
     },
     prefs,
     "work",
-    catalog,
+    catalog, undefined, undefined, live,
   );
-  assert.ok(preStep && gate && advice);
+  assert.ok(preStep && gate && advice && stop);
   const enter = preStep,
     check = gate;
-  const agent = { session: { header: {} } };
+  const reminders: string[] = [];
+  const agent = { session: { id: "session-a", header: {} }, steer(m: ReturnType<typeof createUserMessage>) { reminders.push(JSON.stringify(m.content)); } };
   const signal = new AbortController().signal;
   const modelSelection = { provider: "deepseek-account", model: "flash" };
   const permission = async (name: string) =>
     (await check({ agent, signal, name }, async () => ({ kind: "allow" })))
       .kind;
-  return { prefs, agent, signal, modelSelection, enter, permission, advice };
+  return { prefs, agent, signal, modelSelection, enter, permission, advice, live, stop, reminders };
 }
 
 test("smart review re-evaluates new user instructions within a skipped turn", async (t) => {
@@ -1297,6 +1303,8 @@ test("dual advisor runs primary and secondary in parallel, scores each independe
   const dir = mkdtempSync(join(tmpdir(), "advisor-dual-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const prefs = preferences(dir);
+  const live = new AdvisorLive();
+  t.after(() => live.close());
   let failPrimary = false;
   const catalog = new Catalog(
     async () => ({ scope: "login", access: "fixture" }),
@@ -1374,9 +1382,10 @@ test("dual advisor runs primary and secondary in parallel, scores each independe
     catalog,
     undefined,
     llm,
+    live,
   );
   assert.ok(advice && report && preStep);
-  const agent = { session: { header: {} } };
+  const agent = { session: { id: "dual", header: {} } };
   const signal = new AbortController().signal;
   const modelSelection = { provider: "deepseek-account", model: "flash" };
   const enter = async (turn: number, text: string) => {
@@ -1400,11 +1409,19 @@ test("dual advisor runs primary and secondary in parallel, scores each independe
   // 1) Both succeed
   const startText = await enter(1, "Refactor authentication");
   assert.match(startText, /Dual advisor mode is active/);
-  const ack = await advice.execute(
+  assert.equal(live.read("dual")?.status, "pending");
+  const reviewPromise = advice.execute(
     { plan: "Dual plan A" },
     { agent, signal, name: advice.name },
   );
+  assert.equal(live.read("dual")?.status, "reviewing");
+  const ack = await reviewPromise;
   assert.match(ack, /Dual review received/);
+  assert.equal(live.read("dual")?.status, "complete");
+  assert.deepEqual(live.read("dual")?.feedback.map(f => f.text), [
+    "Primary architecture note.", "Secondary devil counterexample.",
+  ]);
+  assert.ok(!JSON.stringify(live.read("dual")).includes("Dual plan A"));
   assert.equal(secondaryCalls, 1);
   assert.match(lastSecondarySystem, /Challenge the strongest assumptions/);
   const body = await enter(1, "next");
@@ -1443,6 +1460,8 @@ test("dual advisor runs primary and secondary in parallel, scores each independe
     { agent, signal, name: advice.name },
   );
   assert.match(ack2, /Review received\./);
+  assert.equal(live.read("dual")?.status, "partial");
+  assert.deepEqual(live.read("dual")?.feedback.map(f => f.model), ["astra"]);
   const b2 = await enter(2, "next");
   assert.match(b2, /Primary architecture note\./);
   assert.match(b2, /google::gemini-2\.5-pro unavailable: RATE_LIMIT/);
@@ -1456,6 +1475,8 @@ test("dual advisor runs primary and secondary in parallel, scores each independe
     { agent, signal, name: advice.name },
   );
   assert.match(ack3, /secondary advisor/);
+  assert.equal(live.read("dual")?.status, "partial");
+  assert.deepEqual(live.read("dual")?.feedback.map(f => f.model), ["google::gemini-2.5-pro"]);
   const b3 = await enter(3, "next");
   assert.match(b3, /Advisor A — astra unavailable/);
   assert.match(b3, /Secondary devil counterexample\./);
@@ -1541,4 +1562,37 @@ test("dual advisor runs primary and secondary in parallel, scores each independe
   );
   const b8 = await enter(8, "next");
   assert.match(b8, /no secondary advisor is configured/);
+});
+
+test("design research is allowed but the turn cannot silently finish without a review", async (t) => {
+  const { agent, signal, modelSelection, enter, permission, stop, reminders, live } = advisorHooks(t);
+  const begin = (turn: number, text: string) => enter(
+    {agent, signal, modelSelection, turn, step: 1},
+    async () => ({kind: "enter", messages: [createUserMessage({
+      source: {kind: "user"}, content: [{type: "text", text}],
+    })]}),
+  );
+  await begin(1, "안녕");
+  stop({agent, turn: 1, signal});
+  assert.equal(reminders.length, 0);
+  assert.equal(live.read("session-a"), undefined);
+  const waiting = live.snapshot("session-a", "0", signal);
+  await begin(2, "Wails v3 공학용 계산기 설계안");
+  assert.equal((await waiting).review?.status, "pending");
+  assert.equal(live.read("session-b"), undefined);
+  for (const name of ["context7_search", "context7_get_docs", "web_search", "web_fetch"])
+    assert.equal(await permission(name), "allow");
+  for (const name of ["bash", "write", "web_search_and_write", "delegate"])
+    assert.equal(await permission(name), "deny");
+  stop({agent, turn: 2, signal: AbortSignal.abort()});
+  assert.equal(reminders.length, 0);
+  const finish = () => stop({agent, turn: 2, signal});
+  finish();
+  finish();
+  assert.equal(reminders.length, 2);
+  assert.match(reminders[0], /request_advice/);
+  assert.throws(finish, /required review missing/);
+  assert.equal(live.read("session-a")?.status, "missed");
+  await begin(3, "hello");
+  assert.equal(live.read("session-a"), undefined);
 });

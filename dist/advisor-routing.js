@@ -34,6 +34,16 @@ export function parseAdvice(text) {
 }
 // Only skip short, clearly routine prompts. Unknown tasks keep the review gate.
 const routine = /\b(?:typos?|spelling|whitespace|punctuation|reword|button colou?r|font size|text colou?r|errata|ortografía|couleur du bouton|faute de frappe|orthographe)\b|오타|맞춤법|띄어쓰기|문구|버튼\s*(색|컬러)|글자\s*크기|错别字|按钮颜色|拼写|वर्तनी|टाइपो|बटन का रंग/iu;
+const design = /\b(?:design(?:s|ed|ing)?|architect(?:ure|ural)?|plans?|planning|blueprint|roadmap|diseño|diseñar|conception|concevoir)\b|디자인|설계|기획|계획|구조안|로드맵|设计|架构|方案|规划|डिज़ाइन|डिजाइन|योजना/iu;
+const task = /\b(?:build|create|fix|change|write|code|develop|update|add|remove|debug|review|test|edit|install|configure|optimize|analy[sz]e)\b|만들|개발|수정|고쳐|코딩|추가|삭제|작성|검토|분석|개선|테스트|작업|업데이트|최적화|구축|구성|제안|도입|생성|개편|변경|创建|修改|修复|开发|crear|corregir|créer|modifier|बनाओ/iu;
+export function needsReview(messages) {
+    return messages.some((m) => m.source.kind === "user" &&
+        m.content.some((b) => b.type !== "text" ||
+            design.test(b.text) ||
+            task.test(b.text) ||
+            complex.test(b.text) ||
+            b.text.length > 160));
+}
 const complex = /refactor|migrat|database|schema|auth|architect|concurren|multi[- ]?file|implement|new feature|deploy|security|리팩[터토]|마이그레이션|데이터베이스|인증|아키텍처|구현|신규|여러\s*파일|배포|보안|重构|迁移|数据库|架构|实现|认证|desplegar|arquitect|implem|implément|seguridad|sécurité|base de donn|base de datos|डेटाबेस|माइग्रेशन|सुरक्षा|आर्किटेक्चर/iu;
 export function isComplexPrompt(messages) {
     const prompts = messages.filter((m) => m.source.kind === "user");
@@ -43,7 +53,7 @@ export function isComplexPrompt(messages) {
         .join(" ")
         .trim())
         .join("\n");
-    return complex.test(request) || request.length > 160;
+    return design.test(request) || complex.test(request) || request.length > 160;
 }
 export function routeReview(messages, trigger, preferred) {
     const prompts = messages.filter((m) => m.source.kind === "user");
@@ -66,6 +76,7 @@ export function routeReview(messages, trigger, preferred) {
         prompts[0].content.every((b) => b.type === "text") &&
         request.length <= 160 &&
         routine.test(request) &&
+        !design.test(request) &&
         !complex.test(request))
         return undefined;
     return { manual: false, preset: preferred };

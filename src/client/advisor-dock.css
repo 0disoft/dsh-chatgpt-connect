@@ -1,0 +1,48 @@
+.cg-review-dock {
+  font-size: 13px;
+  line-height: 1.55;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  overflow-wrap: anywhere;
+}
+.cg-review-dock [role="status"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+.cg-review-dock [role="status"] strong::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-inline-end: 7px;
+  background: #6694e8;
+}
+.cg-review-dock[data-state="complete"] strong::before {
+  background: #16b48e;
+}
+.cg-review-dock:is(
+    [data-state="failed"],
+    [data-state="partial"],
+    [data-state="missed"]
+  )
+  strong::before {
+  background: #ed9538;
+}
+.cg-review-dock summary {
+  cursor: pointer;
+}
+.cg-review-dock .cg-feedback {
+  max-height: min(32vh, 320px);
+  overflow-y: auto;
+}
+.cg-review-dock article {
+  border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  padding: 8px 0;
+}
+.cg-review-dock p {
+  white-space: pre-wrap;
+  margin: 4px 0;
+}

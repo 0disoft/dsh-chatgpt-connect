@@ -1,3 +1,4 @@
+import type { AdvisorLive, LiveReview } from "./advisor-live.ts";
 import {
   advisorLimits,
   advisorMainProvider,
@@ -25,6 +26,7 @@ import {
 import {
   focus,
   isComplexPrompt,
+  needsReview,
   parseAdvice,
   routeReview,
   type Preset,
@@ -99,7 +101,7 @@ export async function listExternalAdvisors(
   return lists.flat();
 }
 
-type Agent = { session: { header: { delegationDepth?: number } } };
+type Agent = { session: { id?: string; header: { delegationDepth?: number } } };
 type Selection = {
   signal: AbortSignal;
   agent: Agent;
@@ -185,6 +187,9 @@ type Review = Choice & {
   secondary?: SecondaryAdvisor;
   delivered: Map<string, { ticket: Ticket; modelKey: string }>;
   pendingReports?: { ticket: Ticket; modelKey: string; slot?: string }[];
+  required: boolean;
+  reminders: number;
+  sessionId?: string;
   phase: "planning" | "waiting" | "failed" | "received" | "reviewed";
   feedback?: string;
   budget: { used: number; turn: number; plans: Set<string> };
@@ -193,7 +198,7 @@ type Review = Choice & {
 };
 const toolName = "request_advice";
 const instructions =
-  "Advisor Mode: You own the design, implementation and final decisions. For implementation tasks, inspect with read, read_image, glob or grep, then call request_advice alone with a sanitized summary of the goal and your concrete plan. Never include credentials, personal data, raw files or logs. Wait for the next step and consider the feedback before making changes. Answer simple questions directly.";
+  "Advisor Mode: You own the design, implementation and final decisions. For design, planning and implementation tasks, research first (read, read_image, glob, grep, web_search, web_fetch, context7_search or context7_get_docs), then call request_advice alone with a sanitized summary of the goal and your concrete plan. A design-only answer also requires feedback before your final response. Never include credentials, personal data, raw files or logs. Wait for the next step and consider the feedback before making changes. Answer simple questions directly.";
 const failed =
   "Advisor review unavailable. Stop implementation and tell the user to retry in a new turn or disable Advisor Mode.";
 function eligibleMain(
@@ -457,7 +462,23 @@ export function registerAdvisor(
   catalog: Catalog,
   revisions?: Pick<RevisionFeed, "current" | "sample">,
   llm?: AdvisorLlm,
+  live?: AdvisorLive,
 ) {
+  function publish(state: Review, status: LiveReview["status"], feedback: {model: string; text: string}[] = []) {
+    if (!state.sessionId || !live) return;
+    const stage = state.manual ? "consultation" : state.stage;
+    const primary = formatAdvisorKey(state.model, state.provider);
+    live.publish(state.sessionId, {
+      turn: state.turn,
+      model: state.secondary && shouldUseSecondary(state) ? primary + " + " + state.secondary.model : primary,
+      stage, status, feedback: feedback.map(entry => ({ ...entry, stage })),
+    });
+  }
+  function requireReview(state: Review) {
+    if (state.required) return;
+    state.required = true;
+    publish(state, "pending");
+  }
   let cachedState:
     | {
         revision: number;
@@ -486,6 +507,9 @@ export function registerAdvisor(
     const stage = state.follow.take(stopping);
     if (!stage) return;
     state.stage = stage;
+    state.required = true;
+    state.reminders = 0;
+    publish(state, "pending");
     state.phase = "planning";
     return prompt(stage);
   }
@@ -498,7 +522,19 @@ export function registerAdvisor(
   ctx.on("agent/turn-stopping", ({ agent, turn, signal }) => {
     const state = turns.get(agent);
     if (!state || state.turn !== turn || signal.aborted) return;
-    const text = followUp(state, true);
+    let text = followUp(state, true);
+    if (!text && state.phase === "received") {
+      text = "Read the pending advisor result before finishing.";
+    } else if (!text && state.phase === "planning" && state.required && !state.notice) {
+      if (state.reminders >= 2) {
+        state.phase = "failed";
+        publish(state, "missed");
+        throw Error("Advisor Mode: required review missing after two reminders. No review was completed for this stage.");
+      }
+      state.reminders++;
+      text = "Required review missing. Call request_advice alone now with a sanitized plan for this stage. Do not finish yet. " +
+        (state.stage === "plan" ? instructions : prompt(state.stage));
+    }
     if (text)
       agent.steer(
         createUserMessage({
@@ -598,6 +634,8 @@ export function registerAdvisor(
       if (state.budget.plans.has(digest))
         return "This plan was already submitted. Revise it before requesting a second review.";
       state.phase = "waiting";
+      state.required = true;
+      publish(state, "reviewing");
       const started = performance.now();
       const result: Result = { elapsed: 0, success: false };
       let ticket: Ticket | undefined;
@@ -789,11 +827,16 @@ export function registerAdvisor(
         }
       }
       if (state.phase === "failed") {
+        publish(state, "failed");
         exec.signal.throwIfAborted();
         return state.notice ?? failed;
       }
       state.phase = "received";
       const primaryKey = formatAdvisorKey(state.model, state.provider);
+      const feedback: {model: string; text: string}[] = [];
+      if (result.success && primaryFeedback) feedback.push({ model: primaryKey, text: primaryFeedback });
+      if (secResult?.success && secFeedback && secKey) feedback.push({ model: secKey, text: secFeedback });
+      publish(state, !feedback.length ? "failed" : useDual && feedback.length < 2 ? "partial" : "complete", feedback);
       const stageLabel = state.manual ? "consultation" : state.stage;
       if (result.success && ticket && secResult?.success && secTicket && secKey) {
         state.pendingReports = [
@@ -911,9 +954,12 @@ export function registerAdvisor(
     async ({ agent, turn, step, modelSelection, signal }, next) => {
       const decision = await next();
       if (decision.kind === "reject" || signal.aborted) return decision;
+      const sessionId = agent.session.id;
+      if (step === 1 && sessionId && live?.read(sessionId)) live.clear(sessionId);
       if (consultations.get(agent) !== turn) consultations.delete(agent);
       const active = await choiceFor({ agent, modelSelection, signal });
       if (!active) {
+        if (sessionId) live?.clear(sessionId);
         turns.delete(agent);
         return decision;
       }
@@ -984,13 +1030,29 @@ export function registerAdvisor(
           main: modelSelection.model,
           mainProvider: modelSelection.provider,
           phase: "planning",
+          sessionId,
+          required: route.manual || needsReview(decision.messages),
+          reminders: 0,
         };
         turns.set(agent, state);
+        if (state.required) publish(state, "pending");
+        if (sessionId && live) {
+          const current = state;
+          signal.addEventListener("abort", () => {
+            if (turns.get(agent) === current && live.read(sessionId)?.turn === turn &&
+                (current.phase === "waiting" || current.phase === "planning"))
+              publish(current, "failed");
+          }, { once: true });
+        }
         text = route.manual
           ? "Advisor Mode: This is a read-only /advise request. Use the conversation and the user's question to prepare a sanitized summary for request_advice. Call it alone even for a question, then report your assessment and the advisor's feedback to the user. Never implement changes in this turn. Never send credentials, personal data, raw files or logs."
           : instructions;
+        if (state.required) text += " This task requires review before your final answer.";
         text += " Review focus: " + route.preset + ".";
         if (shouldUseSecondary(state)) text += " Dual advisor mode is active.";
+      } else if (state.phase === "planning" && !state.required && needsReview(decision.messages)) {
+        requireReview(state);
+        text = instructions;
       } else if (state.phase === "received") {
         // Only a later step may act. A PTC program can ignore a return value
         // or request another tool in the same batch.
@@ -1054,6 +1116,7 @@ export function registerAdvisor(
           "Read-only /advise consultation. Report feedback without changing files or executing commands.",
       };
     if (!state) return next();
+    if (state.phase === "planning") requireReview(state);
     if (
       exec.name === toolName
         ? state.phase === "planning"

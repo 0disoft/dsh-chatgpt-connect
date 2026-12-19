@@ -1,5 +1,11 @@
 # Changes
 
+## 0.46.0
+
+- Allow web and Context7 research before advisor review under normal Harness permissions. Include design and planning requests in automatic review.
+- Remind the main model up to twice if it tries to finish a required stage without requesting advice. Stop the turn if it still skips the review.
+- Show review progress and expandable feedback by stage and model above the composer in six languages, including partial results from dual reviews. The plugin keeps feedback in memory for up to 30 minutes.
+
 ## 0.45.1
 
 - Keep primary buttons, Advisor Mode confirmations and dialogs readable in light and dark themes.

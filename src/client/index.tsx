@@ -1,3 +1,4 @@
+import { AdvisorDock } from "./AdvisorDock.tsx";
 import { AdvisorMenu } from "./AdvisorMenu.tsx";
 import { AdvisorSection } from "./Advisor.tsx";
 import { Transfer } from "./Transfer.tsx";
@@ -39,6 +40,9 @@ export function apply(ctx: { slots: Slots; locale?: HostLocale }) {
   add("settings.section.icon", Icon);
   add("conversation.input.model.options", (props) => (
     <AdvisorMenu {...props} host={ctx.locale} />
+  ));
+  add("conversation.input.dock", (props) => (
+    <AdvisorDock key={props.sessionId} {...props} host={ctx.locale} />
   ));
   add("settings.models.footer", () => <Panel compact host={ctx.locale} />);
 }

@@ -12,7 +12,7 @@ export function prompt(stage) {
     return (guidance[stage] +
         " Submit the summary in the plan field alone. Exclude secrets, personal data, raw files and logs. End this step after the call.");
 }
-const inspection = new Set(["read", "read_image", "glob", "grep"]);
+const inspection = new Set(["read", "read_image", "glob", "grep", "web_search", "web_fetch", "context7_search", "context7_get_docs"]);
 const edits = new Set([
     "write",
     "apply_patch",

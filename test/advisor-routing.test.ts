@@ -134,3 +134,18 @@ test("parseAdvice dual syntax and isComplexPrompt detection", () => {
   assert.equal(isComplexPrompt([user("refactor auth module")]), true);
   assert.equal(isComplexPrompt([user("a".repeat(161))]), true);
 });
+
+test("design work takes precedence over smart cosmetic skips and respects manual mode", () => {
+  for (const text of [
+    "버튼 색상과 계산기 설계안",
+    "design a button color palette",
+    "按钮颜色设计方案",
+    "conception et couleur du bouton",
+    "diseño y ortografía",
+    "डिजाइन और टाइपो",
+  ]) {
+    assert.equal(isComplexPrompt([user(text)]), true);
+    assert.equal(routeReview([user(text)], "smart", "balanced")?.manual, false);
+    assert.equal(routeReview([user(text)], "manual", "balanced"), undefined);
+  }
+});

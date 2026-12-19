@@ -26,7 +26,7 @@ async function readJsonBody(req, limit = rpcBodyLimit) {
         throw Error("INVALID_REQUEST");
     }
 }
-export function mount(ctx, catalog, binding, registered, prefs = preferences(), revisions, llm) {
+export function mount(ctx, catalog, binding, registered, prefs = preferences(), revisions, llm, live) {
     const ui = controls(ctx.authorization, catalog, binding.manager, registered, binding.credential, {
         id: binding.accountId,
         editor: ctx.get("configEditor"),
@@ -92,6 +92,18 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences(), 
                     ? AbortSignal.any([client.signal, peer.signal])
                     : client.signal;
                 try {
+                    if (req.headers["x-connect-action"] === "advisor-live") {
+                        const session = req.headers["x-connect-session"];
+                        if (typeof session !== "string" || !/^[a-zA-Z0-9_.:-]{1,200}$/.test(session))
+                            throw Error("INVALID_REQUEST");
+                        if (!live)
+                            throw Error("UNAVAILABLE");
+                        const since = req.headers["x-connect-since"];
+                        const snapshot = await live.snapshot(session, typeof since === "string" ? since : undefined, signal);
+                        if (!signal.aborted)
+                            res.end(JSON.stringify(snapshot));
+                        return;
+                    }
                     if (req.headers["x-connect-action"] === "events" &&
                         typeof req.headers.accept === "string" &&
                         req.headers.accept.includes("text/event-stream")) {

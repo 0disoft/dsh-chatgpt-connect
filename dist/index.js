@@ -1,3 +1,4 @@
+import { AdvisorLive } from "./advisor-live.js";
 import { registerAdviceCommand, registerAdvisor, } from "./advisor.js";
 import { rankModels } from "./contract.js";
 import { priceImages, target } from "./images.js";
@@ -208,14 +209,16 @@ export function apply(ctx, config = {}) {
             });
         });
     }
+    const live = new AdvisorLive();
     const revisions = new RevisionFeed(() => prefs.revision(binding.accountId), binding.accountId);
     ctx.inject?.(["tools", "commands"], (child) => registerAdviceCommand(child, prefs, binding.accountId, catalog, ctx.llm));
-    ctx.inject?.(["tools"], (child) => registerAdvisor(child, prefs, binding.accountId, catalog, revisions, ctx.llm));
+    ctx.inject?.(["tools"], (child) => registerAdvisor(child, prefs, binding.accountId, catalog, revisions, ctx.llm, live));
     wireCatalog(binding.accountId, catalog, revisions);
     ctx.effect?.(() => {
         const stop = watchPreferences(catalog, revisions);
         return () => {
             stop();
+            live.close();
             revisions.close();
             catalog.dispose();
             prefs.close();
@@ -226,7 +229,7 @@ export function apply(ctx, config = {}) {
     const webServices = ["authorization", "webServer", "connection"];
     if (supportsNestedAuth(version))
         webServices.push("connection.authentication");
-    ctx.inject?.(webServices, (child) => mount(child, catalog, binding, () => ctx.llm.listProviders().some((p) => p.id === route), prefs, revisions, ctx.llm));
+    ctx.inject?.(webServices, (child) => mount(child, catalog, binding, () => ctx.llm.listProviders().some((p) => p.id === route), prefs, revisions, ctx.llm, live));
     registerOAuthFlow(binding, catalog, revisions, "ChatGPT", "ChatGPT Connect authorization service unavailable");
     ctx.effect?.(() => watchCatalog(catalog, () => ctx.logger.warn("ChatGPT Connect refresh unavailable. Check account status.")));
     // Opt-in concurrent extra accounts mounted under chatgpt-connect:<accountId>.

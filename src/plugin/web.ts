@@ -1,3 +1,4 @@
+import type { AdvisorLive } from "./advisor-live.ts";
 import { registeredIds } from "./vault.ts";
 import { readTransfer, type Request as TransferRequest } from "./transfer.ts";
 import { backupLimit } from "./backup-format.ts";
@@ -70,6 +71,7 @@ export function mount(
   prefs = preferences(),
   revisions?: RevisionFeed,
   llm?: AdvisorLlm,
+  live?: AdvisorLive,
 ) {
   const ui = controls(
     ctx.authorization,
@@ -142,6 +144,16 @@ export function mount(
           ? AbortSignal.any([client.signal, peer.signal])
           : client.signal;
         try {
+          if (req.headers["x-connect-action"] === "advisor-live") {
+            const session = req.headers["x-connect-session"];
+            if (typeof session !== "string" || !/^[a-zA-Z0-9_.:-]{1,200}$/.test(session))
+              throw Error("INVALID_REQUEST");
+            if (!live) throw Error("UNAVAILABLE");
+            const since = req.headers["x-connect-since"];
+            const snapshot = await live.snapshot(session, typeof since === "string" ? since : undefined, signal);
+            if (!signal.aborted) res.end(JSON.stringify(snapshot));
+            return;
+          }
           if (
             req.headers["x-connect-action"] === "events" &&
             typeof req.headers.accept === "string" &&
