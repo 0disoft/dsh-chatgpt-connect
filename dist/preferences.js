@@ -221,6 +221,16 @@ export function preferences(dir, persistent = false) {
             issues.delete(id);
         }),
         read: (id) => use((db) => read(db, id)),
+        aliases: (ids) => {
+            if (!ids.length)
+                return new Map();
+            const valid = ids.map(slotId);
+            const placeholders = valid.map(() => "?").join(",");
+            return use((db) => new Map(db
+                .prepare(`SELECT id,alias FROM prefs WHERE id IN (${placeholders})`)
+                .all(...valid)
+                .map((row) => [String(row.id), String(row.alias ?? "")])));
+        },
         rename: (id, label) => edit(id, (p) => {
             if (label.length > 48 || /[\p{Cc}\p{Cf}]/u.test(label))
                 throw Error("INVALID_ALIAS");

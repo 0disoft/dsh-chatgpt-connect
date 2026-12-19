@@ -246,9 +246,11 @@ export async function completeView(
           recordDiagnostic("panel.accountMeta", error);
         }
       }
+      const otherIds = rows.map((row) => row.id).filter((rowId) => rowId !== id);
+      const aliases = otherIds.length ? prefs.aliases(otherIds) : new Map<string, string>();
       data.accounts = rows.map((row) => ({
         ...row,
-        alias: prefs.read(row.id).alias,
+        alias: row.id === id ? current.alias : (aliases.get(row.id) ?? ""),
       }));
     }
   }
