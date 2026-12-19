@@ -20,33 +20,10 @@ export const accountTables = [
     "model_checks",
     "usage_daily",
 ];
-export function readTransaction(db, read) {
-    db.exec("BEGIN DEFERRED");
+function runTransaction(db, mode, fn) {
+    db.exec(`BEGIN ${mode}`);
     try {
-        const result = read();
-        db.exec("COMMIT");
-        return result;
-    }
-    catch (error) {
-        if (db.isTransaction !== false) {
-            try {
-                db.exec("ROLLBACK");
-            }
-            catch (rollbackError) {
-                if (!(rollbackError instanceof Error) ||
-                    !rollbackError.message.includes("no transaction is active"))
-                    throw new AggregateError([error, rollbackError], "Rollback failed", {
-                        cause: error,
-                    });
-            }
-        }
-        throw error;
-    }
-}
-export function transaction(db, write) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-        const result = write();
+        const result = fn();
         db.exec("COMMIT");
         return result;
     }
@@ -67,6 +44,12 @@ export function transaction(db, write) {
         }
         throw error;
     }
+}
+export function readTransaction(db, read) {
+    return runTransaction(db, "DEFERRED", read);
+}
+export function transaction(db, write) {
+    return runTransaction(db, "IMMEDIATE", write);
 }
 function installBase(db) {
     // v0.15 and earlier shipped without a version. Keep their tables and row layouts.

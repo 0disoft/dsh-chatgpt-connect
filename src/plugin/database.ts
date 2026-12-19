@@ -22,33 +22,14 @@ export const accountTables = [
   "usage_daily",
 ] as const;
 
-export function readTransaction<T>(db: DatabaseSync, read: () => T) {
-  db.exec("BEGIN DEFERRED");
+function runTransaction<T>(
+  db: DatabaseSync,
+  mode: "DEFERRED" | "IMMEDIATE",
+  fn: () => T,
+) {
+  db.exec(`BEGIN ${mode}`);
   try {
-    const result = read();
-    db.exec("COMMIT");
-    return result;
-  } catch (error) {
-    if (db.isTransaction !== false) {
-      try {
-        db.exec("ROLLBACK");
-      } catch (rollbackError) {
-        if (
-          !(rollbackError instanceof Error) ||
-          !rollbackError.message.includes("no transaction is active")
-        )
-          throw new AggregateError([error, rollbackError], "Rollback failed", {
-            cause: error,
-          });
-      }
-    }
-    throw error;
-  }
-}
-export function transaction<T>(db: DatabaseSync, write: () => T) {
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    const result = write();
+    const result = fn();
     db.exec("COMMIT");
     return result;
   } catch (error) {
@@ -69,6 +50,12 @@ export function transaction<T>(db: DatabaseSync, write: () => T) {
     }
     throw error;
   }
+}
+export function readTransaction<T>(db: DatabaseSync, read: () => T) {
+  return runTransaction(db, "DEFERRED", read);
+}
+export function transaction<T>(db: DatabaseSync, write: () => T) {
+  return runTransaction(db, "IMMEDIATE", write);
 }
 function installBase(db: DatabaseSync) {
   // v0.15 and earlier shipped without a version. Keep their tables and row layouts.
