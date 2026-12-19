@@ -241,6 +241,78 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
       recordDiagnostic("auth.accountMeta", error);
     }
   };
+  const version = moduleVersion(
+    import.meta.resolve("@deepseek-ai/dsh-llm"),
+    "@deepseek-ai/dsh-llm",
+  );
+  function wireCatalog(
+    accountId: string,
+    targetCatalog: Catalog,
+    targetRevisions: RevisionFeed,
+  ) {
+    if (version) targetCatalog.checks.store = prefs.probeStore(accountId, version);
+    targetCatalog.revision = () => targetRevisions.sample();
+    targetCatalog.attachments = () => ctx.get?.("attachments");
+    targetCatalog.onDiscovery = (models) =>
+      prefs.observeCatalog(accountId, models);
+    targetCatalog.options = () => prefs.options(accountId);
+    const save = recorder(prefs, accountId, (message) =>
+      ctx.logger.warn(message),
+    );
+    targetCatalog.onAttempt = (model, attempt) => {
+      if (save(model, attempt) && attempt.outcome === "completed")
+        targetRevisions.changed();
+    };
+    targetCatalog.favorites = () => prefs.read(accountId).favorites;
+  }
+  function registerOAuthFlow(
+    targetBinding: ReturnType<typeof registration>,
+    targetCatalog: Catalog,
+    targetRevisions: RevisionFeed,
+    labelPrefix: string,
+    warnUnavailable?: string,
+  ) {
+    ctx.inject?.(["authorization"], ({ authorization }) => {
+      if (typeof authorization.registerFlow !== "function") {
+        if (warnUnavailable) ctx.logger.warn(warnUnavailable);
+        return;
+      }
+      authorization.registerFlow({
+        key: targetBinding.credential,
+        label: "ChatGPT Connect · " + targetBinding.accountId,
+        methods: [{ id: "oauth", label: "Continue with ChatGPT" }],
+        async run(session) {
+          try {
+            const manager = await targetBinding.manager();
+            await manager.login(
+              (url) =>
+                session.notify({
+                  message: "Continue with ChatGPT in your browser",
+                  url,
+                }),
+              session.signal,
+              () =>
+                session.commit({
+                  kind: "grant",
+                  payload: { store: "os-keyring", service: name },
+                }),
+            );
+          } catch (error) {
+            throw Error(publicCode(error, "SIGN_IN"));
+          }
+          clearMeta();
+          await targetCatalog
+            .snapshot(true)
+            .catch(() =>
+              ctx.logger.warn(
+                labelPrefix + " signed in. Model discovery failed.",
+              ),
+            );
+          targetRevisions.changed();
+        },
+      });
+    });
+  }
   const revisions = new RevisionFeed(
     () => prefs.revision(binding.accountId),
     binding.accountId,
@@ -251,25 +323,7 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
   ctx.inject?.(["tools"], (child) =>
     registerAdvisor(child, prefs, binding.accountId, catalog, revisions, ctx.llm),
   );
-  const version = moduleVersion(
-    import.meta.resolve("@deepseek-ai/dsh-llm"),
-    "@deepseek-ai/dsh-llm",
-  );
-  if (version)
-    catalog.checks.store = prefs.probeStore(binding.accountId, version);
-  catalog.revision = () => revisions.sample();
-  catalog.attachments = () => ctx.get?.("attachments");
-  catalog.onDiscovery = (models) =>
-    prefs.observeCatalog(binding.accountId, models);
-  catalog.options = () => prefs.options(binding.accountId);
-  const save = recorder(prefs, binding.accountId, (message) =>
-    ctx.logger.warn(message),
-  );
-  catalog.onAttempt = (model, attempt) => {
-    if (save(model, attempt) && attempt.outcome === "completed")
-      revisions.changed();
-  };
-  catalog.favorites = () => prefs.read(binding.accountId).favorites;
+  wireCatalog(binding.accountId, catalog, revisions);
   ctx.effect?.(() => {
     const stop = watchPreferences(catalog, revisions);
     return () => {
@@ -294,44 +348,13 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
       ctx.llm,
     ),
   );
-  ctx.inject?.(["authorization"], ({ authorization }) => {
-    if (typeof authorization.registerFlow !== "function") {
-      ctx.logger.warn("ChatGPT Connect authorization service unavailable");
-      return;
-    }
-    authorization.registerFlow({
-      key: binding.credential,
-      label: "ChatGPT Connect · " + binding.accountId,
-      methods: [{ id: "oauth", label: "Continue with ChatGPT" }],
-      async run(session) {
-        try {
-          const manager = await binding.manager();
-          await manager.login(
-            (url) =>
-              session.notify({
-                message: "Continue with ChatGPT in your browser",
-                url,
-              }),
-            session.signal,
-            () =>
-              session.commit({
-                kind: "grant",
-                payload: { store: "os-keyring", service: name },
-              }),
-          );
-        } catch (error) {
-          throw Error(publicCode(error, "SIGN_IN"));
-        }
-        clearMeta();
-        await catalog
-          .snapshot(true)
-          .catch(() =>
-            ctx.logger.warn("ChatGPT signed in. Model discovery failed."),
-          );
-        revisions.changed();
-      },
-    });
-  });
+  registerOAuthFlow(
+    binding,
+    catalog,
+    revisions,
+    "ChatGPT",
+    "ChatGPT Connect authorization service unavailable",
+  );
   ctx.effect?.(() =>
     watchCatalog(catalog, () =>
       ctx.logger.warn(
@@ -367,21 +390,7 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
       () => prefs.revision(extraId),
       extraId,
     );
-    if (version)
-      extraCatalog.checks.store = prefs.probeStore(extraId, version);
-    extraCatalog.revision = () => extraRevisions.sample();
-    extraCatalog.attachments = () => ctx.get?.("attachments");
-    extraCatalog.onDiscovery = (models) =>
-      prefs.observeCatalog(extraId, models);
-    extraCatalog.options = () => prefs.options(extraId);
-    const saveExtra = recorder(prefs, extraId, (message) =>
-      ctx.logger.warn(message),
-    );
-    extraCatalog.onAttempt = (model, attempt) => {
-      if (saveExtra(model, attempt) && attempt.outcome === "completed")
-        extraRevisions.changed();
-    };
-    extraCatalog.favorites = () => prefs.read(extraId).favorites;
+    wireCatalog(extraId, extraCatalog, extraRevisions);
     ctx.effect?.(() => {
       const stopPrefs = watchPreferences(extraCatalog, extraRevisions);
       const stopCatalog = watchCatalog(extraCatalog, () =>
@@ -396,42 +405,6 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
         extraCatalog.dispose();
       };
     });
-    ctx.inject?.(["authorization"], ({ authorization }) => {
-      if (typeof authorization.registerFlow !== "function") return;
-      authorization.registerFlow({
-        key: extraBinding.credential,
-        label: "ChatGPT Connect · " + extraId,
-        methods: [{ id: "oauth", label: "Continue with ChatGPT" }],
-        async run(session) {
-          try {
-            const manager = await extraBinding.manager();
-            await manager.login(
-              (url) =>
-                session.notify({
-                  message: "Continue with ChatGPT in your browser",
-                  url,
-                }),
-              session.signal,
-              () =>
-                session.commit({
-                  kind: "grant",
-                  payload: { store: "os-keyring", service: name },
-                }),
-            );
-          } catch (error) {
-            throw Error(publicCode(error, "SIGN_IN"));
-          }
-          clearMeta();
-          await extraCatalog
-            .snapshot(true)
-            .catch(() =>
-              ctx.logger.warn(
-                extraRoute + " signed in. Model discovery failed.",
-              ),
-            );
-          extraRevisions.changed();
-        },
-      });
-    });
+    registerOAuthFlow(extraBinding, extraCatalog, extraRevisions, extraRoute);
   }
 }
