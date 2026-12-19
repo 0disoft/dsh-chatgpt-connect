@@ -41,22 +41,48 @@ function Menu({
   const [pendingConfirm, setPendingConfirm] = useState<string>();
   const mounted = useRef(true);
   const refreshSeq = useRef(0);
+  const errorRef = useRef<string | undefined>(undefined);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const retryDelay = useRef(2000);
+  const retryController = useRef<AbortController | undefined>(undefined);
   const latestRevision = useRef<number | undefined>(undefined);
   latestRevision.current = view?.revision;
+  errorRef.current = error;
+
+  const clearRetry = useCallback(() => {
+    clearTimeout(retryTimer.current);
+    retryTimer.current = undefined;
+    retryController.current?.abort();
+    retryController.current = undefined;
+  }, []);
 
   const refresh = useCallback(
     async (signal: AbortSignal) => {
       const seq = ++refreshSeq.current;
+      clearTimeout(retryTimer.current);
+      retryTimer.current = undefined;
       try {
         const data = await send("status", signal);
         if (signal.aborted || !mounted.current || seq !== refreshSeq.current)
           return;
+        retryDelay.current = 2000;
         setView(data);
         setError(undefined);
       } catch (e) {
         if (signal.aborted || !mounted.current || seq !== refreshSeq.current)
           return;
         setError(t(hints[publicCode(e)]));
+        if (!document.hidden) {
+          const delay = retryDelay.current;
+          retryDelay.current = Math.min(delay * 2, 30000);
+          retryTimer.current = setTimeout(() => {
+            if (!mounted.current || document.hidden) return;
+            const next = new AbortController();
+            retryController.current?.abort();
+            retryController.current = next;
+            void refresh(next.signal);
+          }, delay);
+        }
       }
     },
     [t],
@@ -65,12 +91,13 @@ function Menu({
   useEffect(() => {
     mounted.current = true;
     const reader = new AbortController();
-    refresh(reader.signal);
+    void refresh(reader.signal);
     return () => {
       mounted.current = false;
+      clearRetry();
       reader.abort();
     };
-  }, [refresh]);
+  }, [refresh, clearRetry]);
 
   useEffect(() => {
     if (!open) {
@@ -129,7 +156,15 @@ function Menu({
       clearTimeout(timer);
       current?.abort();
       current = undefined;
-      if (!document.hidden) void sync();
+      if (!document.hidden) {
+        if (errorRef.current) {
+          clearRetry();
+          const next = new AbortController();
+          retryController.current = next;
+          void refresh(next.signal);
+        }
+        void sync();
+      }
     }
     void sync();
     document.addEventListener("visibilitychange", visibility);
@@ -192,7 +227,10 @@ function Menu({
       );
       if (mounted.current) {
         refreshSeq.current++;
+        clearRetry();
+        retryDelay.current = 2000;
         setView(result);
+        if (!result.error) setError(undefined);
         setOpen(false);
       }
       if (result.error)
