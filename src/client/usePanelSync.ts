@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { send, type usePanelActions } from "./usePanelActions.ts";
 import { watchEvents } from "./events.ts";
 import type { View } from "../plugin/contract.ts";
@@ -11,7 +11,12 @@ export function usePanelSync(
   error: string,
 ) {
   const active = state?.connected,
-    pending = state?.pending;
+    pending = state?.pending,
+    hasRevision = state?.revision !== undefined;
+  const revisionRef = useRef<number | undefined>(undefined);
+  const busyRef = useRef("");
+  revisionRef.current = state?.revision;
+  busyRef.current = busy;
   useEffect(() => {
     if (expanded) void run("status");
     return () => {
@@ -66,21 +71,18 @@ export function usePanelSync(
     active,
     state?.expires,
     state?.accountId,
-    managing,
     error,
   ]);
   // Prefer SSE push when supported by the server; fall back to revision long-poll.
   useEffect(() => {
     const id = state?.accountId,
-      revision = state?.revision,
       useSse = state?.events === true;
     if (
       !expanded ||
       !active ||
       pending ||
-      busy ||
       !id ||
-      revision === undefined
+      !hasRevision
     )
       return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -93,8 +95,8 @@ export function usePanelSync(
       if (!stopped && !document.hidden) timer = setTimeout(poll, ms);
     }
     function flushRevision(value: number) {
-      if (stopped || value === revision) return;
-      if (requests.busy) {
+      if (stopped || value === revisionRef.current) return;
+      if (busyRef.current || requests.busy) {
         pendingRev = value;
         clearTimeout(retryTimer);
         retryTimer = setTimeout(() => {
@@ -108,9 +110,10 @@ export function usePanelSync(
     }
     async function poll() {
       if (stopped || document.hidden || current) return;
-      if (requests.busy) return schedule(2000);
+      if (busyRef.current || requests.busy) return schedule(2000);
       const controller = (current = new AbortController());
       const started = performance.now();
+      const since = revisionRef.current;
       try {
         if (!sseFailed) {
           await watchEvents(id!, controller.signal, (value) => {
@@ -124,9 +127,14 @@ export function usePanelSync(
             "",
             "",
             false,
-            revision,
+            since,
           );
-          if (!controller.signal.aborted && !requests.busy && value !== revision)
+          if (
+            !controller.signal.aborted &&
+            !busyRef.current &&
+            !requests.busy &&
+            value !== revisionRef.current
+          )
             await run("local", true);
         }
       } catch {
@@ -161,10 +169,8 @@ export function usePanelSync(
     expanded,
     active,
     pending,
-    busy,
     state?.accountId,
-    state?.revision,
+    hasRevision,
     state?.events,
-    managing,
   ]);
 }
