@@ -151,19 +151,19 @@ export async function inventory(dir = baseDir()) {
         if (match && match[1] !== "default")
             ids.push(match[1]);
     }
-    const result = [];
-    for (const id of ids) {
+    const entries = await Promise.all(ids.map(async (id) => {
         const vault = id === "default" ? first : await keyring(dir, id);
         const record = await vault.exclusive(() => vault.read());
-        if (record)
-            result.push({
-                id,
-                connected: !!record.grant,
-                account: record.grant?.account,
-                business: record.grant?.business,
-            });
-    }
-    return result;
+        if (!record)
+            return null;
+        return {
+            id,
+            connected: !!record.grant,
+            account: record.grant?.account,
+            business: record.grant?.business,
+        };
+    }));
+    return entries.filter((row) => row !== null);
 }
 export async function registeredIds(dir) {
     return (await inventory(dir)).map((r) => r.id);

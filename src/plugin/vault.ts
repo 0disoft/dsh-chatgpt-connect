@@ -173,31 +173,34 @@ export async function keyring(dir = baseDir(), id = "default"): Promise<Vault> {
 
 // Enumerate only on explicit request. Lock names are non-secret discovery
 // hints, not proof of a registration. Never unlink locks held by other clients.
-export async function inventory(dir = baseDir()) {
+export async function inventory(dir = baseDir()): Promise<
+  {
+    id: string;
+    connected: boolean;
+    account?: string;
+    business?: boolean;
+  }[]
+> {
   const first = await keyring(dir);
   const ids = ["default"];
   for (const file of readdirSync(dir).sort()) {
     const match = /^session-v1-([a-z][a-z0-9-]{0,47})\.lock$/.exec(file);
     if (match && match[1] !== "default") ids.push(match[1]);
   }
-  const result: {
-    id: string;
-    connected: boolean;
-    account?: string;
-    business?: boolean;
-  }[] = [];
-  for (const id of ids) {
-    const vault = id === "default" ? first : await keyring(dir, id);
-    const record = await vault.exclusive(() => vault.read());
-    if (record)
-      result.push({
+  const entries = await Promise.all(
+    ids.map(async (id) => {
+      const vault = id === "default" ? first : await keyring(dir, id);
+      const record = await vault.exclusive(() => vault.read());
+      if (!record) return null;
+      return {
         id,
         connected: !!record.grant,
         account: record.grant?.account,
         business: record.grant?.business,
-      });
-  }
-  return result;
+      };
+    }),
+  );
+  return entries.filter((row): row is NonNullable<typeof row> => row !== null);
 }
 
 export async function registeredIds(dir?: string) {
