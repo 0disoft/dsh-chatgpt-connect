@@ -464,3 +464,134 @@ test("catalog.reconfigure skips notifications when projected models and favorite
   catalog.reconfigure();
   assert.equal(notifications, 3);
 });
+
+test("connectionState transition covers doctor report, reconnect, checkedAt, sync notice, revocation warning and logout reset", () => {
+  const base = {
+    accountId: "work",
+    connected: true,
+    pending: false,
+    models: [
+      { id: "a", name: "a", efforts: [], image: false },
+      { id: "b", name: "b", efforts: [], image: false },
+    ],
+    checkedAt: 100,
+    prefs: { alias: "", favorites: [], recent: ["a"] },
+  };
+  const loaded = transition(initialState, {
+    type: "result",
+    op: "status",
+    quiet: false,
+    data: base,
+  });
+
+  // doctor sets report, quiet poll preserves it, non-quiet result clears it
+  const report = {
+    harness: { version: "0.2.2-rc.5", status: "verified" },
+    checks: {
+      installation: "ok" as const,
+      compatibility: "ok" as const,
+      provider: "ok" as const,
+      keyring: "ok" as const,
+      login: "ok" as const,
+      models: "ok" as const,
+    },
+  };
+  const withDoctor = transition(loaded, {
+    type: "result",
+    op: "doctor",
+    quiet: false,
+    data: { ...base, report },
+  });
+  assert.deepEqual(withDoctor.report, report);
+  const quietPoll = transition(withDoctor, {
+    type: "result",
+    op: "local",
+    quiet: true,
+    data: { ...base, checkedAt: undefined },
+  });
+  assert.deepEqual(quietPoll.report, report);
+  // checkedAt preserved when incoming result omits checkedAt
+  assert.equal(quietPoll.state?.checkedAt, 100);
+  const nonQuiet = transition(withDoctor, {
+    type: "result",
+    op: "accounts",
+    quiet: false,
+    data: base,
+  });
+  assert.equal(nonQuiet.report, undefined);
+  assert.equal(nonQuiet.managing, true);
+
+  // reconnect failure preserves active connected state and surfaces error
+  const failedReconnect = transition(loaded, {
+    type: "result",
+    op: "reconnect",
+    quiet: false,
+    data: { connected: false, pending: false, models: [], error: "TRANSPORT" },
+  });
+  assert.equal(failedReconnect.state?.connected, true);
+  assert.equal(failedReconnect.state?.error, "TRANSPORT");
+
+  // sync sets "synced" notice only when data.error is absent; chosen change keeps it
+  const synced = transition(loaded, {
+    type: "result",
+    op: "sync",
+    quiet: false,
+    data: base,
+  });
+  assert.equal(synced.notice, "synced");
+  const changedModel = transition(synced, { type: "chosen", value: "b" });
+  assert.equal(changedModel.notice, "synced");
+  const syncErr = transition(loaded, {
+    type: "result",
+    op: "sync",
+    quiet: false,
+    data: { ...base, error: "RATE_LIMIT", retrySeconds: 9 },
+  });
+  assert.equal(syncErr.notice, "");
+  assert.equal(syncErr.retrySeconds, 9);
+
+  // REVOCATION_UNCONFIRMED survives quiet poll without error and clears on non-quiet or data.error
+  const unrevoked = transition(loaded, {
+    type: "result",
+    op: "logout",
+    quiet: false,
+    data: { ...base, revoked: false },
+  });
+  assert.equal(unrevoked.error, "REVOCATION_UNCONFIRMED");
+  assert.equal(
+    transition(unrevoked, { type: "chosen", value: "b" }).error,
+    "REVOCATION_UNCONFIRMED",
+  );
+  assert.equal(
+    transition(unrevoked, { type: "result", op: "local", quiet: true, data: base }).error,
+    "REVOCATION_UNCONFIRMED",
+  );
+  assert.equal(
+    transition(unrevoked, { type: "result", op: "status", quiet: false, data: base }).error,
+    "",
+  );
+  assert.equal(
+    transition(unrevoked, {
+      type: "result",
+      op: "local",
+      quiet: true,
+      data: { ...base, error: "STALE" },
+    }).error,
+    "",
+  );
+
+  // logout resets chosen/query/notice even if accountId and connected happen to match
+  const withSelection = transition(
+    transition(synced, { type: "chosen", value: "b" }),
+    { type: "query", value: "filter" },
+  );
+  const loggedOut = transition(withSelection, {
+    type: "result",
+    op: "logout",
+    quiet: false,
+    data: base,
+  });
+  assert.equal(loggedOut.chosen, "");
+  assert.equal(loggedOut.query, "");
+  assert.equal(loggedOut.notice, "");
+});
