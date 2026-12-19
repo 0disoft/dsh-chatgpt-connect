@@ -1,10 +1,9 @@
 import { usagePeriods } from "./usage-period.ts";
 import { Catalog, provider as route } from "./catalog.ts";
 import { listExternalAdvisors, type AdvisorLlm } from "./advisor.ts";
-import type { Store } from "./preferences.ts";
+import { clearAccountMetaSafely, type Store } from "./preferences.ts";
 import { registration } from "./registry.ts";
 import { slotId } from "./vault.ts";
-import { recordDiagnostic } from "./errors.ts";
 import {
   assertIdle,
   switchProfile,
@@ -69,11 +68,7 @@ export function accountActions(
         try {
           prefs.forget(id);
         } finally {
-          try {
-            prefs.clearAccountMeta();
-          } catch (error) {
-            recordDiagnostic("settings.accountMeta", error);
-          }
+          clearAccountMetaSafely(prefs, "settings.accountMeta");
         }
         return { ...(await view(false, signal)), revoked: result.revoked };
       }

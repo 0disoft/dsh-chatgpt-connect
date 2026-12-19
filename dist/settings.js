@@ -1,9 +1,9 @@
 import { usagePeriods } from "./usage-period.js";
 import { Catalog, provider as route } from "./catalog.js";
 import { listExternalAdvisors } from "./advisor.js";
+import { clearAccountMetaSafely } from "./preferences.js";
 import { registration } from "./registry.js";
 import { slotId } from "./vault.js";
-import { recordDiagnostic } from "./errors.js";
 import { assertIdle, switchProfile, } from "./switch.js";
 import { compatibleOptions, parseAdvisorKey, } from "./contract.js";
 export function accountActions(panel, catalog, prefs, view) {
@@ -42,12 +42,7 @@ export function accountActions(panel, catalog, prefs, view) {
                     prefs.forget(id);
                 }
                 finally {
-                    try {
-                        prefs.clearAccountMeta();
-                    }
-                    catch (error) {
-                        recordDiagnostic("settings.accountMeta", error);
-                    }
+                    clearAccountMetaSafely(prefs, "settings.accountMeta");
                 }
                 return { ...(await view(false, signal)), revoked: result.revoked };
             }

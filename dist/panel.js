@@ -1,9 +1,9 @@
 import { panelViews, completeView } from "./panel-views.js";
-import { publicCode, recordDiagnostic } from "./errors.js";
+import { publicCode } from "./errors.js";
 import { isUsageAction, domainCommand, isAction, } from "./contract.js";
 import { signIn } from "./signin.js";
 import { accountActions, updateModel, usageAction, } from "./settings.js";
-import { preferences } from "./preferences.js";
+import { clearAccountMetaSafely, preferences } from "./preferences.js";
 import { slotId } from "./vault.js";
 import { assertIdle } from "./switch.js";
 import { registration } from "./registry.js";
@@ -12,12 +12,7 @@ const defaultBinding = registration("default");
 export const credential = defaultBinding.credential;
 export function controls(auth, catalog, manager = defaultBinding.manager, registered = () => true, key = credential, panel, prefs = preferences(panel?.dir), onAuthChange) {
     const flow = signIn(auth, key, panel, () => {
-        try {
-            prefs.clearAccountMeta();
-        }
-        catch (error) {
-            recordDiagnostic("panel.accountMeta", error);
-        }
+        clearAccountMetaSafely(prefs, "panel.accountMeta");
         onAuthChange?.();
     });
     const { view, diagnostic, probe } = panelViews(auth, catalog, manager, registered, flow, prefs, panel);
@@ -58,12 +53,7 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
                 prefs.setAdvisor(panel.id);
         }
         finally {
-            try {
-                prefs.clearAccountMeta();
-            }
-            catch (error) {
-                recordDiagnostic("panel.accountMeta", error);
-            }
+            clearAccountMetaSafely(prefs, "panel.accountMeta");
         }
         return {
             connected: false,

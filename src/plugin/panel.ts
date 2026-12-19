@@ -18,7 +18,7 @@ import {
   usageAction,
   type Panel,
 } from "./settings.ts";
-import { preferences, type Store } from "./preferences.ts";
+import { clearAccountMetaSafely, preferences, type Store } from "./preferences.ts";
 import { slotId } from "./vault.ts";
 import { assertIdle } from "./switch.ts";
 
@@ -41,11 +41,7 @@ export function controls(
   onAuthChange?: () => void,
 ) {
   const flow = signIn(auth, key, panel, () => {
-    try {
-      prefs.clearAccountMeta();
-    } catch (error) {
-      recordDiagnostic("panel.accountMeta", error);
-    }
+    clearAccountMetaSafely(prefs, "panel.accountMeta");
     onAuthChange?.();
   });
   const { view, diagnostic, probe } = panelViews(
@@ -89,11 +85,7 @@ export function controls(
       else if (panel && !prefs.advisor(panel.id)?.provider)
         prefs.setAdvisor(panel.id);
     } finally {
-      try {
-        prefs.clearAccountMeta();
-      } catch (error) {
-        recordDiagnostic("panel.accountMeta", error);
-      }
+      clearAccountMetaSafely(prefs, "panel.accountMeta");
     }
     return {
       connected: false,

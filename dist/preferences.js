@@ -4,6 +4,7 @@ import { transfer, history, restore } from "./transfer.js";
 import { validate } from "./backup-format.js";
 import { defaultUsageDays, utcDay } from "./usage-period.js";
 import { snapshot } from "./backup.js";
+import { recordDiagnostic } from "./errors.js";
 import * as ops from "./operations.js";
 import { hasExpired, prune, record, report, } from "./meter.js";
 import { accountTables, lockFailure, readTransaction, transaction, database, } from "./database.js";
@@ -302,6 +303,14 @@ export function preferences(dir, persistent = false) {
             db.prepare("INSERT OR REPLACE INTO cli(name,account) VALUES(?,?)").run(name, slotId(id));
         }),
     };
+}
+export function clearAccountMetaSafely(store, stage) {
+    try {
+        store.clearAccountMeta();
+    }
+    catch (error) {
+        recordDiagnostic(stage, error);
+    }
 }
 // The same callback is used by the CLI and Harness. Never retry inference or
 // expose raw SQLite messages, account names or paths in diagnostics.

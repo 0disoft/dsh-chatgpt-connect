@@ -1,11 +1,11 @@
 import { registerAdviceCommand, registerAdvisor, } from "./advisor.js";
 import { rankModels } from "./contract.js";
 import { priceImages, target } from "./images.js";
-import { preferences, recorder } from "./preferences.js";
+import { clearAccountMetaSafely, preferences, recorder } from "./preferences.js";
 import { RevisionFeed, watchCatalog, watchPreferences } from "./refresh.js";
 import { LlmAdapter, LlmError, } from "@deepseek-ai/dsh-llm";
 import { mount } from "./web.js";
-import { publicCode, recordDiagnostic } from "./errors.js";
+import { publicCode } from "./errors.js";
 import { accountRoute, extraSelections, registration, selection, } from "./registry.js";
 import { Catalog, provider as route } from "./catalog.js";
 import { generate } from "./responses.js";
@@ -158,14 +158,7 @@ export function apply(ctx, config = {}) {
     if (config.mode === "mock" || config.mode === "disconnected")
         return;
     const prefs = preferences(undefined, true);
-    const clearMeta = () => {
-        try {
-            prefs.clearAccountMeta();
-        }
-        catch (error) {
-            recordDiagnostic("auth.accountMeta", error);
-        }
-    };
+    const clearMeta = () => clearAccountMetaSafely(prefs, "auth.accountMeta");
     const version = moduleVersion(import.meta.resolve("@deepseek-ai/dsh-llm"), "@deepseek-ai/dsh-llm");
     function wireCatalog(accountId, targetCatalog, targetRevisions) {
         if (version)

@@ -5,6 +5,7 @@ import { validate } from "./backup-format.ts";
 import { defaultUsageDays, utcDay } from "./usage-period.ts";
 import type { RestoreOptions } from "./restore.ts";
 import { snapshot } from "./backup.ts";
+import { recordDiagnostic } from "./errors.ts";
 import * as ops from "./operations.ts";
 import {
   hasExpired,
@@ -571,6 +572,14 @@ export function preferences(dir?: string, persistent = false) {
         );
       }),
   };
+}
+
+export function clearAccountMetaSafely(store: Store, stage: string) {
+  try {
+    store.clearAccountMeta();
+  } catch (error) {
+    recordDiagnostic(stage, error);
+  }
 }
 
 // The same callback is used by the CLI and Harness. Never retry inference or

@@ -15,7 +15,7 @@ import { checkUpdate } from "./update.js";
 import { backupLimit, readBackupFile, writeBackupFile } from "./backup.js";
 import { csv } from "./export.js";
 import { acceptsHost, matrix, support, inspectHarness, supported, } from "./harness.js";
-import { preferences, recorder } from "./preferences.js";
+import { clearAccountMetaSafely, preferences, recorder } from "./preferences.js";
 import { hostRoot, moduleVersion } from "./platform.js";
 import { openBrowser } from "./browser.js";
 import { registration, selection } from "./registry.js";
@@ -217,7 +217,7 @@ export async function runCli(rawArgv, deps = {}) {
                     else
                         log(t("cli.private"), url);
                 }, abort.signal);
-                prefs.clearAccountMeta();
+                clearAccountMetaSafely(prefs, "cli.accountMeta");
                 log(JSON.stringify(result));
             }
             finally {
@@ -233,11 +233,15 @@ export async function runCli(rawArgv, deps = {}) {
             }));
         else {
             const result = await session.logout(command === "forget");
-            if (command === "forget")
-                prefs.forget(binding.accountId);
-            else if (!prefs.advisor(binding.accountId)?.provider)
-                prefs.setAdvisor(binding.accountId);
-            prefs.clearAccountMeta();
+            try {
+                if (command === "forget")
+                    prefs.forget(binding.accountId);
+                else if (!prefs.advisor(binding.accountId)?.provider)
+                    prefs.setAdvisor(binding.accountId);
+            }
+            finally {
+                clearAccountMetaSafely(prefs, "cli.accountMeta");
+            }
             log(JSON.stringify(result));
             if (result.revoked === false) {
                 err(t("cli.revoke"));

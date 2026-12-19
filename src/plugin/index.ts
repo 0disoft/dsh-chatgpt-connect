@@ -6,7 +6,7 @@ import {
 } from "./advisor.ts";
 import { rankModels } from "./contract.ts";
 import { type Attachments, priceImages, target } from "./images.ts";
-import { preferences, recorder } from "./preferences.ts";
+import { clearAccountMetaSafely, preferences, recorder } from "./preferences.ts";
 import { RevisionFeed, watchCatalog, watchPreferences } from "./refresh.ts";
 import {
   LlmAdapter,
@@ -17,7 +17,7 @@ import {
 } from "@deepseek-ai/dsh-llm";
 
 import { mount, type WebContext } from "./web.ts";
-import { publicCode, recordDiagnostic } from "./errors.ts";
+import { publicCode } from "./errors.ts";
 import {
   accountRoute,
   extraSelections,
@@ -234,13 +234,7 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
 
   if (config.mode === "mock" || config.mode === "disconnected") return;
   const prefs = preferences(undefined, true);
-  const clearMeta = () => {
-    try {
-      prefs.clearAccountMeta();
-    } catch (error) {
-      recordDiagnostic("auth.accountMeta", error);
-    }
-  };
+  const clearMeta = () => clearAccountMetaSafely(prefs, "auth.accountMeta");
   const version = moduleVersion(
     import.meta.resolve("@deepseek-ai/dsh-llm"),
     "@deepseek-ai/dsh-llm",

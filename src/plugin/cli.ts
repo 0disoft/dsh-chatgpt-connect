@@ -13,7 +13,7 @@ import {
   inspectHarness,
   supported,
 } from "./harness.ts";
-import { preferences, recorder, type Store } from "./preferences.ts";
+import { clearAccountMetaSafely, preferences, recorder, type Store } from "./preferences.ts";
 import { hostRoot, moduleVersion } from "./platform.ts";
 import { openBrowser } from "./browser.ts";
 import { registration, selection } from "./registry.ts";
@@ -263,7 +263,7 @@ export async function runCli(
           if (flag) await launchBrowser(url, flag === "--firefox");
           else log(t("cli.private"), url);
         }, abort.signal);
-        prefs.clearAccountMeta();
+        clearAccountMetaSafely(prefs, "cli.accountMeta");
         log(JSON.stringify(result));
       } finally {
         process.off("SIGINT", onSigint);
@@ -279,10 +279,13 @@ export async function runCli(
       );
     else {
       const result = await session.logout(command === "forget");
-      if (command === "forget") prefs.forget(binding.accountId);
-      else if (!prefs.advisor(binding.accountId)?.provider)
-        prefs.setAdvisor(binding.accountId);
-      prefs.clearAccountMeta();
+      try {
+        if (command === "forget") prefs.forget(binding.accountId);
+        else if (!prefs.advisor(binding.accountId)?.provider)
+          prefs.setAdvisor(binding.accountId);
+      } finally {
+        clearAccountMetaSafely(prefs, "cli.accountMeta");
+      }
       log(JSON.stringify(result));
       if (result.revoked === false) {
         err(t("cli.revoke"));
