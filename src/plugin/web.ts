@@ -159,13 +159,29 @@ export function mount(
             const closed = new Promise<void>((resolve) => {
               finishStream = resolve;
             });
-            const sendRev = (rev: number) => {
-              if (res.destroyed || res.writableEnded) return;
-              lastSent = rev;
-              res.write(
-                `event: revision\ndata: ${JSON.stringify({ revision: rev })}\n\n`,
-              );
+            const writeChunk = (chunk: string) => {
+              if (res.destroyed || res.writableEnded) {
+                finishStream?.();
+                return false;
+              }
+              try {
+                res.write(chunk);
+                return true;
+              } catch {
+                finishStream?.();
+                return false;
+              }
             };
+            const sendRev = (rev: number) => {
+              if (
+                writeChunk(
+                  `event: revision\ndata: ${JSON.stringify({ revision: rev })}\n\n`,
+                )
+              )
+                lastSent = rev;
+            };
+            const onStreamError = () => finishStream?.();
+            res.once?.("error", onStreamError);
             const unsub = revisions.subscribe(
               (rev) => {
                 if (rev !== lastSent) sendRev(rev);
@@ -174,7 +190,10 @@ export function mount(
               16,
               () => finishStream?.(),
             );
-            if (!unsub) throw Error("UNAVAILABLE");
+            if (!unsub) {
+              res.removeListener?.("error", onStreamError);
+              throw Error("UNAVAILABLE");
+            }
             res.writeHead(200, {
               "Cache-Control": "no-store",
               "Content-Type": "text/event-stream; charset=utf-8",
@@ -182,13 +201,14 @@ export function mount(
             });
             sendRev(lastSent);
             const ping = setInterval(() => {
-              if (!res.destroyed && !res.writableEnded) res.write(": ping\n\n");
+              writeChunk(": ping\n\n");
             }, 25000);
             ping.unref?.();
             try {
               await closed;
             } finally {
               clearInterval(ping);
+              res.removeListener?.("error", onStreamError);
               unsub();
             }
             if (!res.destroyed && !res.writableEnded) res.end();

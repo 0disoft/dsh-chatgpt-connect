@@ -1,3 +1,4 @@
+import { recordDiagnostic } from "./errors.js";
 export function nextDelay(expires, catalogDue, failures, now = Date.now()) {
     if (failures)
         return Math.min(300000, 15000 * 2 ** Math.min(failures - 1, 5));
@@ -119,8 +120,14 @@ export class RevisionFeed {
     sample() {
         const value = this.read();
         this.last = value;
-        for (const accept of this.listeners)
-            accept(value);
+        for (const accept of [...this.listeners]) {
+            try {
+                accept(value);
+            }
+            catch (error) {
+                recordDiagnostic("revisions.listener", error);
+            }
+        }
         return value;
     }
     changed() {

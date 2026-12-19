@@ -106,18 +106,34 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences(), 
                         const closed = new Promise((resolve) => {
                             finishStream = resolve;
                         });
-                        const sendRev = (rev) => {
-                            if (res.destroyed || res.writableEnded)
-                                return;
-                            lastSent = rev;
-                            res.write(`event: revision\ndata: ${JSON.stringify({ revision: rev })}\n\n`);
+                        const writeChunk = (chunk) => {
+                            if (res.destroyed || res.writableEnded) {
+                                finishStream?.();
+                                return false;
+                            }
+                            try {
+                                res.write(chunk);
+                                return true;
+                            }
+                            catch {
+                                finishStream?.();
+                                return false;
+                            }
                         };
+                        const sendRev = (rev) => {
+                            if (writeChunk(`event: revision\ndata: ${JSON.stringify({ revision: rev })}\n\n`))
+                                lastSent = rev;
+                        };
+                        const onStreamError = () => finishStream?.();
+                        res.once?.("error", onStreamError);
                         const unsub = revisions.subscribe((rev) => {
                             if (rev !== lastSent)
                                 sendRev(rev);
                         }, signal, 16, () => finishStream?.());
-                        if (!unsub)
+                        if (!unsub) {
+                            res.removeListener?.("error", onStreamError);
                             throw Error("UNAVAILABLE");
+                        }
                         res.writeHead(200, {
                             "Cache-Control": "no-store",
                             "Content-Type": "text/event-stream; charset=utf-8",
@@ -125,8 +141,7 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences(), 
                         });
                         sendRev(lastSent);
                         const ping = setInterval(() => {
-                            if (!res.destroyed && !res.writableEnded)
-                                res.write(": ping\n\n");
+                            writeChunk(": ping\n\n");
                         }, 25000);
                         ping.unref?.();
                         try {
@@ -134,6 +149,7 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences(), 
                         }
                         finally {
                             clearInterval(ping);
+                            res.removeListener?.("error", onStreamError);
                             unsub();
                         }
                         if (!res.destroyed && !res.writableEnded)

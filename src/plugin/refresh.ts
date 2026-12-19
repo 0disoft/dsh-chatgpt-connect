@@ -1,4 +1,5 @@
 import type { Catalog } from "./catalog.ts";
+import { recordDiagnostic } from "./errors.ts";
 
 export function nextDelay(
   expires: number | undefined,
@@ -137,7 +138,13 @@ export class RevisionFeed {
   sample() {
     const value = this.read();
     this.last = value;
-    for (const accept of this.listeners) accept(value);
+    for (const accept of [...this.listeners]) {
+      try {
+        accept(value);
+      } catch (error) {
+        recordDiagnostic("revisions.listener", error);
+      }
+    }
     return value;
   }
   changed() {

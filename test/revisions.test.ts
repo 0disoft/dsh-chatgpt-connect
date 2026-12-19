@@ -260,3 +260,18 @@ test("watchEvents cancels and rejects oversized SSE buffers before parsing", asy
   );
   assert.equal(cancelled, true);
 });
+
+test("RevisionFeed.sample isolates throwing listeners so remaining subscribers still receive updates", () => {
+  let current = 1;
+  const feed = new RevisionFeed(() => current, "work");
+  const seen: number[] = [];
+  const ac = new AbortController();
+  feed.subscribe(() => {
+    throw Error("broken socket");
+  }, ac.signal);
+  feed.subscribe((v) => seen.push(v), ac.signal);
+  current = 2;
+  assert.equal(feed.sample(), 2);
+  assert.deepEqual(seen, [2]);
+  feed.close();
+});
