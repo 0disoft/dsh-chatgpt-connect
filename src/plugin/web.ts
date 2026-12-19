@@ -187,7 +187,7 @@ export function mount(
                 if (rev !== lastSent) sendRev(rev);
               },
               signal,
-              16,
+              undefined,
               () => finishStream?.(),
             );
             if (!unsub) {

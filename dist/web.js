@@ -129,7 +129,7 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences(), 
                         const unsub = revisions.subscribe((rev) => {
                             if (rev !== lastSent)
                                 sendRev(rev);
-                        }, signal, 16, () => finishStream?.());
+                        }, signal, undefined, () => finishStream?.());
                         if (!unsub) {
                             res.removeListener?.("error", onStreamError);
                             throw Error("UNAVAILABLE");

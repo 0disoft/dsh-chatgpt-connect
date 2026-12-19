@@ -139,3 +139,11 @@ export function downloadBlob(filename: string, text: string, type: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export function usageCacheKey(
+  account: string,
+  days: number,
+  state?: Pick<View, "revision" | "checkedAt">,
+) {
+  return `${account}:${days}:${state?.revision ?? ""}:${state?.checkedAt ?? ""}`;
+}

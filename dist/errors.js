@@ -1,3 +1,4 @@
+import { dayMs, weekDays } from "./usage-period.js";
 // Only these public codes and static recovery hints may cross a diagnostic boundary.
 export const hints = {
     RESTORE_CHANGED: "transfer.stale",
@@ -82,7 +83,7 @@ export function retrySeconds(e) {
         !("providerRetryAfterMs" in failure))
         return;
     const ms = failure.providerRetryAfterMs;
-    if (typeof ms === "number" && ms > 0 && ms <= 7 * 86400000)
+    if (typeof ms === "number" && ms > 0 && ms <= weekDays * dayMs)
         return Math.ceil(ms / 1000);
 }
 const ring = [];

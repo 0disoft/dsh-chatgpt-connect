@@ -1,4 +1,4 @@
-import { historyStart } from "./usage-period.js";
+import { dayMs, historyStart, weekDays } from "./usage-period.js";
 import { createHash } from "node:crypto";
 import { backupLimit, validate, requireValid, } from "./backup-format.js";
 import { restoreValidated, checkedSnapshot, readSnapshot } from "./backup.js";
@@ -61,7 +61,7 @@ function fingerprint(data, only) {
         .map((k) => Object.entries(data).find(([name]) => name === k)));
 }
 export function history(db, id) {
-    db.prepare("DELETE FROM restore_history WHERE at<=?").run(Date.now() - 7 * 86400000);
+    db.prepare("DELETE FROM restore_history WHERE at<=?").run(Date.now() - weekDays * dayMs);
     return db
         .prepare("SELECT seq,at,sections,mode FROM restore_history WHERE id=? ORDER BY seq DESC")
         .all(id)

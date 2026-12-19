@@ -1,4 +1,4 @@
-import { historyStart } from "./usage-period.ts";
+import { dayMs, historyStart, weekDays } from "./usage-period.ts";
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { IncomingMessage } from "node:http";
@@ -97,7 +97,7 @@ function fingerprint(data: Backup, only: string) {
 }
 export function history(db: DatabaseSync, id: string) {
   db.prepare("DELETE FROM restore_history WHERE at<=?").run(
-    Date.now() - 7 * 86400000,
+    Date.now() - weekDays * dayMs,
   );
   return db
     .prepare(

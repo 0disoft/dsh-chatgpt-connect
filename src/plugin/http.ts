@@ -1,5 +1,6 @@
 import { attributionHeaders, LlmError } from "@deepseek-ai/dsh-llm";
 import { api, sendOnce } from "./transport.ts";
+import { dayMs, weekDays } from "./usage-period.ts";
 // Accept delta-seconds or a canonical HTTP date. Never echo an upstream string.
 export function retryDelay(raw: string | null, now = Date.now()) {
   if (!raw) return;
@@ -12,7 +13,7 @@ export function retryDelay(raw: string | null, now = Date.now()) {
       return;
     ms = stamp - now;
   }
-  if (Number.isSafeInteger(ms) && ms > 0 && ms <= 7 * 86400000) return ms;
+  if (Number.isSafeInteger(ms) && ms > 0 && ms <= weekDays * dayMs) return ms;
 }
 export async function request(
   path: "models" | "responses",

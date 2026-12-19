@@ -8,6 +8,7 @@ import { useState, useEffect, useRef } from "react";
 import { Comparison, Limits, labels } from "./Statistics.tsx";
 import type { Budget } from "../plugin/operations.ts";
 import { hints, publicCode, type PublicCode } from "../plugin/errors.ts";
+import { usageCacheKey } from "./requests.ts";
 import { send } from "./usePanelActions.ts";
 import type { ConnectionState } from "./useConnection.ts";
 
@@ -30,7 +31,7 @@ export function Usage({
   const inFlightAction = useRef<string | undefined>(undefined);
   const mutating = useRef(false);
   const format = (n: number) => n.toLocaleString(t.locale);
-  const reqKey = `${account}:${days}:${state?.revision ?? ""}:${state?.checkedAt ?? ""}`;
+  const reqKey = usageCacheKey(account, days, state);
   const show = (data?: ConnectionState["usage"], key?: string) =>
     setStats({ account, data, key });
   async function load(clear = false, limits?: Budget): Promise<boolean> {

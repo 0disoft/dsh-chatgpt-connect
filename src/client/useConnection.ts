@@ -3,6 +3,7 @@ import { transition, initialState } from "./connectionState.ts";
 import { useLanguage, type HostLocale } from "./useLanguage.ts";
 export type { HostLocale } from "./useLanguage.ts";
 import { useModelList } from "./useModelList.ts";
+import { usageCacheKey } from "./requests.ts";
 import { send, usePanelActions } from "./usePanelActions.ts";
 import { usePanelSync } from "./usePanelSync.ts";
 import { useConfirm } from "./Confirm.tsx";
@@ -80,7 +81,7 @@ export function useConnection(
   }>();
   const accountId = state?.accountId;
   const summaryKey = accountId
-    ? `${accountId}:${defaultUsageDays}:${state?.revision ?? ""}:${state?.checkedAt ?? ""}`
+    ? usageCacheKey(accountId, defaultUsageDays, state)
     : undefined;
   useEffect(() => {
     if (compact || !expanded || !active || !accountId || usageTabActive) return;
