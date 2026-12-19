@@ -85,66 +85,139 @@ export type PairRoi = {
   totalTokens: number;
   avgTokens: number | null;
 };
-function pairStats(
+function toPairRoi(
+  main: string,
+  advisor: string,
+  calls: number,
+  success: number,
+  applied: number,
+  partial: number,
+  declined: number,
+  unchanged: number,
+  unknown: number,
+  elapsedSum: number,
+  elapsedSamples: number,
+  totalTokens: number,
+  tokenSamples: number,
+): PairRoi {
+  const rated = applied + partial + declined;
+  return {
+    main,
+    advisor,
+    calls,
+    success,
+    applied,
+    partial,
+    declined,
+    unchanged,
+    unknown,
+    adoptionPct: rated ? Math.round((1000 * (applied + partial)) / rated) / 10 : null,
+    avgElapsedMs: elapsedSamples ? Math.round(elapsedSum / elapsedSamples) : null,
+    totalTokens,
+    avgTokens: tokenSamples ? Math.round(totalTokens / tokenSamples) : null,
+  };
+}
+function pairStatsBoth(
   db: DatabaseSync,
   id: string,
-  from: string,
+  from30: string,
+  from7: string,
   today: string,
-): PairRoi[] {
+) {
   const rows = db
     .prepare(
       `SELECT h.main AS main, h.model AS advisor,
-       COUNT(*) AS calls,
-       COALESCE(SUM(CASE WHEN a.ok=1 THEN 1 ELSE 0 END),0) AS success,
-       COALESCE(SUM(CASE WHEN a.ok=1 AND coalesce(h.correction,h.reported)='applied' THEN 1 ELSE 0 END),0) AS applied,
-       COALESCE(SUM(CASE WHEN a.ok=1 AND coalesce(h.correction,h.reported)='partial' THEN 1 ELSE 0 END),0) AS partial,
-       COALESCE(SUM(CASE WHEN a.ok=1 AND coalesce(h.correction,h.reported)='declined' THEN 1 ELSE 0 END),0) AS declined,
-       COALESCE(SUM(CASE WHEN a.ok=1 AND coalesce(h.correction,h.reported)='unchanged' THEN 1 ELSE 0 END),0) AS unchanged,
-       COALESCE(SUM(CASE WHEN a.ok=1 AND coalesce(h.correction,h.reported) IS NULL THEN 1 ELSE 0 END),0) AS unknown,
-       AVG(CASE WHEN a.elapsed IS NOT NULL THEN a.elapsed END) AS avgElapsed,
-       COALESCE(SUM(CASE WHEN a.input IS NOT NULL THEN a.input+COALESCE(a.output,0) ELSE 0 END),0) AS totalTokens,
-       COUNT(a.input) AS tokenSamples
+       COUNT(*) AS calls30,
+       COALESCE(SUM(CASE WHEN a.ok=1 THEN 1 ELSE 0 END),0) AS success30,
+       COALESCE(SUM(CASE WHEN a.ok=1 AND coalesce(h.correction,h.reported)='applied' THEN 1 ELSE 0 END),0) AS applied30,
+       COALESCE(SUM(CASE WHEN a.ok=1 AND coalesce(h.correction,h.reported)='partial' THEN 1 ELSE 0 END),0) AS partial30,
+       COALESCE(SUM(CASE WHEN a.ok=1 AND coalesce(h.correction,h.reported)='declined' THEN 1 ELSE 0 END),0) AS declined30,
+       COALESCE(SUM(CASE WHEN a.ok=1 AND coalesce(h.correction,h.reported)='unchanged' THEN 1 ELSE 0 END),0) AS unchanged30,
+       COALESCE(SUM(CASE WHEN a.ok=1 AND coalesce(h.correction,h.reported) IS NULL THEN 1 ELSE 0 END),0) AS unknown30,
+       COALESCE(SUM(CASE WHEN a.elapsed IS NOT NULL THEN a.elapsed ELSE 0 END),0) AS elapsedSum30,
+       COUNT(a.elapsed) AS elapsedSamples30,
+       COALESCE(SUM(CASE WHEN a.input IS NOT NULL THEN a.input+COALESCE(a.output,0) ELSE 0 END),0) AS totalTokens30,
+       COUNT(a.input) AS tokenSamples30,
+       COALESCE(SUM(CASE WHEN a.day >= @from7 THEN 1 ELSE 0 END),0) AS calls7,
+       COALESCE(SUM(CASE WHEN a.day >= @from7 AND a.ok=1 THEN 1 ELSE 0 END),0) AS success7,
+       COALESCE(SUM(CASE WHEN a.day >= @from7 AND a.ok=1 AND coalesce(h.correction,h.reported)='applied' THEN 1 ELSE 0 END),0) AS applied7,
+       COALESCE(SUM(CASE WHEN a.day >= @from7 AND a.ok=1 AND coalesce(h.correction,h.reported)='partial' THEN 1 ELSE 0 END),0) AS partial7,
+       COALESCE(SUM(CASE WHEN a.day >= @from7 AND a.ok=1 AND coalesce(h.correction,h.reported)='declined' THEN 1 ELSE 0 END),0) AS declined7,
+       COALESCE(SUM(CASE WHEN a.day >= @from7 AND a.ok=1 AND coalesce(h.correction,h.reported)='unchanged' THEN 1 ELSE 0 END),0) AS unchanged7,
+       COALESCE(SUM(CASE WHEN a.day >= @from7 AND a.ok=1 AND coalesce(h.correction,h.reported) IS NULL THEN 1 ELSE 0 END),0) AS unknown7,
+       COALESCE(SUM(CASE WHEN a.day >= @from7 AND a.elapsed IS NOT NULL THEN a.elapsed ELSE 0 END),0) AS elapsedSum7,
+       COALESCE(SUM(CASE WHEN a.day >= @from7 AND a.elapsed IS NOT NULL THEN 1 ELSE 0 END),0) AS elapsedSamples7,
+       COALESCE(SUM(CASE WHEN a.day >= @from7 AND a.input IS NOT NULL THEN a.input+COALESCE(a.output,0) ELSE 0 END),0) AS totalTokens7,
+       COALESCE(SUM(CASE WHEN a.day >= @from7 AND a.input IS NOT NULL THEN 1 ELSE 0 END),0) AS tokenSamples7
        FROM advisor_attempt a
        JOIN advisor_history h USING(id,day,request)
-       WHERE a.id=? AND a.day BETWEEN ? AND ?
-       GROUP BY h.main, h.model
-       ORDER BY calls DESC, h.model ASC, h.main ASC`,
+       WHERE a.id=@id AND a.day BETWEEN @from30 AND @today
+       GROUP BY h.main, h.model`,
     )
-    .all(id, from, today);
-  return rows.map((row) => {
-    const applied = Number(row.applied);
-    const partial = Number(row.partial);
-    const declined = Number(row.declined);
-    const rated = applied + partial + declined;
-    const totalTokens = Number(row.totalTokens);
-    const tokenSamples = Number(row.tokenSamples);
-    return {
-      main: String(row.main),
-      advisor: String(row.advisor),
-      calls: Number(row.calls),
-      success: Number(row.success),
-      applied,
-      partial,
-      declined,
-      unchanged: Number(row.unchanged),
-      unknown: Number(row.unknown),
-      adoptionPct: rated ? Math.round((1000 * (applied + partial)) / rated) / 10 : null,
-      avgElapsedMs:
-        row.avgElapsed === null ? null : Math.round(Number(row.avgElapsed)),
-      totalTokens,
-      avgTokens: tokenSamples ? Math.round(totalTokens / tokenSamples) : null,
-    };
-  });
+    .all({ id, from30, from7, today });
+  const compare = (x: PairRoi, y: PairRoi) =>
+    y.calls - x.calls ||
+    (x.advisor < y.advisor ? -1 : x.advisor > y.advisor ? 1 : 0) ||
+    (x.main < y.main ? -1 : x.main > y.main ? 1 : 0);
+  const byPair: PairRoi[] = [];
+  const byPair30d: PairRoi[] = [];
+  for (const row of rows) {
+    const main = String(row.main);
+    const advisor = String(row.advisor);
+    byPair30d.push(
+      toPairRoi(
+        main,
+        advisor,
+        Number(row.calls30),
+        Number(row.success30),
+        Number(row.applied30),
+        Number(row.partial30),
+        Number(row.declined30),
+        Number(row.unchanged30),
+        Number(row.unknown30),
+        Number(row.elapsedSum30),
+        Number(row.elapsedSamples30),
+        Number(row.totalTokens30),
+        Number(row.tokenSamples30),
+      ),
+    );
+    const calls7 = Number(row.calls7);
+    if (calls7 > 0) {
+      byPair.push(
+        toPairRoi(
+          main,
+          advisor,
+          calls7,
+          Number(row.success7),
+          Number(row.applied7),
+          Number(row.partial7),
+          Number(row.declined7),
+          Number(row.unchanged7),
+          Number(row.unknown7),
+          Number(row.elapsedSum7),
+          Number(row.elapsedSamples7),
+          Number(row.totalTokens7),
+          Number(row.tokenSamples7),
+        ),
+      );
+    }
+  }
+  byPair.sort(compare);
+  byPair30d.sort(compare);
+  return { byPair, byPair30d };
 }
 export function history(db: DatabaseSync, id: string, now: number) {
   const today = utcDay(now);
+  const from30 = historyStart(now);
+  const from7 = utcDay(now, weekDays - 1);
   const recent = db
     .prepare(
-      `SELECT day,request,started,ok,elapsed,input,output,model,main,stage,preset,reported,correction
- FROM advisor_attempt JOIN advisor_history USING(id,day,request)
- WHERE id=? AND day BETWEEN ? AND ? ORDER BY started DESC,request DESC LIMIT 30`,
+      `SELECT a.day,a.request,a.started,a.ok,a.elapsed,a.input,a.output,h.model,h.main,h.stage,h.preset,h.reported,h.correction
+ FROM advisor_attempt a INDEXED BY advisor_started
+ CROSS JOIN advisor_history h USING(id,day,request)
+ WHERE a.id=? AND a.day BETWEEN ? AND ? ORDER BY a.started DESC,a.request DESC LIMIT 30`,
     )
-    .all(id, historyStart(now), today)
+    .all(id, from30, today)
     .map((row) => ({
       day: String(row.day),
       request: String(row.request),
@@ -179,17 +252,18 @@ export function history(db: DatabaseSync, id: string, now: number) {
       `SELECT stage,coalesce(correction,reported) decision,count(*) n FROM advisor_attempt JOIN advisor_history USING(id,day,request)
  WHERE id=? AND day BETWEEN ? AND ? AND ok=1 GROUP BY stage,decision`,
     )
-    .all(id, utcDay(now, weekDays - 1), today)) {
+    .all(id, from7, today)) {
     const key = isAssessment(row.decision) ? row.decision : "unknown";
     counts[key] += Number(row.n);
     const stage = String(row.stage);
     if (Object.hasOwn(byStage, stage)) byStage[stage][key] += Number(row.n);
   }
+  const { byPair, byPair30d } = pairStatsBoth(db, id, from30, from7, today);
   return {
     recent,
     counts,
     byStage,
-    byPair: pairStats(db, id, utcDay(now, weekDays - 1), today),
-    byPair30d: pairStats(db, id, historyStart(now), today),
+    byPair,
+    byPair30d,
   };
 }
