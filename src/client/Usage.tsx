@@ -44,6 +44,7 @@ export function Usage({
           ? "usage"
           : "usage-summary";
     readRequest.current?.abort();
+    readRequest.current = null;
     if (writing) writeRequest.current?.abort();
     const controller = new AbortController();
     if (writing) {
@@ -101,7 +102,7 @@ export function Usage({
     const timer = setInterval(() => {
       if (
         !document.hidden &&
-        !readRequest.current?.signal.aborted &&
+        !readRequest.current &&
         !mutating.current
       )
         void load();
@@ -109,6 +110,7 @@ export function Usage({
     return () => {
       clearInterval(timer);
       readRequest.current?.abort();
+      readRequest.current = null;
     };
   }, [reqKey]);
   const v = data?.totals;
