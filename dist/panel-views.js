@@ -16,7 +16,12 @@ export function panelViews(auth, catalog, manager, registered, flow, prefs, pane
         const { pending, adding, error: lastError } = flow;
         const revision = panel ? prefs.revision(panel.id) : undefined;
         catalog.syncPreferences(revision);
-        const external = panel?.llm ? await listExternalAdvisors(panel.llm) : [];
+        const externalPromise = panel?.llm
+            ? listExternalAdvisors(panel.llm).catch((error) => {
+                recordDiagnostic("advisor.external", error);
+                return [];
+            })
+            : Promise.resolve([]);
         const base = {
             revision,
             checkHost: catalog.checks.store?.host,
@@ -25,7 +30,11 @@ export function panelViews(auth, catalog, manager, registered, flow, prefs, pane
             models: [],
             error: lastError,
             ...(adding ? { adding } : {}),
-            ...(external.length ? { externalAdvisors: external } : {}),
+        };
+        const attachExternal = async () => {
+            const external = await externalPromise;
+            if (external.length)
+                base.externalAdvisors = external;
         };
         const applyAdvisor = (authScope) => {
             if (!panel)
@@ -53,6 +62,7 @@ export function panelViews(auth, catalog, manager, registered, flow, prefs, pane
         };
         try {
             const result = await catalog.snapshot(force, signal, local);
+            await attachExternal();
             base.checkContext = catalog.checks.context;
             if (!result.auth) {
                 applyAdvisor();
@@ -80,6 +90,7 @@ export function panelViews(auth, catalog, manager, registered, flow, prefs, pane
         catch (error) {
             if (signal?.aborted)
                 throw error;
+            await attachExternal();
             applyAdvisor();
             const credCode = credentialErrorCode(error);
             if (credCode) {
