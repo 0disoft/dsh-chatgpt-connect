@@ -22,7 +22,7 @@ export function Limits({
   data: UsageReport;
   t: T;
   disabled: boolean;
-  save: (limits: Budget) => void;
+  save: (limits: Budget) => Promise<boolean>;
 }) {
   const names = labels(t);
   return (
@@ -94,7 +94,7 @@ function LimitsForm({
   limits: Budget;
   names: ReturnType<typeof labels>;
   disabled: boolean;
-  save: (v: Budget) => void;
+  save: (v: Budget) => Promise<boolean>;
 }) {
   const [dirty, setDirty] = useState(false);
   const serverKey = JSON.stringify(limits);
@@ -104,15 +104,16 @@ function LimitsForm({
     <form
       key={lockedKey}
       onChange={() => setDirty(true)}
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
         const next: Budget = {};
         for (const k of fields)
           if (form.get(k)) next[k] = Number(form.get(k));
-        setDirty(false);
-        setLockedKey(JSON.stringify(next));
-        save(next);
+        if (await save(next)) {
+          setDirty(false);
+          setLockedKey(JSON.stringify(next));
+        }
       }}
     >
       {fields.map((k) => (

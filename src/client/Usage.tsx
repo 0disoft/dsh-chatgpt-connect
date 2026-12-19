@@ -7,6 +7,7 @@ import { WorkloadBreakdown } from "./Recommendations.tsx";
 import { useState, useEffect, useRef } from "react";
 import { Comparison, Limits, labels } from "./Statistics.tsx";
 import type { Budget } from "../plugin/operations.ts";
+import { hints, publicCode, type PublicCode } from "../plugin/errors.ts";
 import { send } from "./usePanelActions.ts";
 import type { ConnectionState } from "./useConnection.ts";
 
@@ -21,7 +22,7 @@ export function Usage({
 }: ConnectionState & { account: string }) {
   const [days, period] = useState<number>(defaultUsageDays),
     [busy, loading] = useState(false),
-    [failed, fail] = useState(false);
+    [errorCode, setErrorCode] = useState<PublicCode | undefined>(undefined);
   const expanded = useRef(false);
   const readRequest = useRef<AbortController | null>(null);
   const writeRequest = useRef<AbortController | null>(null);
@@ -29,9 +30,9 @@ export function Usage({
   const mutating = useRef(false);
   const format = (n: number) => n.toLocaleString(t.locale);
   const show = (data?: ConnectionState["usage"]) => setStats({ account, data });
-  async function load(clear = false, limits?: Budget) {
+  async function load(clear = false, limits?: Budget): Promise<boolean> {
     const writing = clear || limits !== undefined;
-    if (!writing && mutating.current) return;
+    if (!writing && mutating.current) return false;
     const action = clear
       ? "clear-usage"
       : limits
@@ -50,7 +51,7 @@ export function Usage({
     }
     inFlightAction.current = action;
     loading(true);
-    fail(false);
+    setErrorCode(undefined);
     try {
       const result = await send(
         action,
@@ -61,16 +62,18 @@ export function Usage({
       );
       if (!controller.signal.aborted) {
         if (action === "usage-summary" && expanded.current) {
-          void load();
-          return;
+          return await load();
         }
         show(result);
+        return true;
       }
-    } catch {
+      return false;
+    } catch (error) {
       if (!controller.signal.aborted) {
-        show(undefined);
-        fail(true);
+        if (!writing) show(undefined);
+        setErrorCode(publicCode(error));
       }
+      return false;
     } finally {
       if (writing && writeRequest.current === controller) {
         writeRequest.current = null;
@@ -167,7 +170,11 @@ export function Usage({
           </button>
         </div>
         <p className="cg-muted">{t("usage.description")}</p>
-        {failed && <p role="alert">{t("usage.unavailable")}</p>}
+        {errorCode && (
+          <p role="alert">
+            {t("usage.unavailable")} · {errorCode} ({t(hints[errorCode])})
+          </p>
+        )}
         {busy && !data?.detail && <p role="status">{t("usage.loading")}</p>}
         {data?.detail && v && (
           <>
@@ -179,7 +186,7 @@ export function Usage({
               t={t}
               data={data}
               disabled={busy || disabled}
-              save={(v) => void load(false, v)}
+              save={(v) => load(false, v)}
             />
             {(() => {
               const hasAdvisor =
