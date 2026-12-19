@@ -18,6 +18,14 @@ import {
 import { useCallback, useRef, useState, type Dispatch } from "react";
 import type { transition } from "./connectionState.ts";
 import { publicCode } from "../plugin/errors.ts";
+function readRetrySeconds(error: unknown): number | undefined {
+  if (!(error instanceof Error) || !("retrySeconds" in error)) return;
+  const wait = error.retrySeconds;
+  return typeof wait === "number" && Number.isSafeInteger(wait) && wait > 0
+    ? wait
+    : undefined;
+}
+
 export async function send<A extends Action>(
   op: A,
   owner: AbortSignal,
@@ -121,17 +129,10 @@ export function usePanelActions(
         popup?.close();
         if (!signal.aborted) {
           failures.current++;
-          const wait =
-            e instanceof Error && "retrySeconds" in e
-              ? e.retrySeconds
-              : undefined;
           dispatch({
             type: "failed",
             error: publicCode(e),
-            retrySeconds:
-              typeof wait === "number" && Number.isSafeInteger(wait) && wait > 0
-                ? wait
-                : undefined,
+            retrySeconds: readRetrySeconds(e),
           });
         }
       } finally {
@@ -184,14 +185,7 @@ export function usePanelActions(
           dispatch({
             type: "failed",
             error: publicCode(error),
-            retrySeconds:
-              error instanceof Error &&
-              "retrySeconds" in error &&
-              typeof error.retrySeconds === "number" &&
-              Number.isSafeInteger(error.retrySeconds) &&
-              error.retrySeconds > 0
-                ? error.retrySeconds
-                : undefined,
+            retrySeconds: readRetrySeconds(error),
           });
         return false;
       } finally {

@@ -4,6 +4,7 @@ import type { View } from "../plugin/contract.ts";
 import type { PairRoi } from "../plugin/advisor-history.ts";
 import { retentionDays, weekDays } from "../plugin/usage-period.ts";
 import { csvCell } from "../plugin/export.ts";
+import { downloadBlob } from "./requests.ts";
 
 function roiCsv(rows: PairRoi[]) {
   const header = [
@@ -45,14 +46,6 @@ function roiCsv(rows: PairRoi[]) {
       ),
     ].join("\n") + "\n"
   );
-}
-
-function downloadBlob(filename: string, text: string, type: string) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], { type }));
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 type Props = Pick<ConnectionState, "t" | "disabled" | "run"> & {

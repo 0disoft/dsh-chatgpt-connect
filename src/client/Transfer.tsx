@@ -1,4 +1,5 @@
 import {
+  downloadBlob,
   readJsonReply,
   settingsFetch,
   withPanelDeadline,
@@ -106,13 +107,11 @@ function Form({ account, t, run, disabled, pending }: Props) {
       }
       if (action === "export") {
         const data = await send({ op: "export", usage: include }, caller);
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(
-          new Blob([JSON.stringify(data)], { type: "application/json" }),
+        downloadBlob(
+          "chatgpt-connect.json",
+          JSON.stringify(data),
+          "application/json",
         );
-        a.download = "chatgpt-connect.json";
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         return;
       }
       const confirm = action === "apply" ? preview?.token : undefined;

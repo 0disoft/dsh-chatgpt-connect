@@ -4,6 +4,7 @@ import { csv } from "../plugin/export.ts";
 import type { UsageReport } from "../plugin/meter.ts";
 import { fields, type Budget } from "../plugin/operations.ts";
 import type { ConnectionState } from "./useConnection.ts";
+import { downloadBlob } from "./requests.ts";
 type T = ConnectionState["t"];
 export function labels(t: T) {
   return {
@@ -156,43 +157,31 @@ function Downloads({
           key={kind}
           className="cg-link"
           onClick={() => {
-            const link = document.createElement("a");
-            const url = URL.createObjectURL(
-              new Blob(
-                [
-                  kind === "CSV"
-                    ? csv(data, model?.model)
-                    : JSON.stringify(
-                        model
-                          ? {
-                              from: data.from,
-                              through: data.through,
-                              timezone: data.timezone,
-                              model,
-                            }
-                          : data,
-                        null,
-                        2,
-                      ),
-                ],
-                {
-                  type:
-                    kind === "CSV"
-                      ? "text/csv;charset=utf-8"
-                      : "application/json",
-                },
-              ),
-            );
-            link.download =
+            downloadBlob(
               (model ? "usage-model-" : "usage-") +
-              data.from +
-              "-" +
-              data.through +
-              "." +
-              kind.toLowerCase();
-            link.href = url;
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
+                data.from +
+                "-" +
+                data.through +
+                "." +
+                kind.toLowerCase(),
+              kind === "CSV"
+                ? csv(data, model?.model)
+                : JSON.stringify(
+                    model
+                      ? {
+                          from: data.from,
+                          through: data.through,
+                          timezone: data.timezone,
+                          model,
+                        }
+                      : data,
+                    null,
+                    2,
+                  ),
+              kind === "CSV"
+                ? "text/csv;charset=utf-8"
+                : "application/json",
+            );
           }}
         >
           {model ? t("statistics.model", kind) : t("statistics.export", kind)}
