@@ -84,11 +84,60 @@ function Menu({
   useEffect(() => {
     const id = view?.accountId;
     if (!view?.events || !id) return;
-    const controller = new AbortController();
-    void watchEvents(id, controller.signal, (rev) => {
-      if (rev !== latestRevision.current) refresh(controller.signal);
-    }).catch(() => {});
-    return () => controller.abort();
+    let stopped = false;
+    let sseFailed = false;
+    let current: AbortController | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function schedule(ms: number) {
+      clearTimeout(timer);
+      if (!stopped && !document.hidden) timer = setTimeout(sync, ms);
+    }
+    async function sync() {
+      if (stopped || document.hidden || current) return;
+      const controller = (current = new AbortController());
+      const started = performance.now();
+      try {
+        if (!sseFailed) {
+          await watchEvents(id!, controller.signal, (rev) => {
+            if (!controller.signal.aborted && rev !== latestRevision.current)
+              refresh(controller.signal);
+          });
+        } else {
+          const rev = await send(
+            "revision",
+            controller.signal,
+            id,
+            "",
+            "",
+            false,
+            latestRevision.current,
+          );
+          if (!controller.signal.aborted && rev !== latestRevision.current)
+            refresh(controller.signal);
+        }
+      } catch {
+        if (!controller.signal.aborted && !sseFailed) sseFailed = true;
+      } finally {
+        if (current === controller) {
+          current = undefined;
+          schedule(Math.max(0, 2000 - (performance.now() - started)));
+        }
+      }
+    }
+    function visibility() {
+      clearTimeout(timer);
+      current?.abort();
+      current = undefined;
+      if (!document.hidden) void sync();
+    }
+    void sync();
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      current?.abort();
+      document.removeEventListener("visibilitychange", visibility);
+    };
   }, [view?.events, view?.accountId, refresh]);
 
   const favorites = new Set(view?.prefs?.favorites);
