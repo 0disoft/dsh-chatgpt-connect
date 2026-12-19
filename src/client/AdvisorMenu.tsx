@@ -114,6 +114,7 @@ function Menu({
     if (!view?.events || !id) return;
     let stopped = false;
     let sseFailed = false;
+    let backoff = 0;
     let current: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     function schedule(ms: number) {
@@ -124,12 +125,14 @@ function Menu({
       if (stopped || document.hidden || current) return;
       const controller = (current = new AbortController());
       const started = performance.now();
+      let delay = 2000;
       try {
         if (!sseFailed) {
           await watchEvents(id!, controller.signal, (rev) => {
             if (!controller.signal.aborted && rev !== latestRevision.current)
               refresh(controller.signal);
           });
+          backoff = 0;
         } else {
           const rev = await send(
             "revision",
@@ -140,20 +143,29 @@ function Menu({
             false,
             latestRevision.current,
           );
+          const elapsed = performance.now() - started;
+          if (rev !== latestRevision.current || elapsed >= 1000) backoff = 0;
+          else backoff = Math.min(4, backoff + 1);
+          delay = 2000 * 2 ** backoff;
           if (!controller.signal.aborted && rev !== latestRevision.current)
             await refresh(controller.signal);
         }
       } catch {
-        if (!controller.signal.aborted && !sseFailed) sseFailed = true;
+        if (!controller.signal.aborted) {
+          if (!sseFailed) sseFailed = true;
+          else backoff = Math.min(4, backoff + 1);
+          delay = 2000 * 2 ** backoff;
+        }
       } finally {
         if (current === controller) {
           current = undefined;
-          schedule(Math.max(0, 2000 - (performance.now() - started)));
+          schedule(Math.max(0, delay - (performance.now() - started)));
         }
       }
     }
     function visibility() {
       clearTimeout(timer);
+      backoff = 0;
       current?.abort();
       current = undefined;
       if (!document.hidden) {

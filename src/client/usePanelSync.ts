@@ -91,6 +91,7 @@ export function usePanelSync(
     let current: AbortController | undefined;
     let stopped = false;
     let sseFailed = !useSse;
+    let backoff = 0;
     function schedule(ms: number) {
       if (!stopped && !document.hidden) timer = setTimeout(poll, ms);
     }
@@ -114,11 +115,13 @@ export function usePanelSync(
       const controller = (current = new AbortController());
       const started = performance.now();
       const since = revisionRef.current;
+      let delay = 2000;
       try {
         if (!sseFailed) {
           await watchEvents(id!, controller.signal, (value) => {
             if (!controller.signal.aborted) flushRevision(value);
           });
+          backoff = 0;
         } else {
           const value = await send(
             "revision",
@@ -129,6 +132,10 @@ export function usePanelSync(
             false,
             since,
           );
+          const elapsed = performance.now() - started;
+          if (value !== revisionRef.current || elapsed >= 1000) backoff = 0;
+          else backoff = Math.min(4, backoff + 1);
+          delay = 2000 * 2 ** backoff;
           if (
             !controller.signal.aborted &&
             !busyRef.current &&
@@ -138,12 +145,16 @@ export function usePanelSync(
             await run("local", true);
         }
       } catch {
-        if (!controller.signal.aborted && !sseFailed) sseFailed = true;
+        if (!controller.signal.aborted) {
+          if (!sseFailed) sseFailed = true;
+          else backoff = Math.min(4, backoff + 1);
+          delay = 2000 * 2 ** backoff;
+        }
         // Older servers may also return an immediate revision.
       } finally {
         if (current === controller) {
           current = undefined;
-          schedule(Math.max(0, 2000 - (performance.now() - started)));
+          schedule(Math.max(0, delay - (performance.now() - started)));
         }
       }
     }
@@ -151,6 +162,7 @@ export function usePanelSync(
       clearTimeout(timer);
       clearTimeout(retryTimer);
       pendingRev = undefined;
+      backoff = 0;
       current?.abort();
       current = undefined;
       if (!document.hidden) void poll();
@@ -163,6 +175,7 @@ export function usePanelSync(
       clearTimeout(timer);
       clearTimeout(retryTimer);
       pendingRev = undefined;
+      backoff = 0;
       current?.abort();
     };
   }, [
