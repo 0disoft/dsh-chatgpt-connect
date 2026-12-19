@@ -1,11 +1,13 @@
 import { settingsFetch } from "./requests.ts";
 
 const maxEventBuffer = 64 * 1024;
+const defaultIdleTimeoutMs = 60_000;
 
 export async function watchEvents(
   accountId: string,
   signal: AbortSignal,
   onRevision: (revision: number) => void,
+  idleTimeoutMs = defaultIdleTimeoutMs,
 ) {
   const response = await settingsFetch({
     method: "POST",
@@ -30,14 +32,26 @@ export async function watchEvents(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let timedOut = false;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  const resetIdle = () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      timedOut = true;
+      void reader.cancel(Error("SSE_UNAVAILABLE")).catch(() => {});
+    }, idleTimeoutMs);
+  };
   const cancel = () => {
     void reader.cancel(signal.reason).catch(() => {});
   };
   signal.addEventListener("abort", cancel, { once: true });
+  resetIdle();
   try {
     while (true) {
       const { done, value } = await reader.read();
+      if (timedOut) throw Error("SSE_UNAVAILABLE");
       if (done) break;
+      resetIdle();
       if (
         value.byteLength > maxEventBuffer ||
         buffer.length + value.byteLength > maxEventBuffer
@@ -68,6 +82,7 @@ export async function watchEvents(
       }
     }
   } finally {
+    clearTimeout(idleTimer);
     signal.removeEventListener("abort", cancel);
     reader.releaseLock();
   }

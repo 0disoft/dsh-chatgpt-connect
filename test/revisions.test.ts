@@ -275,3 +275,23 @@ test("RevisionFeed.sample isolates throwing listeners so remaining subscribers s
   assert.deepEqual(seen, [2]);
   feed.close();
 });
+
+test("watchEvents cancels stalled SSE streams after the idle watchdog expires", async (t) => {
+  let cancelled = false;
+  t.mock.method(globalThis, "fetch", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      cancel() {
+        cancelled = true;
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: { "content-type": "text/event-stream" },
+    });
+  });
+  await assert.rejects(
+    watchEvents("work", new AbortController().signal, () => {}, 25),
+    /SSE_UNAVAILABLE/,
+  );
+  assert.equal(cancelled, true);
+});
