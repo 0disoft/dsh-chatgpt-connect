@@ -4,7 +4,7 @@ import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 const keyringStub =
   "data:text/javascript," +
@@ -35,7 +35,7 @@ const hooks = registerHooks({
 const { accountActions } = await import("../src/plugin/settings.ts");
 const { preferences } = await import("../src/plugin/preferences.ts");
 const { Catalog } = await import("../src/plugin/catalog.ts");
-hooks.deregister();
+after(() => hooks.deregister());
 
 test("accountActions remove supports retry after keyring deletion, clears account_meta on forget failure, and guards rename/active removal", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "acct-actions-"));

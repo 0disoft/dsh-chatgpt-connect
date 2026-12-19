@@ -1,5 +1,10 @@
 # Changes
 
+## 0.44.3
+
+- Parse transfer requests before acquiring the settings lock and avoid holding `settingsBusy` during read-only `list` and `export` transfer operations so post-apply refreshes cannot reject concurrent backup validation or copy requests with `400 INVALID_REQUEST`.
+- Keep the `@napi-rs/keyring` module hook active until test teardown in `test/account-actions.test.ts` and `test/vault-lock.test.ts` so lazy keyring imports stay stubbed on headless Linux runners without Secret Service.
+
 ## 0.44.2
 
 - **Fixes**: Preserve connected active account state when `add`/`reconnect` fails before returning an auth URL; honor `continueOnFailure`/retry policy on pre-reserve aborts and `reserveReview` errors; show external-only advisor usage split bar when main requests are zero; attribute `chatgpt-connect` advisor usage to the reservation timestamp across UTC midnight; invalidate `account_meta` cache after native OAuth flow completion; reconnect `AdvisorMenu` SSE on EOF with out-of-order refresh guards; neutralize spreadsheet formula prefixes in `AdvisorHistory` ROI CSV export.

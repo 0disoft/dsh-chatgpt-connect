@@ -33,9 +33,8 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences(), 
         agents: ctx.get("agents"),
         llm,
     }, prefs, () => revisions?.changed());
-    async function handleTransfer(req, signal) {
+    async function handleTransfer(request, signal) {
         const id = binding.accountId;
-        const request = await readTransfer(req, id);
         const view = await ui.action("local", undefined, signal);
         if (!view.connected || view.pending)
             throw Error("SESSION_CHANGED");
@@ -157,7 +156,10 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences(), 
                         return;
                     }
                     if (req.headers["x-connect-action"] === "transfer") {
-                        const result = await ui.runSettings(() => handleTransfer(req, signal));
+                        const request = await readTransfer(req, binding.accountId);
+                        const result = request.op === "list" || request.op === "export"
+                            ? await handleTransfer(request, signal)
+                            : await ui.runSettings(() => handleTransfer(request, signal));
                         if (!res.destroyed)
                             res.end(JSON.stringify(result));
                         return;

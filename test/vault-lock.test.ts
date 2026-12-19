@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 const keyringStub =
   "data:text/javascript," +
@@ -25,7 +25,7 @@ const { keyring } = await import("../src/plugin/vault.ts");
 const { clearDiagnostics, recentDiagnostics } = await import(
   "../src/plugin/errors.ts"
 );
-hooks.deregister();
+after(() => hooks.deregister());
 
 test("vault.exclusive rejects directory, symlink and corrupt lock files with VAULT_INVALID", async (t) => {
   // 1) Directory lock path
