@@ -71,7 +71,7 @@ export function useConnection(
     choose,
   );
   const { run } = actions;
-  usePanelSync(actions, state, expanded, busy, managing, error);
+  usePanelSync(actions, state, expanded, busy, error);
   const disabled = Boolean(busy);
   const [stats, setStats] = useState<{
     account: string;

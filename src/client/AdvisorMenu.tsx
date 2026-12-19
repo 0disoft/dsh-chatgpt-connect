@@ -3,7 +3,7 @@ import { advisorMainProvider, type View } from "../plugin/contract.ts";
 import { hints, publicCode } from "../plugin/errors.ts";
 import { useLanguage, type HostLocale } from "./useLanguage.ts";
 import { send } from "./usePanelActions.ts";
-import { watchEvents } from "./events.ts";
+import { startRevisionWatch } from "./events.ts";
 import { useStylesheet } from "./styles.ts";
 import styles from "./advisor-menu.css";
 
@@ -121,84 +121,28 @@ function Menu({
   useEffect(() => {
     const id = view?.accountId;
     if (!view?.events || !id) return;
-    let stopped = false;
-    let sseFailed = false;
-    let backoff = 0;
-    let current: AbortController | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    function schedule(ms: number) {
-      clearTimeout(timer);
-      if (!stopped && !document.hidden) timer = setTimeout(sync, ms);
-    }
-    async function sync() {
-      if (stopped || document.hidden || current) return;
-      const controller = (current = new AbortController());
-      const started = performance.now();
-      let delay = 2000;
-      try {
-        if (!sseFailed) {
-          sseHealthy.current = true;
-          await watchEvents(id!, controller.signal, (rev) => {
-            if (!controller.signal.aborted && rev !== latestRevision.current)
-              refresh(controller.signal);
-          });
-          sseHealthy.current = false;
-          backoff = 0;
-        } else {
-          const rev = await send(
-            "revision",
-            controller.signal,
-            id,
-            "",
-            "",
-            false,
-            latestRevision.current,
-          );
-          const elapsed = performance.now() - started;
-          if (rev !== latestRevision.current || elapsed >= 1000) backoff = 0;
-          else backoff = Math.min(4, backoff + 1);
-          delay = 2000 * 2 ** backoff;
-          if (!controller.signal.aborted && rev !== latestRevision.current)
-            await refresh(controller.signal);
-        }
-      } catch {
-        sseHealthy.current = false;
-        if (!controller.signal.aborted) {
-          if (!sseFailed) sseFailed = true;
-          else backoff = Math.min(4, backoff + 1);
-          delay = 2000 * 2 ** backoff;
-        }
-      } finally {
-        if (current === controller) {
-          current = undefined;
-          schedule(Math.max(0, delay - (performance.now() - started)));
-        }
-      }
-    }
-    function visibility() {
-      clearTimeout(timer);
-      backoff = 0;
-      current?.abort();
-      current = undefined;
-      if (!document.hidden) {
+    return startRevisionWatch({
+      accountId: id,
+      useSse: true,
+      getRevision: () => latestRevision.current,
+      pollRevision: (signal, since) =>
+        send("revision", signal, id, "", "", false, since),
+      onSseRevision: (rev, signal) => {
+        if (rev !== latestRevision.current) void refresh(signal);
+      },
+      onPollRevision: (_, signal) => refresh(signal),
+      onSseState: (healthy) => {
+        sseHealthy.current = healthy;
+      },
+      onVisible: () => {
         if (errorRef.current) {
           clearRetry();
           const next = new AbortController();
           retryController.current = next;
           void refresh(next.signal);
         }
-        void sync();
-      }
-    }
-    void sync();
-    document.addEventListener("visibilitychange", visibility);
-    return () => {
-      stopped = true;
-      sseHealthy.current = false;
-      clearTimeout(timer);
-      current?.abort();
-      document.removeEventListener("visibilitychange", visibility);
-    };
+      },
+    });
   }, [view?.events, view?.accountId, refresh]);
 
   const favorites = new Set(view?.prefs?.favorites);

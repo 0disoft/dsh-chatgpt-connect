@@ -87,3 +87,94 @@ export async function watchEvents(
     reader.releaseLock();
   }
 }
+
+export function startRevisionWatch(options: {
+  accountId: string;
+  useSse: boolean;
+  getRevision: () => number | undefined;
+  pollRevision: (
+    signal: AbortSignal,
+    since: number | undefined,
+  ) => Promise<number>;
+  onSseRevision: (revision: number, signal: AbortSignal) => void;
+  onPollRevision: (revision: number, signal: AbortSignal) => Promise<unknown>;
+  isBusy?: () => boolean;
+  onSseState?: (healthy: boolean) => void;
+  onReset?: () => void;
+  onVisible?: () => void;
+}) {
+  let stopped = false;
+  let sseFailed = !options.useSse;
+  let backoff = 0;
+  let current: AbortController | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function schedule(ms: number) {
+    clearTimeout(timer);
+    if (!stopped && !document.hidden) timer = setTimeout(poll, ms);
+  }
+  async function poll() {
+    if (stopped || document.hidden || current) return;
+    if (options.isBusy?.()) return schedule(2000);
+    const controller = (current = new AbortController());
+    const started = performance.now();
+    const since = options.getRevision();
+    let delay = 2000;
+    try {
+      if (!sseFailed) {
+        options.onSseState?.(true);
+        await watchEvents(options.accountId, controller.signal, (value) => {
+          if (!controller.signal.aborted)
+            options.onSseRevision(value, controller.signal);
+        });
+        options.onSseState?.(false);
+        backoff = 0;
+      } else {
+        const value = await options.pollRevision(controller.signal, since);
+        const elapsed = performance.now() - started;
+        if (value !== options.getRevision() || elapsed >= 1000) backoff = 0;
+        else backoff = Math.min(4, backoff + 1);
+        delay = 2000 * 2 ** backoff;
+        if (
+          !controller.signal.aborted &&
+          !options.isBusy?.() &&
+          value !== options.getRevision()
+        )
+          await options.onPollRevision(value, controller.signal);
+      }
+    } catch {
+      options.onSseState?.(false);
+      if (!controller.signal.aborted) {
+        if (!sseFailed) sseFailed = true;
+        else backoff = Math.min(4, backoff + 1);
+        delay = 2000 * 2 ** backoff;
+      }
+    } finally {
+      if (current === controller) {
+        current = undefined;
+        schedule(Math.max(0, delay - (performance.now() - started)));
+      }
+    }
+  }
+  function visibility() {
+    clearTimeout(timer);
+    backoff = 0;
+    options.onReset?.();
+    current?.abort();
+    current = undefined;
+    if (!document.hidden) {
+      options.onVisible?.();
+      void poll();
+    }
+  }
+  void poll();
+  document.addEventListener("visibilitychange", visibility);
+  return () => {
+    stopped = true;
+    options.onSseState?.(false);
+    document.removeEventListener("visibilitychange", visibility);
+    clearTimeout(timer);
+    backoff = 0;
+    options.onReset?.();
+    current?.abort();
+  };
+}

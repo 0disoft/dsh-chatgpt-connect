@@ -1,13 +1,12 @@
 import { useEffect, useRef } from "react";
 import { send, type usePanelActions } from "./usePanelActions.ts";
-import { watchEvents } from "./events.ts";
+import { startRevisionWatch } from "./events.ts";
 import type { View } from "../plugin/contract.ts";
 export function usePanelSync(
   { requests, failures, run }: ReturnType<typeof usePanelActions>,
   state: View | undefined,
   expanded: boolean,
   busy: string,
-  managing: boolean,
   error: string,
 ) {
   const active = state?.connected,
@@ -85,18 +84,15 @@ export function usePanelSync(
       !hasRevision
     )
       return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let pendingRev: number | undefined;
-    let current: AbortController | undefined;
-    let stopped = false;
-    let sseFailed = !useSse;
-    let backoff = 0;
-    function schedule(ms: number) {
-      if (!stopped && !document.hidden) timer = setTimeout(poll, ms);
+    let disposed = false;
+    function clearDeferred() {
+      clearTimeout(retryTimer);
+      pendingRev = undefined;
     }
     function flushRevision(value: number) {
-      if (stopped || value === revisionRef.current) return;
+      if (disposed || value === revisionRef.current) return;
       if (busyRef.current || requests.busy) {
         pendingRev = value;
         clearTimeout(retryTimer);
@@ -105,78 +101,23 @@ export function usePanelSync(
         }, 250);
         return;
       }
-      pendingRev = undefined;
-      clearTimeout(retryTimer);
+      clearDeferred();
       void run("local", true);
     }
-    async function poll() {
-      if (stopped || document.hidden || current) return;
-      if (busyRef.current || requests.busy) return schedule(2000);
-      const controller = (current = new AbortController());
-      const started = performance.now();
-      const since = revisionRef.current;
-      let delay = 2000;
-      try {
-        if (!sseFailed) {
-          await watchEvents(id!, controller.signal, (value) => {
-            if (!controller.signal.aborted) flushRevision(value);
-          });
-          backoff = 0;
-        } else {
-          const value = await send(
-            "revision",
-            controller.signal,
-            id,
-            "",
-            "",
-            false,
-            since,
-          );
-          const elapsed = performance.now() - started;
-          if (value !== revisionRef.current || elapsed >= 1000) backoff = 0;
-          else backoff = Math.min(4, backoff + 1);
-          delay = 2000 * 2 ** backoff;
-          if (
-            !controller.signal.aborted &&
-            !busyRef.current &&
-            !requests.busy &&
-            value !== revisionRef.current
-          )
-            await run("local", true);
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          if (!sseFailed) sseFailed = true;
-          else backoff = Math.min(4, backoff + 1);
-          delay = 2000 * 2 ** backoff;
-        }
-        // Older servers may also return an immediate revision.
-      } finally {
-        if (current === controller) {
-          current = undefined;
-          schedule(Math.max(0, delay - (performance.now() - started)));
-        }
-      }
-    }
-    function visibility() {
-      clearTimeout(timer);
-      clearTimeout(retryTimer);
-      pendingRev = undefined;
-      backoff = 0;
-      current?.abort();
-      current = undefined;
-      if (!document.hidden) void poll();
-    }
-    void poll();
-    document.addEventListener("visibilitychange", visibility);
+    const stop = startRevisionWatch({
+      accountId: id,
+      useSse,
+      getRevision: () => revisionRef.current,
+      pollRevision: (signal, since) =>
+        send("revision", signal, id, "", "", false, since),
+      onSseRevision: (value) => flushRevision(value),
+      onPollRevision: () => run("local", true),
+      isBusy: () => Boolean(busyRef.current || requests.busy),
+      onReset: clearDeferred,
+    });
     return () => {
-      stopped = true;
-      document.removeEventListener("visibilitychange", visibility);
-      clearTimeout(timer);
-      clearTimeout(retryTimer);
-      pendingRev = undefined;
-      backoff = 0;
-      current?.abort();
+      disposed = true;
+      stop();
     };
   }, [
     expanded,

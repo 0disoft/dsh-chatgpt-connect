@@ -93,7 +93,6 @@ for (const pending of ["local", "status"] as const) {
       pending === "local" ? state : { ...state, revision: undefined },
       true,
       "",
-      false,
       "",
     );
     await flush();
@@ -179,7 +178,7 @@ test("usePanelSync uses SSE push when state.events is true and falls back to rev
     false,
     () => {},
   );
-  usePanelSync(actions, state, true, "", false, "");
+  usePanelSync(actions, state, true, "", "");
   await flush();
   assert.deepEqual(ops, ["status"]);
   t.mock.timers.tick(2000);
@@ -253,7 +252,7 @@ test("usePanelSync defers SSE revision push arriving during a busy quiet request
     false,
     () => {},
   );
-  usePanelSync(actions, state, true, "", false, "");
+  usePanelSync(actions, state, true, "", "");
   await flush();
   t.mock.timers.tick(2000);
   await flush();
