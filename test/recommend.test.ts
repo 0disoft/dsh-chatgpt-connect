@@ -296,3 +296,88 @@ test("restored input bins must fit reported input including cache across modes",
   p.restore("copy", p.backup("work", true), true, true);
   assert.equal(p.usage("copy").totals.input, 78190);
 });
+
+test("recommend excludes advisor and all-cancelled rows and honors check, measurement and tie-break scoring", () => {
+  const baseRow = {
+    size: "small" as const,
+    n: 4,
+    completed: 4,
+    failed: 0,
+    limited: 0,
+    cancelled: 0,
+    textN: 4,
+    textMs: 400,
+    speedN: 4,
+    output: 400,
+    ms: 4000,
+    lastSuccess: "2026-12-10",
+  };
+  const vals = evidence([
+    { ...baseRow, model: "adv-only", mode: "advisor" },
+    { ...baseRow, model: "cancelled-only", mode: "text", completed: 0, cancelled: 4, textN: 0, speedN: 0, output: 0, ms: 0, lastSuccess: null },
+    { ...baseRow, model: "zero-out", mode: "text", output: 0 },
+    { ...baseRow, model: "measured", mode: "text" },
+    { ...baseRow, model: "limited-older", mode: "text", completed: 3, limited: 1, lastSuccess: "2026-12-01" },
+    { ...baseRow, model: "failed-newer", mode: "text", completed: 3, failed: 1, lastSuccess: "2026-12-12" },
+    { ...baseRow, model: "failed-older", mode: "text", completed: 3, failed: 1, lastSuccess: "2026-12-05" },
+  ]);
+  assert.equal(vals.has("adv-only"), false);
+  assert.equal(vals.has("cancelled-only"), false);
+
+  const models = [
+    { id: "zero-out", name: "zero-out", efforts: [], image: true },
+    { id: "measured", name: "measured", efforts: [], image: true },
+    { id: "limited-older", name: "limited-older", efforts: [], image: true },
+    { id: "failed-newer", name: "failed-newer", efforts: [], image: true },
+    { id: "failed-older", name: "failed-older", efforts: [], image: true },
+  ];
+
+  // speed excludes speedN>=3 with output===0 without preset, keeps with preset
+  assert.deepEqual(
+    recommend(models.slice(0, 2), vals, "speed").map((r) => r.m.id),
+    ["measured"],
+  );
+  assert.deepEqual(
+    recommend(models.slice(0, 2), vals, "speed", {
+      name: "p",
+      model: "measured",
+      requirements: {},
+    }).map((r) => r.m.id),
+    ["measured", "zero-out"],
+  );
+
+  // coding and image order: passed=true (2) > undefined (1) > passed=false (0)
+  const checkModels = [
+    { id: "bad", name: "bad", efforts: [], image: true, checks: { tool: { at: 1, passed: false }, text: { at: 1, passed: false } } },
+    { id: "unknown", name: "unknown", efforts: [], image: true },
+    { id: "good", name: "good", efforts: [], image: true, checks: { tool: { at: 1, passed: true }, text: { at: 1, passed: true } } },
+  ];
+  assert.deepEqual(
+    recommend(checkModels, new Map(), "coding").map((r) => r.m.id),
+    ["good", "unknown", "bad"],
+  );
+  assert.deepEqual(
+    recommend(checkModels, new Map(), "image").map((r) => r.m.id),
+    ["good", "unknown", "bad"],
+  );
+
+  // success tie-breakers: -limited/n then lastSuccess
+  assert.deepEqual(
+    recommend(models.slice(2), vals, "success").map((r) => r.m.id),
+    ["failed-newer", "failed-older", "limited-older"],
+  );
+
+  // preferredEffort wins tie-break among fitting presets
+  const effortModels = [
+    { id: "a", name: "a", efforts: ["low"], image: false },
+    { id: "b", name: "b", efforts: ["high"], image: false },
+  ];
+  assert.deepEqual(
+    recommend(effortModels, new Map(), "context", {
+      name: "p",
+      model: "a",
+      requirements: { preferredEffort: "high" },
+    }).map((r) => r.m.id),
+    ["b", "a"],
+  );
+});
