@@ -8,6 +8,7 @@ import { RevisionFeed, watchPreferences } from "../src/plugin/refresh.ts";
 import { parseRequest, requestHeaders } from "../src/plugin/contract.ts";
 import { preferences } from "../src/plugin/preferences.ts";
 import { controls, dispatch } from "../src/plugin/panel.ts";
+import { watchEvents } from "../src/client/events.ts";
 
 test("revision waits are opt-in, account-bound and limited to nonnegative safe integers", () => {
   const headers = requestHeaders("revision", "work");
@@ -234,4 +235,28 @@ test("RevisionFeed.subscribe fans out push updates up to its cap and cleans up o
   feed.sample();
   assert.deepEqual(seen, [2]);
   feed.close();
+});
+
+test("watchEvents cancels and rejects oversized SSE buffers before parsing", async (t) => {
+  let cancelled = false;
+  t.mock.method(globalThis, "fetch", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(40 * 1024).fill(97));
+        controller.enqueue(new Uint8Array(40 * 1024).fill(98));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: { "content-type": "text/event-stream" },
+    });
+  });
+  await assert.rejects(
+    watchEvents("work", new AbortController().signal, () => {}),
+    /SSE_UNAVAILABLE/,
+  );
+  assert.equal(cancelled, true);
 });

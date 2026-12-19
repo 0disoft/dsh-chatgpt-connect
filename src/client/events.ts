@@ -1,5 +1,7 @@
 import { settingsFetch } from "./requests.ts";
 
+const maxEventBuffer = 64 * 1024;
+
 export async function watchEvents(
   accountId: string,
   signal: AbortSignal,
@@ -36,7 +38,18 @@ export async function watchEvents(
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      if (
+        value.byteLength > maxEventBuffer ||
+        buffer.length + value.byteLength > maxEventBuffer
+      ) {
+        void reader.cancel().catch(() => {});
+        throw Error("SSE_UNAVAILABLE");
+      }
       buffer += decoder.decode(value, { stream: true });
+      if (buffer.length > maxEventBuffer) {
+        void reader.cancel().catch(() => {});
+        throw Error("SSE_UNAVAILABLE");
+      }
       const blocks = buffer.split(/\r?\n\r?\n/);
       buffer = blocks.pop() ?? "";
       for (const block of blocks) {
