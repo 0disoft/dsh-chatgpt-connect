@@ -19,10 +19,9 @@
     --dsw-alias-bg-input,
     color-mix(in srgb, currentColor 5%, transparent)
   );
-  --cg-surface: var(--dsw-alias-bg-elevated, #1c1f26);
+  --cg-surface: var(--dsw-alias-bg-base, Canvas);
   --cg-muted: var(--dsw-alias-label-caption, inherit);
   --cg-accent: var(--dsw-alias-brand-primary, #3b82f6);
-  --cg-accent-hover: var(--dsw-alias-brand-primary-hover, #2563eb);
   --cg-success: #10b981;
   --cg-warning: #f59e0b;
   --cg-danger: #ef4444;
@@ -128,13 +127,13 @@
   cursor: not-allowed;
 }
 .cgpc button.cg-main {
-  background: var(--cg-accent);
-  color: #fff;
+  background: var(--dsw-alias-button-primary-fill, #1d4ed8);
+  color: var(--dsw-alias-label-primary-inverted, #fff);
   border: 1px solid transparent;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
 }
 .cgpc button.cg-main:hover:not(:disabled) {
-  background: var(--cg-accent-hover);
+  background: var(--dsw-alias-button-primary-hover, #1e40af);
   border-color: transparent;
 }
 .cgpc button.cg-link {
@@ -264,6 +263,7 @@
 .cgpc select {
   flex: 1 1 160px;
 }
+.cgpc optgroup,
 .cgpc option {
   background: Canvas;
   color: CanvasText;
@@ -826,7 +826,7 @@
   border-radius: var(--cg-radius-lg);
   border: 1px solid var(--cg-border-strong);
   background: var(--cg-surface);
-  color: inherit;
+  color: var(--dsw-alias-label-primary, CanvasText);
   white-space: pre-line;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
 }

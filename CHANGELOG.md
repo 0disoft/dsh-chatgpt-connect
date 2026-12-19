@@ -1,5 +1,10 @@
 # Changes
 
+## 0.45.1
+
+- Keep primary buttons, Advisor Mode confirmations and dialogs readable in light and dark themes.
+- Use matching system text and background colors for dropdown group labels and options.
+
 ## 0.45.0
 
 - Add **Dual Advisor Mode** (`Policy.secondary` with optional `preset`, `effort` and `mode`: `always`, `conditional`, or `manual`) without changing SQLite `connect_schema.version` (`2`), staying backward-compatible with single-advisor settings and backups.

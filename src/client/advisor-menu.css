@@ -109,11 +109,11 @@
       color-mix(in srgb, currentColor 18%, transparent)
     );
 }
-.cg-advisor-confirm-accept {
-  background: var(--dsw-alias-brand-primary, #3b82f6);
-  border-color: transparent !important;
-  color: #fff;
+.cg-advisor-menu button.cg-advisor-confirm-accept {
+  background: var(--dsw-alias-button-primary-fill, #1d4ed8);
+  border-color: transparent;
+  color: var(--dsw-alias-label-primary-inverted, #fff);
 }
-.cg-advisor-confirm-accept:hover:enabled {
-  background: var(--dsw-alias-brand-primary-hover, #2563eb);
+.cg-advisor-menu button.cg-advisor-confirm-accept:enabled:is(:hover, :focus-visible) {
+  background: var(--dsw-alias-button-primary-hover, #1e40af);
 }
