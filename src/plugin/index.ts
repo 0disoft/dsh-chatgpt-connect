@@ -17,7 +17,7 @@ import {
 } from "@deepseek-ai/dsh-llm";
 
 import { mount, type WebContext } from "./web.ts";
-import { publicCode } from "./errors.ts";
+import { publicCode, recordDiagnostic } from "./errors.ts";
 import {
   accountRoute,
   extraSelections,
@@ -234,6 +234,13 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
 
   if (config.mode === "mock" || config.mode === "disconnected") return;
   const prefs = preferences(undefined, true);
+  const clearMeta = () => {
+    try {
+      prefs.clearAccountMeta();
+    } catch (error) {
+      recordDiagnostic("auth.accountMeta", error);
+    }
+  };
   const revisions = new RevisionFeed(
     () => prefs.revision(binding.accountId),
     binding.accountId,
@@ -315,6 +322,7 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
         } catch (error) {
           throw Error(publicCode(error, "SIGN_IN"));
         }
+        clearMeta();
         await catalog
           .snapshot(true)
           .catch(() =>
@@ -413,6 +421,7 @@ export function apply(ctx: Host, config: ProfileConfig = {}) {
           } catch (error) {
             throw Error(publicCode(error, "SIGN_IN"));
           }
+          clearMeta();
           await extraCatalog
             .snapshot(true)
             .catch(() =>

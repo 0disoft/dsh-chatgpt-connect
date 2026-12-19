@@ -5,7 +5,7 @@ import { preferences, recorder } from "./preferences.js";
 import { RevisionFeed, watchCatalog, watchPreferences } from "./refresh.js";
 import { LlmAdapter, LlmError, } from "@deepseek-ai/dsh-llm";
 import { mount } from "./web.js";
-import { publicCode } from "./errors.js";
+import { publicCode, recordDiagnostic } from "./errors.js";
 import { accountRoute, extraSelections, registration, selection, } from "./registry.js";
 import { Catalog, provider as route } from "./catalog.js";
 import { generate } from "./responses.js";
@@ -158,6 +158,14 @@ export function apply(ctx, config = {}) {
     if (config.mode === "mock" || config.mode === "disconnected")
         return;
     const prefs = preferences(undefined, true);
+    const clearMeta = () => {
+        try {
+            prefs.clearAccountMeta();
+        }
+        catch (error) {
+            recordDiagnostic("auth.accountMeta", error);
+        }
+    };
     const revisions = new RevisionFeed(() => prefs.revision(binding.accountId), binding.accountId);
     ctx.inject?.(["tools", "commands"], (child) => registerAdviceCommand(child, prefs, binding.accountId, catalog, ctx.llm));
     ctx.inject?.(["tools"], (child) => registerAdvisor(child, prefs, binding.accountId, catalog, revisions, ctx.llm));
@@ -212,6 +220,7 @@ export function apply(ctx, config = {}) {
                 catch (error) {
                     throw Error(publicCode(error, "SIGN_IN"));
                 }
+                clearMeta();
                 await catalog
                     .snapshot(true)
                     .catch(() => ctx.logger.warn("ChatGPT signed in. Model discovery failed."));
@@ -277,6 +286,7 @@ export function apply(ctx, config = {}) {
                     catch (error) {
                         throw Error(publicCode(error, "SIGN_IN"));
                     }
+                    clearMeta();
                     await extraCatalog
                         .snapshot(true)
                         .catch(() => ctx.logger.warn(extraRoute + " signed in. Model discovery failed."));
