@@ -507,3 +507,22 @@ test("failed reauthorization restores the exact signed-out registration and perm
   assert.equal((await manager.status()).connected, true);
   assert.notEqual((await store.read())?.revision, before.revision);
 });
+
+test("failed rollback on commit error preserves the original error and does not revoke the persisted grant", async () => {
+  const { manager, events, store } = fixture();
+  const origWrite = store.write.bind(store);
+  let writes = 0;
+  store.write = async (value) => {
+    writes++;
+    if (writes === 2) throw Error("KEYRING");
+    return origWrite(value);
+  };
+  await assert.rejects(
+    manager.login(consent, undefined, async () => {
+      throw Error("COMMIT_BOOM");
+    }),
+    /COMMIT_BOOM/,
+  );
+  assert.deepEqual(events, ["authorization_code"]);
+  assert.equal((await store.read())?.grant?.refresh, "mock-refresh");
+});

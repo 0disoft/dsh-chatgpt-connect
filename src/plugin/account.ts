@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { api, form, listen, verifyIdentity, verifyScopes } from "./auth.ts";
+import { recordDiagnostic } from "./errors.ts";
 import type { Registration, Vault, Grant } from "./vault.ts";
 
 const terminalErrors = new Set([
@@ -159,7 +160,14 @@ export function account(
           signal?.throwIfAborted();
           await commit?.();
         } catch (e) {
-          await store.write(before);
+          try {
+            await store.write(before);
+          } catch (rollbackError) {
+            recordDiagnostic("account.rollback", rollbackError);
+            recordDiagnostic("account.commit", e);
+            // Keep the still-persisted grant valid instead of revoking it.
+            return Promise.reject(e);
+          }
           throw e;
         }
         return { connected: true, business, expires: next.expires };
