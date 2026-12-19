@@ -279,3 +279,162 @@ test("usePanelSync defers SSE revision push arriving during a busy quiet request
   streamController.close();
   tab.dispatchEvent(new Event("unmount"));
 });
+
+test("usePanelActions validates OAuth redirect URLs, closes popups on failure, filters retrySeconds and strips verified in batch progress", async (t) => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  t.after(() => {
+    if (prevWindow === undefined) Reflect.deleteProperty(globalThis, "window");
+    else Object.defineProperty(globalThis, "window", { value: prevWindow, configurable: true });
+  });
+
+  // 1) Invalid OAuth redirect URLs reject with INVALID_REQUEST and close popup.
+  for (const badUrl of [
+    "https://evil.example/api/accounts/authorize",
+    "https://auth.openai.com/other",
+    "https://user:pass@auth.openai.com/api/accounts/authorize",
+  ]) {
+    let closed = false;
+    const events: unknown[] = [];
+    Object.defineProperty(globalThis, "window", {
+      value: {
+        location: { href: "http://127.0.0.1:3080/" },
+        open: () => ({
+          opener: {},
+          location: { replace: () => assert.fail("must not navigate") },
+          close: () => {
+            closed = true;
+          },
+        }),
+      },
+      configurable: true,
+    });
+    const fetchMock = t.mock.method(globalThis, "fetch", async () =>
+      Response.json({ connected: false, pending: true, models: [], url: badUrl }),
+    );
+    const actions = usePanelActions(
+      (e) => events.push(e),
+      "work",
+      undefined,
+      false,
+      () => {},
+    );
+    await actions.run("login");
+    fetchMock.mock.restore();
+    assert.equal(closed, true);
+    assert.ok(
+      events.some(
+        (e) =>
+          typeof e === "object" &&
+          e !== null &&
+          "type" in e &&
+          e.type === "failed" &&
+          "error" in e &&
+          e.error === "INVALID_REQUEST",
+      ),
+    );
+  }
+
+  // 2) Blocked popup returns POPUP error.
+  {
+    const events: unknown[] = [];
+    Object.defineProperty(globalThis, "window", {
+      value: { location: { href: "http://127.0.0.1:3080/" }, open: () => null },
+      configurable: true,
+    });
+    const actions = usePanelActions(
+      (e) => events.push(e),
+      "work",
+      undefined,
+      false,
+      () => {},
+    );
+    await actions.run("login");
+    assert.ok(
+      events.some(
+        (e) =>
+          typeof e === "object" &&
+          e !== null &&
+          "type" in e &&
+          e.type === "failed" &&
+          "error" in e &&
+          e.error === "POPUP",
+      ),
+    );
+  }
+
+  // 3) retrySeconds boundary filtering on run() and batch() + verified stripped in batch progress.
+  for (const [raw, expected] of [
+    [0, undefined],
+    [-1, undefined],
+    [1.5, undefined],
+    ["10", undefined],
+    [Number.MAX_SAFE_INTEGER + 1, undefined],
+    [12, 12],
+  ] as const) {
+    const events: Array<{ type?: string; retrySeconds?: unknown }> = [];
+    const fetchMock = t.mock.method(globalThis, "fetch", async () =>
+      Response.json(
+        { error: "RATE_LIMIT", retrySeconds: raw },
+        { status: 429 },
+      ),
+    );
+    const actions = usePanelActions(
+      (e) => events.push(e as { type?: string; retrySeconds?: unknown }),
+      "work",
+      undefined,
+      false,
+      () => {},
+    );
+    await actions.run("status");
+    fetchMock.mock.restore();
+    const failed = events.find((e) => e.type === "failed");
+    assert.equal(failed?.retrySeconds, expected);
+  }
+
+  const batchEvents: Array<{
+    type?: string;
+    data?: { verified?: unknown };
+    retrySeconds?: unknown;
+  }> = [];
+  let count = 0;
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => {
+    count++;
+    if (count === 1)
+      return Response.json({
+        accountId: "work",
+        connected: true,
+        pending: false,
+        models: [],
+        verified: true,
+      });
+    return Response.json({
+      accountId: "work",
+      connected: true,
+      pending: false,
+      models: [],
+      error: "RATE_LIMIT",
+      retrySeconds: 1.5,
+    });
+  });
+  const actions = usePanelActions(
+    (e) => batchEvents.push(e as (typeof batchEvents)[number]),
+    "work",
+    undefined,
+    false,
+    () => {},
+  );
+  const progress: number[] = [];
+  const ok = await actions.batch(
+    { kind: "text", ids: ["a", "b"], maximum: 2 },
+    "ctx",
+    new AbortController().signal,
+    (n) => progress.push(n),
+  );
+  fetchMock.mock.restore();
+  assert.equal(ok, false);
+  assert.deepEqual(progress, [1]);
+  const midResult = batchEvents.find((e) => e.type === "result");
+  assert.equal(midResult?.data?.verified, undefined);
+  const batchFailed = batchEvents.find((e) => e.type === "failed");
+  assert.equal(batchFailed?.retrySeconds, undefined);
+});
