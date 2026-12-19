@@ -295,3 +295,98 @@ test("watchEvents cancels stalled SSE streams after the idle watchdog expires", 
   );
   assert.equal(cancelled, true);
 });
+
+test("watchEvents parses split CRLF/UTF-8 chunks, skips invalid events, resets idle watchdog on keepalive, and cancels non-SSE/aborted bodies", async (t) => {
+  // 1) Split chunks + malformed JSON + non-safe-integer skipped + two events in one chunk
+  {
+    const enc = new TextEncoder();
+    const seen: number[] = [];
+    const utf8Comment = enc.encode(": 한글\r\n");
+    const fetchMock = t.mock.method(globalThis, "fetch", async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(utf8Comment.subarray(0, 4));
+          controller.enqueue(utf8Comment.subarray(4));
+          controller.enqueue(enc.encode('data: {bad\r\n\r\ndata: {"revision":1.5}\r'));
+          controller.enqueue(enc.encode('\n\r\ndata: {"revision":"2"}\n\ndata: {"revision":3}\n\ndata: {"revision":4}\r\n\r\n'));
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "content-type": "text/event-stream; charset=utf-8" },
+      });
+    });
+    await watchEvents("work", new AbortController().signal, (r) => seen.push(r));
+    fetchMock.mock.restore();
+    assert.deepEqual(seen, [3, 4]);
+  }
+
+  // 2) Keepalive ping resets idle watchdog so stream stays alive past a single interval
+  {
+    const enc = new TextEncoder();
+    const seen: number[] = [];
+    const fetchMock = t.mock.method(globalThis, "fetch", async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          setTimeout(() => controller.enqueue(enc.encode(": ping\n\n")), 25);
+          setTimeout(() => {
+            controller.enqueue(enc.encode('data: {"revision":9}\n\n'));
+            controller.close();
+          }, 55);
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    });
+    await watchEvents("work", new AbortController().signal, (r) => seen.push(r), 45);
+    fetchMock.mock.restore();
+    assert.deepEqual(seen, [9]);
+  }
+
+  // 3) Non-SSE 200 body is cancelled and throws SSE_UNAVAILABLE
+  {
+    let cancelled = false;
+    const fetchMock = t.mock.method(globalThis, "fetch", async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        cancel() {
+          cancelled = true;
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      });
+    });
+    await assert.rejects(
+      watchEvents("work", new AbortController().signal, () => {}),
+      /SSE_UNAVAILABLE/,
+    );
+    fetchMock.mock.restore();
+    assert.equal(cancelled, true);
+  }
+
+  // 4) External abort cancels the active reader cleanly
+  {
+    let cancelled = false;
+    const ac = new AbortController();
+    const fetchMock = t.mock.method(globalThis, "fetch", async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        cancel() {
+          cancelled = true;
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    });
+    const pending = watchEvents("work", ac.signal, () => {});
+    setTimeout(() => ac.abort(), 10);
+    await pending;
+    fetchMock.mock.restore();
+    assert.equal(cancelled, true);
+  }
+});
