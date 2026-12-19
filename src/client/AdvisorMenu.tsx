@@ -45,6 +45,8 @@ function Menu({
   const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const retryDelay = useRef(2000);
   const retryController = useRef<AbortController | undefined>(undefined);
+  const activeRefresh = useRef<AbortController | undefined>(undefined);
+  const sseHealthy = useRef(false);
   const latestRevision = useRef<number | undefined>(undefined);
   latestRevision.current = view?.revision;
   errorRef.current = error;
@@ -61,15 +63,18 @@ function Menu({
       const seq = ++refreshSeq.current;
       clearTimeout(retryTimer.current);
       retryTimer.current = undefined;
+      activeRefresh.current?.abort();
+      const request = (activeRefresh.current = new AbortController());
+      const merged = AbortSignal.any([signal, request.signal]);
       try {
-        const data = await send("status", signal);
-        if (signal.aborted || !mounted.current || seq !== refreshSeq.current)
+        const data = await send("status", merged);
+        if (merged.aborted || !mounted.current || seq !== refreshSeq.current)
           return;
         retryDelay.current = 2000;
         setView(data);
         setError(undefined);
       } catch (e) {
-        if (signal.aborted || !mounted.current || seq !== refreshSeq.current)
+        if (merged.aborted || !mounted.current || seq !== refreshSeq.current)
           return;
         setError(t(hints[publicCode(e)]));
         if (!document.hidden) {
@@ -83,6 +88,8 @@ function Menu({
             void refresh(next.signal);
           }, delay);
         }
+      } finally {
+        if (activeRefresh.current === request) activeRefresh.current = undefined;
       }
     },
     [t],
@@ -95,6 +102,7 @@ function Menu({
     return () => {
       mounted.current = false;
       clearRetry();
+      activeRefresh.current?.abort();
       reader.abort();
     };
   }, [refresh, clearRetry]);
@@ -104,8 +112,9 @@ function Menu({
       setPendingConfirm(undefined);
       return;
     }
+    if (view?.events && sseHealthy.current && !errorRef.current) return;
     const reader = new AbortController();
-    refresh(reader.signal);
+    void refresh(reader.signal);
     return () => reader.abort();
   }, [open, refresh]);
 
@@ -128,10 +137,12 @@ function Menu({
       let delay = 2000;
       try {
         if (!sseFailed) {
+          sseHealthy.current = true;
           await watchEvents(id!, controller.signal, (rev) => {
             if (!controller.signal.aborted && rev !== latestRevision.current)
               refresh(controller.signal);
           });
+          sseHealthy.current = false;
           backoff = 0;
         } else {
           const rev = await send(
@@ -151,6 +162,7 @@ function Menu({
             await refresh(controller.signal);
         }
       } catch {
+        sseHealthy.current = false;
         if (!controller.signal.aborted) {
           if (!sseFailed) sseFailed = true;
           else backoff = Math.min(4, backoff + 1);
@@ -182,6 +194,7 @@ function Menu({
     document.addEventListener("visibilitychange", visibility);
     return () => {
       stopped = true;
+      sseHealthy.current = false;
       clearTimeout(timer);
       current?.abort();
       document.removeEventListener("visibilitychange", visibility);
