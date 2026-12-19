@@ -146,9 +146,7 @@ INSERT INTO connect_schema(version) VALUES(2);`);
     CREATE TABLE IF NOT EXISTS schema_migrations(
       version INTEGER PRIMARY KEY,
       applied_at INTEGER NOT NULL
-    ) WITHOUT ROWID;
-    DELETE FROM connect_schema;
-    INSERT INTO connect_schema(version) VALUES(3);`);
+    ) WITHOUT ROWID;`);
             db.prepare("INSERT OR REPLACE INTO schema_migrations(version,applied_at) VALUES(?,?)").run(3, Date.now());
         },
     },
@@ -175,9 +173,7 @@ INSERT INTO connect_schema(version) VALUES(2);`);
         END;
         CREATE TRIGGER advisor_update AFTER UPDATE OF favorites ON prefs BEGIN
           DELETE FROM advisor WHERE id=NEW.id AND provider='chatgpt-connect' AND model NOT IN (SELECT value FROM json_each(NEW.favorites));
-        END;
-        DELETE FROM connect_schema;
-        INSERT INTO connect_schema(version) VALUES(4);`);
+        END;`);
             db.prepare("INSERT OR REPLACE INTO schema_migrations(version,applied_at) VALUES(?,?)").run(4, Date.now());
         },
     },
@@ -206,15 +202,18 @@ INSERT INTO connect_schema(version) VALUES(2);`);
             PRIMARY KEY(id,day,model,mode,size)) WITHOUT ROWID;
           INSERT INTO workload_daily_v5(id,day,model,mode,size,n,completed,failed,limited,cancelled,text_n,text_ms,speed_n,output,ms)
           SELECT id,day,model,mode,size,n,completed,failed,limited,cancelled,text_n,text_ms,speed_n,output,ms FROM workload_daily;
+          DROP TRIGGER IF EXISTS clear_workload;
           DROP TABLE workload_daily;
           ALTER TABLE workload_daily_v5 RENAME TO workload_daily;
-          CREATE TRIGGER IF NOT EXISTS clear_workload AFTER DELETE ON usage_daily BEGIN
+          CREATE TRIGGER clear_workload AFTER DELETE ON usage_daily BEGIN
             DELETE FROM workload_daily WHERE id=OLD.id AND day=OLD.day AND model=OLD.model;
           END;`);
             }
+            // Keep connect_schema at 2 so 0.28–0.38 profiles remain rollback-compatible;
+            // additive schema versions are tracked in schema_migrations.
             db.exec(`
         DELETE FROM connect_schema;
-        INSERT INTO connect_schema(version) VALUES(5);`);
+        INSERT INTO connect_schema(version) VALUES(2);`);
             db.prepare("INSERT OR REPLACE INTO schema_migrations(version,applied_at) VALUES(?,?)").run(5, Date.now());
         },
     },
@@ -235,7 +234,21 @@ function readSchemaVersion(db) {
         version < 2 ||
         version > currentSchemaVersion)
         throw Error("DATABASE_VERSION");
-    return version;
+    if (!db
+        .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='schema_migrations'")
+        .get())
+        return version;
+    const applied = db
+        .prepare("SELECT MAX(version) AS version FROM schema_migrations")
+        .get()?.version;
+    if (applied === null || applied === undefined)
+        return version;
+    if (typeof applied !== "number" ||
+        !Number.isSafeInteger(applied) ||
+        applied < 2 ||
+        applied > currentSchemaVersion)
+        throw Error("DATABASE_VERSION");
+    return Math.max(version, applied);
 }
 function backupBeforeUpgrade(path) {
     try {

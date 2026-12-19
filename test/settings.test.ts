@@ -255,7 +255,7 @@ test("schema upgrades run once and reject unknown extensions without changing ro
     assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 1);
     assert.equal(
       db.prepare("SELECT version FROM connect_schema").get()?.version,
-      currentSchemaVersion,
+      2,
     );
     assert.equal(
       db.prepare("SELECT version FROM schema_migrations WHERE version=?").get(currentSchemaVersion)?.version,
@@ -274,9 +274,53 @@ test("schema upgrades run once and reject unknown extensions without changing ro
     );
     for (let n = 0; n < 5; n++)
       assert.equal(preferences(dir).read("work").alias, "saved");
+    db.exec("INSERT INTO schema_migrations(version,applied_at) VALUES(99,0)");
+    assert.throws(() => prefs.read("work"), /DATABASE_VERSION/);
+    db.exec("DELETE FROM schema_migrations WHERE version=99");
     db.exec("UPDATE connect_schema SET version=99");
     assert.throws(() => prefs.read("work"), /DATABASE_VERSION/);
     assert.deepEqual(ddl, []);
+  } finally {
+    db.close();
+  }
+});
+
+test("v5 migration rebuilds legacy workload_daily table safely when clear_workload trigger exists", (t) => {
+  const { dir, path } = setup(t);
+  const prefs = preferences(dir);
+  prefs.rename("work", "saved");
+  const db = new DatabaseSync(path);
+  try {
+    db.exec(`
+      DROP TRIGGER IF EXISTS clear_workload;
+      DROP TABLE IF EXISTS workload_daily;
+      CREATE TABLE workload_daily(
+        id TEXT NOT NULL,day TEXT NOT NULL,model TEXT NOT NULL,
+        mode TEXT NOT NULL CHECK(mode IN ('text','tools','call','image','mixed','probe')),
+        size TEXT NOT NULL CHECK(size IN ('small','medium','large','unknown')),
+        n INTEGER NOT NULL,completed INTEGER NOT NULL,failed INTEGER NOT NULL,limited INTEGER NOT NULL,cancelled INTEGER NOT NULL,
+        text_n INTEGER NOT NULL,text_ms INTEGER NOT NULL,speed_n INTEGER NOT NULL,output INTEGER NOT NULL,ms INTEGER NOT NULL,
+        PRIMARY KEY(id,day,model,mode,size)) WITHOUT ROWID;
+      CREATE TRIGGER clear_workload AFTER DELETE ON usage_daily BEGIN
+        DELETE FROM workload_daily WHERE id=OLD.id AND day=OLD.day AND model=OLD.model;
+      END;
+      DELETE FROM schema_migrations;
+      UPDATE connect_schema SET version=2;
+    `);
+    assert.equal(prefs.read("work").alias, "saved");
+    prefs.record("work", "gpt-5", {
+      mode: "advisor",
+      outcome: "completed",
+      elapsedMs: 10,
+    });
+    assert.equal(
+      db.prepare("SELECT version FROM connect_schema").get()?.version,
+      2,
+    );
+    assert.equal(
+      db.prepare("SELECT MAX(version) AS v FROM schema_migrations").get()?.v,
+      currentSchemaVersion,
+    );
   } finally {
     db.close();
   }

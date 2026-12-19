@@ -424,7 +424,6 @@ test("signIn.add rejects concurrent invocation while another sign-in is pending"
 
 test("granular panel locks allow settings edits during a slow probe while blocking concurrent probes and auth", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "panel-locks-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
   let releaseProbe!: () => void;
   const state: Registration = {
     subject: "s",
@@ -462,6 +461,7 @@ test("granular panel locks allow settings edits during a slow probe while blocki
   t.after(() => {
     catalog.dispose();
     prefs.close();
+    rmSync(dir, { recursive: true, force: true });
   });
   const ui = controls(
     dummyAuth,

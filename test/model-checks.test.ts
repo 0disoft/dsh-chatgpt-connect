@@ -188,11 +188,15 @@ test("older extension databases gain probe storage without breaking their versio
   p.rename("work", "original");
   const db = new DatabaseSync(join(dir, "preferences.sqlite"));
   try {
-    db.exec("DROP TABLE model_checks; UPDATE connect_schema SET version=2");
+    db.exec("DROP TABLE model_checks; DROP TABLE schema_migrations");
     assert.deepEqual(p.probeStore("work", "v").load(), []);
     assert.equal(p.read("work").alias, "original");
     assert.equal(
       db.prepare("SELECT version FROM connect_schema").get()?.version,
+      2,
+    );
+    assert.equal(
+      db.prepare("SELECT MAX(version) AS v FROM schema_migrations").get()?.v,
       currentSchemaVersion,
     );
   } finally {

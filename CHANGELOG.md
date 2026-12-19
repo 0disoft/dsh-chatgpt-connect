@@ -1,5 +1,11 @@
 # Changes
 
+## 0.44.1
+
+- Keep `connect_schema.version` at `2` while tracking additive migrations in `schema_migrations` so v0.28–v0.38 rollback profiles remain compatible.
+- Drop and recreate the `clear_workload` trigger before rebuilding legacy `workload_daily` tables during schema v5 migration.
+- Close the persistent SQLite preferences store before removing temp directories in `test/web.test.ts` to prevent Windows `EPERM` cleanup failures.
+
 ## 0.44.0
 
 - Support opt-in concurrent multi-account routing (`extraAccounts` in profile config) exposing additional accounts under `chatgpt-connect:<accountId>` alongside the primary route without stopping active agents or reloading profiles.
