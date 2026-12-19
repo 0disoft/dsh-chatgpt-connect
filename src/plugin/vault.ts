@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { readdirSync, mkdirSync, lstatSync, chmodSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { hostID } from "./auth.ts";
+import { recordDiagnostic } from "./errors.ts";
 
 let keyringModule: Promise<typeof import("@napi-rs/keyring")> | undefined;
 function loadKeyring() {
@@ -119,8 +120,8 @@ export async function keyring(dir = baseDir(), id = "default"): Promise<Vault> {
     accountId,
     async exclusive(fn) {
       // SQLite holds only a process lock. A crashed client automatically releases it.
-      if (lstatSync(lock, { throwIfNoEntry: false })?.isSymbolicLink())
-        throw Error("VAULT_INVALID");
+      const info = lstatSync(lock, { throwIfNoEntry: false });
+      if (info && !info.isFile()) throw Error("VAULT_INVALID");
       const db = new DatabaseSync(lock);
       try {
         const deadline = Date.now() + 45000;
@@ -131,8 +132,11 @@ export async function keyring(dir = baseDir(), id = "default"): Promise<Vault> {
           } catch (e) {
             const raw = (e as { errcode?: unknown }).errcode;
             const code = typeof raw === "number" ? raw & 255 : 0;
-            if ((code !== 5 && code !== 6) || Date.now() >= deadline)
-              throw Error("SESSION_BUSY");
+            if (code !== 5 && code !== 6) {
+              recordDiagnostic("vault.lock", e, "VAULT_INVALID");
+              throw Error("VAULT_INVALID");
+            }
+            if (Date.now() >= deadline) throw Error("SESSION_BUSY");
             await sleep(80);
           }
         }
