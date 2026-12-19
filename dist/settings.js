@@ -3,6 +3,7 @@ import { Catalog, provider as route } from "./catalog.js";
 import { listExternalAdvisors } from "./advisor.js";
 import { registration } from "./registry.js";
 import { slotId } from "./vault.js";
+import { recordDiagnostic } from "./errors.js";
 import { assertIdle, switchProfile, } from "./switch.js";
 import { compatibleOptions, parseAdvisorKey, } from "./contract.js";
 export function accountActions(panel, catalog, prefs, view) {
@@ -28,15 +29,26 @@ export function accountActions(panel, catalog, prefs, view) {
         if (op === "rename" || op === "remove") {
             const id = slotId(target);
             const other = await registration(id, panel.dir).manager();
-            if (!(await other.registered()))
-                throw Error("SESSION_CHANGED");
-            if (op === "rename")
+            if (op === "rename") {
+                if (!(await other.registered()))
+                    throw Error("SESSION_CHANGED");
                 prefs.rename(id, label ?? "");
+            }
             else {
                 if (id === panel.id)
                     throw Error("INVALID_ACCOUNT");
                 const result = await other.logout(true);
-                prefs.forget(id);
+                try {
+                    prefs.forget(id);
+                }
+                finally {
+                    try {
+                        prefs.clearAccountMeta();
+                    }
+                    catch (error) {
+                        recordDiagnostic("settings.accountMeta", error);
+                    }
+                }
                 return { ...(await view(false, signal)), revoked: result.revoked };
             }
             return view(false, signal);

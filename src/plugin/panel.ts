@@ -84,13 +84,16 @@ export function controls(
       });
     } else result = await (await manager()).logout(op === "forget");
     catalog.clear();
-    if (panel && op === "forget") prefs.forget(panel.id);
-    else if (panel && !prefs.advisor(panel.id)?.provider)
-      prefs.setAdvisor(panel.id);
     try {
-      prefs.clearAccountMeta();
-    } catch (error) {
-      recordDiagnostic("panel.accountMeta", error);
+      if (panel && op === "forget") prefs.forget(panel.id);
+      else if (panel && !prefs.advisor(panel.id)?.provider)
+        prefs.setAdvisor(panel.id);
+    } finally {
+      try {
+        prefs.clearAccountMeta();
+      } catch (error) {
+        recordDiagnostic("panel.accountMeta", error);
+      }
     }
     return {
       connected: false,

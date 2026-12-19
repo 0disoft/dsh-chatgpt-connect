@@ -335,6 +335,7 @@ test("forget invalidates the catalog even when SQLite cleanup rolls back", async
     rmSync(dir, { recursive: true, force: true });
   });
   prefs.rename("work", "local");
+  prefs.replaceAccountMeta([{ id: "work", connected: true }]);
   const db = new DatabaseSync(join(dir, "preferences.sqlite"));
   try {
     db.exec(
@@ -358,6 +359,7 @@ test("forget invalidates the catalog even when SQLite cleanup rolls back", async
   assert.equal(await session.registered(), false);
   assert.equal(prefs.read("work").alias, "local");
   assert.equal(catalog.advertised("fixture"), undefined);
+  assert.deepEqual(prefs.accountMeta(), []);
   await assert.rejects(catalog.prepare("fixture"), { code: "AUTH" });
 });
 

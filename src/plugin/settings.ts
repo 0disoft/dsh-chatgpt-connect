@@ -4,6 +4,7 @@ import { listExternalAdvisors, type AdvisorLlm } from "./advisor.ts";
 import type { Store } from "./preferences.ts";
 import { registration } from "./registry.ts";
 import { slotId } from "./vault.ts";
+import { recordDiagnostic } from "./errors.ts";
 import {
   assertIdle,
   switchProfile,
@@ -59,12 +60,21 @@ export function accountActions(
     if (op === "rename" || op === "remove") {
       const id = slotId(target);
       const other = await registration(id, panel.dir).manager();
-      if (!(await other.registered())) throw Error("SESSION_CHANGED");
-      if (op === "rename") prefs.rename(id, label ?? "");
-      else {
+      if (op === "rename") {
+        if (!(await other.registered())) throw Error("SESSION_CHANGED");
+        prefs.rename(id, label ?? "");
+      } else {
         if (id === panel.id) throw Error("INVALID_ACCOUNT");
         const result = await other.logout(true);
-        prefs.forget(id);
+        try {
+          prefs.forget(id);
+        } finally {
+          try {
+            prefs.clearAccountMeta();
+          } catch (error) {
+            recordDiagnostic("settings.accountMeta", error);
+          }
+        }
         return { ...(await view(false, signal)), revoked: result.revoked };
       }
       return view(false, signal);
