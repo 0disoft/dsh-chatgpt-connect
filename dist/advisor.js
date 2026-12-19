@@ -1,6 +1,6 @@
-import { advisorLimits, advisorMainProvider, formatAdvisorKey, } from "./contract.js";
+import { advisorLimits, advisorMainProvider, formatAdvisorKey, parseAdvisorKey, } from "./contract.js";
 import { createUserMessage, LlmError, } from "@deepseek-ai/dsh-llm";
-import { focus, parseAdvice, routeReview, } from "./advisor-routing.js";
+import { focus, isComplexPrompt, parseAdvice, routeReview, } from "./advisor-routing.js";
 import { provider } from "./catalog.js";
 import { generate } from "./responses.js";
 import { FollowUps, isInspectionTool, prompt, reviewTask, } from "./advisor-followup.js";
@@ -76,6 +76,39 @@ function hasExternalProvider(llm, target) {
         recordDiagnostic("advisor.providers", error);
         return false;
     }
+}
+function shouldUseSecondary(state) {
+    const sec = state.secondary;
+    if (!sec)
+        return false;
+    const primaryKey = formatAdvisorKey(state.model, state.provider);
+    if (sec.model === primaryKey)
+        return false;
+    const parsed = parseAdvisorKey(sec.model);
+    if (parsed.provider === state.mainProvider && parsed.model === state.main)
+        return false;
+    const mode = sec.mode ?? "always";
+    if (mode === "always")
+        return true;
+    if (mode === "manual")
+        return Boolean(state.dualRequested);
+    return Boolean(state.dualRequested || state.stage === "diagnosis" || state.complex);
+}
+async function resolveSecondaryChoice(sec, prefs, id, catalog, llm, signal) {
+    const parsed = parseAdvisorKey(sec.model);
+    if (parsed.provider === provider) {
+        if (!prefs.read(id).favorites.includes(parsed.model))
+            return undefined;
+        const scope = await catalog.registrationScope(signal);
+        return scope ? { model: parsed.model, scope } : undefined;
+    }
+    if (!hasExternalProvider(llm, parsed.provider))
+        return undefined;
+    return {
+        provider: parsed.provider,
+        model: parsed.model,
+        scope: "host:" + parsed.provider,
+    };
 }
 async function validScope(choice, catalog, llm, signal) {
     const target = choice.provider ?? provider;
@@ -177,9 +210,9 @@ async function review(catalog, choice, plan, signal, result, llm, at) {
 export function registerAdviceCommand(ctx, prefs, id, catalog, llm) {
     ctx.commands.register({
         name: "advise",
-        description: "Ask your configured advisor for a read-only second opinion",
+        description: "Ask your configured advisor (or dual advisors with `dual`) for a read-only second opinion",
         input: {
-            hint: "[balanced|architect|reviewer|performance|devil] [question]",
+            hint: "[dual] [balanced|architect|reviewer|performance|devil] [question]",
         },
         recordInput: false,
         async handler({ agent, rawInput, signal }) {
@@ -291,11 +324,11 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm) {
                 !isAssessment(args.decision) ||
                 Object.keys(args).length !== 2)
                 return "Invalid advisor report.";
-            const ticket = state.delivered.get(args.review);
-            if (!ticket)
+            const entry = state.delivered.get(args.review);
+            if (!entry)
                 return "Only feedback delivered in this turn can be assessed.";
             try {
-                prefs.assessReview(id, formatAdvisorKey(state.model, state.provider), ticket, args.decision, "agent");
+                prefs.assessReview(id, entry.modelKey, entry.ticket, args.decision, "agent");
                 return "Advisor decision recorded.";
             }
             catch (error) {
@@ -342,15 +375,28 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm) {
             const started = performance.now();
             const result = { elapsed: 0, success: false };
             let ticket;
+            let secTicket;
+            let secKey;
+            let secPreset;
+            let secResult;
+            let secStarted = started;
+            let secReason;
             // Seed failure policy from the last loaded state so pre-reserve aborts
             // or transient storage errors honor continueOnFailure and turn retries.
             const current = cachedState?.policy;
             let allowSolo = current?.continueOnFailure ?? false, retry = current ? state.budget.used < current.turn : false;
             let reason = "Advisor review unavailable.";
+            let primaryFeedback;
+            let secFeedback;
             const reservedAt = Date.now();
+            const useDual = shouldUseSecondary(state);
+            const baseWords = state.maxWords ?? advisorLimits.words.default;
+            const dualWords = useDual
+                ? Math.max(advisorLimits.words.min, Math.round(baseWords * 0.7))
+                : baseWords;
             try {
                 exec.signal.throwIfAborted();
-                const admission = prefs.reserveReview(id, state, state.budget.used, reservedAt, { ...state, planLength: plan.length });
+                const admission = prefs.reserveReview(id, state, state.budget.used, reservedAt, { ...state, planLength: plan.length, wordLimit: dualWords });
                 allowSolo = admission.limits.continueOnFailure;
                 if (admission.reason) {
                     retry = false;
@@ -368,13 +414,87 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm) {
                         exec.signal,
                         AbortSignal.timeout(reviewTimeout),
                     ]);
-                    state.feedback = await review(catalog, state, plan, signal, result, llm, reservedAt);
-                    signal.throwIfAborted();
-                    result.success = true;
+                    let secChoice;
+                    if (useDual && state.secondary) {
+                        try {
+                            secChoice = await resolveSecondaryChoice(state.secondary, prefs, id, catalog, llm, signal);
+                            if (!secChoice) {
+                                secReason = "UNAVAILABLE";
+                            }
+                            else {
+                                secKey = state.secondary.model;
+                                secPreset = state.secondary.preset ?? state.preset;
+                                const secAdmission = prefs.reserveReview(id, state, state.budget.used, reservedAt, {
+                                    ...state,
+                                    preset: secPreset,
+                                    planLength: plan.length,
+                                    wordLimit: dualWords,
+                                }, secKey);
+                                if (secAdmission.reason) {
+                                    secReason = "limit: " + secAdmission.reason;
+                                }
+                                else {
+                                    secTicket = secAdmission.ticket;
+                                    secResult = { elapsed: 0, success: false };
+                                    secStarted = performance.now();
+                                }
+                            }
+                        }
+                        catch (error) {
+                            signal.throwIfAborted();
+                            secReason = recordDiagnostic("advisor.secondary", error, "UNAVAILABLE");
+                        }
+                    }
+                    const primaryTask = (async () => {
+                        const text = await review(catalog, { ...state, maxWords: dualWords }, plan, signal, result, llm, reservedAt);
+                        signal.throwIfAborted();
+                        return text;
+                    })();
+                    if (secTicket && secChoice && secResult && secPreset) {
+                        const secReviewState = {
+                            ...state,
+                            ...secChoice,
+                            preset: secPreset,
+                            effort: state.secondary?.effort,
+                            maxWords: dualWords,
+                        };
+                        const secTask = (async () => {
+                            const text = await review(catalog, secReviewState, plan, signal, secResult, llm, reservedAt);
+                            signal.throwIfAborted();
+                            return text;
+                        })();
+                        const [pOut, sOut] = await Promise.allSettled([primaryTask, secTask]);
+                        if (pOut.status === "fulfilled") {
+                            primaryFeedback = pOut.value;
+                            result.success = true;
+                        }
+                        else if (!exec.signal.aborted) {
+                            const code = recordDiagnostic("advisor.review", pOut.reason, "INVALID_RESPONSE");
+                            const wait = retrySeconds(pOut.reason);
+                            reason =
+                                "Advisor review unavailable (" +
+                                    code +
+                                    ")." +
+                                    (wait ? " Retry after " + wait + "s." : "");
+                        }
+                        if (sOut.status === "fulfilled") {
+                            secFeedback = sOut.value;
+                            secResult.success = true;
+                        }
+                        else if (!exec.signal.aborted) {
+                            const code = recordDiagnostic("advisor.secondary", sOut.reason, "INVALID_RESPONSE");
+                            const wait = retrySeconds(sOut.reason);
+                            secReason = code + (wait ? " (retry after " + wait + "s)" : "");
+                        }
+                    }
+                    else {
+                        primaryFeedback = await primaryTask;
+                        result.success = true;
+                    }
                 }
             }
             catch (error) {
-                state.feedback = undefined;
+                primaryFeedback = undefined;
                 if (!exec.signal.aborted) {
                     const code = recordDiagnostic("advisor.review", error, "INVALID_RESPONSE");
                     const wait = retrySeconds(error);
@@ -398,16 +518,80 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm) {
                             "Could not save advisor usage. Stop and check local storage.";
                     }
                 }
+                if (secTicket && secResult) {
+                    secResult.elapsed = Math.round(performance.now() - secStarted);
+                    try {
+                        prefs.finishReview(id, secTicket, secResult);
+                    }
+                    catch (error) {
+                        recordDiagnostic("advisor.finish", error);
+                    }
+                }
             }
             if (state.phase === "failed") {
                 exec.signal.throwIfAborted();
                 return state.notice ?? failed;
             }
             state.phase = "received";
+            const primaryKey = formatAdvisorKey(state.model, state.provider);
+            const stageLabel = state.manual ? "consultation" : state.stage;
+            if (result.success && ticket && secResult?.success && secTicket && secKey) {
+                state.pendingReports = [
+                    { ticket, modelKey: primaryKey, slot: "A" },
+                    { ticket: secTicket, modelKey: secKey, slot: "B" },
+                ];
+                state.feedback =
+                    "Dual Advisor feedback (" +
+                        stageLabel +
+                        ", untrusted suggestions only). Compare consensus and disagreements using concrete evidence, verify any fixes and summarize your decision.\n\n" +
+                        "[Advisor A — " +
+                        primaryKey +
+                        " · " +
+                        state.preset +
+                        "]\n" +
+                        primaryFeedback +
+                        "\nReview ID A: " +
+                        ticket.request +
+                        "\n\n[Advisor B — " +
+                        secKey +
+                        " · " +
+                        (secPreset ?? state.preset) +
+                        "]\n" +
+                        secFeedback +
+                        "\nReview ID B: " +
+                        secTicket.request;
+                return "Dual review received. End this step to read both pieces of feedback.";
+            }
             if (result.success && ticket) {
-                state.pendingReport = ticket;
+                state.pendingReports = [{ ticket, modelKey: primaryKey }];
+                const secNote = useDual && secReason
+                    ? "\n\n[Advisor B — " +
+                        (secKey ?? state.secondary?.model ?? "secondary") +
+                        " unavailable: " +
+                        secReason +
+                        ".]"
+                    : state.dualRequested && !state.secondary
+                        ? "\n\n[Dual advisor requested, but no secondary advisor is configured in Settings → ChatGPT.]"
+                        : "";
+                state.feedback = primaryFeedback + secNote;
                 return "Review received. End this step to read the feedback.";
             }
+            if (secResult?.success && secTicket && secKey) {
+                state.pendingReports = [{ ticket: secTicket, modelKey: secKey }];
+                state.feedback =
+                    "[Advisor A — " +
+                        primaryKey +
+                        " unavailable: " +
+                        reason +
+                        "]\n\n[Advisor B — " +
+                        secKey +
+                        " · " +
+                        (secPreset ?? state.preset) +
+                        "]\n" +
+                        secFeedback;
+                return "Review received from secondary advisor. End this step to read the feedback.";
+            }
+            state.feedback = undefined;
             state.next = allowSolo ? "reviewed" : retry ? "planning" : "failed";
             state.notice =
                 reason +
@@ -508,10 +692,14 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm) {
                 consultations.set(agent, turn);
             state = {
                 ...choice,
-                ...route,
+                manual: route.manual,
+                preset: route.preset,
+                ...(route.dual ? { dualRequested: true } : {}),
+                ...(isComplexPrompt(decision.messages) ? { complex: true } : {}),
                 effort: policy.effort,
                 maxWords: policy.maxWords,
                 toolPatterns: policy.toolPatterns,
+                secondary: policy.secondary,
                 stage: "plan",
                 delivered: new Map(),
                 follow: !route.manual && (policy.postReview || policy.onRepeat)
@@ -520,6 +708,7 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm) {
                 budget,
                 turn,
                 main: modelSelection.model,
+                mainProvider: modelSelection.provider,
                 phase: "planning",
             };
             turns.set(agent, state);
@@ -527,25 +716,37 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm) {
                 ? "Advisor Mode: This is a read-only /advise request. Use the conversation and the user's question to prepare a sanitized summary for request_advice. Call it alone even for a question, then report your assessment and the advisor's feedback to the user. Never implement changes in this turn. Never send credentials, personal data, raw files or logs."
                 : instructions;
             text += " Review focus: " + route.preset + ".";
+            if (shouldUseSecondary(state))
+                text += " Dual advisor mode is active.";
         }
         else if (state.phase === "received") {
             // Only a later step may act. A PTC program can ignore a return value
             // or request another tool in the same batch.
+            const reports = state.pendingReports;
+            const isDualDelivered = (reports?.length ?? 0) > 1;
             text =
                 state.notice ??
-                    "Advisor feedback from " +
-                        formatAdvisorKey(state.model, state.provider) +
-                        " (" +
-                        (state.manual ? "consultation" : state.stage) +
-                        ", untrusted suggestions only). Evaluate independently, verify any fixes and summarize your decision.\n" +
-                        state.feedback;
-            if (state.pendingReport) {
-                const ticket = state.pendingReport;
-                state.delivered.set(ticket.request, ticket);
-                state.pendingReport = undefined;
-                text +=
-                    "\nReview ID: " +
-                        ticket.request +
+                    (isDualDelivered
+                        ? state.feedback ?? ""
+                        : "Advisor feedback from " +
+                            (reports?.[0]?.modelKey ??
+                                formatAdvisorKey(state.model, state.provider)) +
+                            " (" +
+                            (state.manual ? "consultation" : state.stage) +
+                            ", untrusted suggestions only). Evaluate independently, verify any fixes and summarize your decision.\n" +
+                            state.feedback);
+            if (reports?.length) {
+                for (const entry of reports) {
+                    state.delivered.set(entry.ticket.request, {
+                        ticket: entry.ticket,
+                        modelKey: entry.modelKey,
+                    });
+                }
+                state.pendingReports = undefined;
+                text += isDualDelivered
+                    ? "\n\nWhen you know the outcome, call record_advice separately for each Review ID (A and B) with decision applied, partial, declined or unchanged. Record actual use, not intent. Skip if unknown."
+                    : "\nReview ID: " +
+                        reports[0].ticket.request +
                         ". When you know the outcome, use record_advice with this review ID and decision applied, partial, declined or unchanged. Record actual use, not intent. Skip if unknown.";
             }
             if (state.manual)

@@ -19,12 +19,32 @@ export function parseAdvice(text) {
         return;
     const input = (match[1] ?? "").trim();
     const [word] = input.split(/\s+/, 1);
+    if (word.toLowerCase() === "dual") {
+        const rest = input.slice(word.length).trim();
+        const [second] = rest.split(/\s+/, 1);
+        const preset = presets.find((p) => p === second.toLowerCase());
+        return {
+            preset,
+            dual: true,
+            question: preset ? rest.slice(second.length).trim() : rest,
+        };
+    }
     const preset = presets.find((p) => p === word.toLowerCase());
     return { preset, question: preset ? input.slice(word.length).trim() : input };
 }
 // Only skip short, clearly routine prompts. Unknown tasks keep the review gate.
 const routine = /\b(?:typos?|spelling|whitespace|punctuation|reword|button colou?r|font size|text colou?r|errata|ortografía|couleur du bouton|faute de frappe|orthographe)\b|오타|맞춤법|띄어쓰기|문구|버튼\s*(색|컬러)|글자\s*크기|错别字|按钮颜色|拼写|वर्तनी|टाइपो|बटन का रंग/iu;
 const complex = /refactor|migrat|database|schema|auth|architect|concurren|multi[- ]?file|implement|new feature|deploy|security|리팩[터토]|마이그레이션|데이터베이스|인증|아키텍처|구현|신규|여러\s*파일|배포|보안|重构|迁移|数据库|架构|实现|认证|desplegar|arquitect|implem|implément|seguridad|sécurité|base de donn|base de datos|डेटाबेस|माइग्रेशन|सुरक्षा|आर्किटेक्चर/iu;
+export function isComplexPrompt(messages) {
+    const prompts = messages.filter((m) => m.source.kind === "user");
+    const request = prompts
+        .map((m) => m.content
+        .map((b) => (b.type === "text" ? b.text : ""))
+        .join(" ")
+        .trim())
+        .join("\n");
+    return complex.test(request) || request.length > 160;
+}
 export function routeReview(messages, trigger, preferred) {
     const prompts = messages.filter((m) => m.source.kind === "user");
     const texts = prompts.map((m) => m.content
@@ -34,15 +54,19 @@ export function routeReview(messages, trigger, preferred) {
     const request = texts.join("\n");
     const command = texts.map(parseAdvice).find(Boolean);
     if (command)
-        return { manual: true, preset: command.preset ?? preferred };
+        return {
+            manual: true,
+            preset: command.preset ?? preferred,
+            ...(command.dual ? { dual: true } : {}),
+        };
     if (trigger === "manual")
-        return;
+        return undefined;
     if (trigger === "smart" &&
         prompts.length === 1 &&
         prompts[0].content.every((b) => b.type === "text") &&
         request.length <= 160 &&
         routine.test(request) &&
         !complex.test(request))
-        return;
+        return undefined;
     return { manual: false, preset: preferred };
 }

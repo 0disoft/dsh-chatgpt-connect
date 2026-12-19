@@ -674,13 +674,30 @@
   box-sizing: border-box;
 }
 .cgpc .cg-review-budget,
+.cgpc .cg-review-dual,
 .cgpc .cg-review-extras {
   display: grid;
   gap: 6px;
 }
-.cgpc .cg-review-budget {
+.cgpc .cg-review-budget,
+.cgpc .cg-review-dual {
   border-top: 1px solid var(--cg-border);
   padding-top: 12px;
+}
+.cgpc .cg-dual-pairs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.cgpc .cg-dual-pairs button {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.cgpc .cg-dual-summary {
+  margin: 0;
+  font-size: 12px;
 }
 .cgpc .cg-review-save {
   display: flex;

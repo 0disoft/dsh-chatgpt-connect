@@ -1,5 +1,12 @@
 # Changes
 
+## 0.45.0
+
+- Add **Dual Advisor Mode** (`Policy.secondary` with optional `preset`, `effort` and `mode`: `always`, `conditional`, or `manual`) without changing SQLite `connect_schema.version` (`2`), staying backward-compatible with single-advisor settings and backups.
+- Run Primary and Secondary advisors in parallel via `Promise.allSettled` with 70% reply word budgets (minimum 100 words), partial-success fallback when one advisor fails or hits a daily limit, duplicate/self-review guards, and per-advisor Review IDs so `record_advice` and `PairRoi` track each model independently.
+- Support `/advise dual [preset] <question>` with command hint updates and a clear notice when no secondary advisor is configured, plus `isComplexPrompt()` activation for `conditional` mode.
+- Add Secondary Advisor controls in Settings → ChatGPT with shared `<AdvisorOptions>`, Dual summary badge, 1-click preset pair chips (`Architecture + Devil`, `Review + Perf`, `Balanced + Devil`), external provider consent confirmation on save, 6-language localized strings, and `Primary + Secondary` / `Dual` badge display in the composer `AdvisorMenu`.
+
 ## 0.44.3
 
 - Parse transfer requests before acquiring the settings lock and avoid holding `settingsBusy` during read-only `list` and `export` transfer operations so post-apply refreshes cannot reject concurrent backup validation or copy requests with `400 INVALID_REQUEST`.

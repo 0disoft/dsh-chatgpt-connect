@@ -61,6 +61,20 @@ export default {
   "advisor.effort": "검토 추론 수준",
   "advisor.maxWords": "최대 응답 단어 수",
   "advisor.allMain": "DeepSeek 외 메인 모델에서도 사용",
+  "advisor.dual": "보조 어드바이저 (듀얼)",
+  "advisor.dualMode": "듀얼 실행 시점",
+  "advisor.dualAlways": "항상 두 모델 모두 호출",
+  "advisor.dualConditional": "복잡 작업·연속 오류·/advise dual",
+  "advisor.dualManual": "/advise dual 전용",
+  "advisor.dualPreset": "보조 검토 관점",
+  "advisor.dualEffort": "보조 검토 강도",
+  "advisor.dualPrivacy":
+    "듀얼 모드가 실행되면 정제된 요약이 두 프로바이더에 전송되며 일일 요청 한도가 2건 차감됩니다.",
+  "advisor.dualBadge": "듀얼",
+  "advisor.dualPairs": "추천 조합",
+  "advisor.pairArchDevil": "설계 + 반론",
+  "advisor.pairReviewPerf": "리뷰 + 성능",
+  "advisor.pairBalDevil": "균형 + 반론",
   "advisor.confirmExternal":
     "같은 계정을 쓰는 모든 프로필에서 메인 모델이 작성한 계획을 {n}로 전송할까요? 작업 내용이나 코드가 포함될 수 있으며 해당 공급자의 할당량을 사용합니다.",
   "advisor.confirm":

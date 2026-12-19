@@ -52,7 +52,7 @@ export function preferences(dir, persistent = false) {
         advisorReport: (id, now = Date.now()) => use((db) => reviews.advisorReport(db, slotId(id), now)),
         advisorPolicy: (id, model, raw) => use((db) => transaction(db, () => reviews.setPolicy(db, slotId(id), model, raw))),
         assessReview: (id, model, ticket, decision, source) => use((db) => transaction(db, () => assess(db, slotId(id), model, ticket, decision, source))),
-        reserveReview: (id, choice, used, now = Date.now(), context) => use((db) => transaction(db, () => reviews.reserve(db, slotId(id), choice, used, now, context))),
+        reserveReview: (id, choice, used, now = Date.now(), context, slotModelKey) => use((db) => transaction(db, () => reviews.reserve(db, slotId(id), choice, used, now, context, slotModelKey))),
         finishReview: (id, ticket, result) => use((db) => transaction(db, () => reviews.settle(db, slotId(id), ticket, result))),
         advisor: (id) => use((db) => {
             const row = db

@@ -118,11 +118,20 @@ export function preferences(dir?: string, persistent = false) {
       choice: { model: string; scope: string; provider?: string },
       used: number,
       now = Date.now(),
-      context?: ReviewContext & { planLength?: number },
+      context?: ReviewContext & { planLength?: number; wordLimit?: number },
+      slotModelKey?: string,
     ) =>
       use((db) =>
         transaction(db, () =>
-          reviews.reserve(db, slotId(id), choice, used, now, context),
+          reviews.reserve(
+            db,
+            slotId(id),
+            choice,
+            used,
+            now,
+            context,
+            slotModelKey,
+          ),
         ),
       ),
     finishReview: (

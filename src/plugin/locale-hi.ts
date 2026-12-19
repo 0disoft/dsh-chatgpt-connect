@@ -61,6 +61,20 @@ export default {
   "advisor.effort": "समीक्षा तर्क स्तर",
   "advisor.maxWords": "अधिकतम उत्तर शब्द",
   "advisor.allMain": "गैर-DeepSeek मुख्य मॉडल की अनुमति दें",
+  "advisor.dual": "द्वितीयक सलाहकार (ड्युअल)",
+  "advisor.dualMode": "ड्युअल ट्रिगर",
+  "advisor.dualAlways": "हमेशा दोनों सलाहकार",
+  "advisor.dualConditional": "जटिल कार्य, लगातार त्रुटियाँ और /advise dual",
+  "advisor.dualManual": "केवल /advise dual",
+  "advisor.dualPreset": "द्वितीयक दृष्टिकोण",
+  "advisor.dualEffort": "द्वितीयक प्रयास",
+  "advisor.dualPrivacy":
+    "ड्युअल मोड चलने पर साफ़ किए गए सारांश दोनों प्रदाताओं को भेजे जा सकते हैं और दैनिक सीमा से 2 अनुरोध घटेंगे।",
+  "advisor.dualBadge": "ड्युअल",
+  "advisor.dualPairs": "त्वरित जोड़ियाँ",
+  "advisor.pairArchDevil": "आर्किटेक्चर + प्रतिवाद",
+  "advisor.pairReviewPerf": "समीक्षा + प्रदर्शन",
+  "advisor.pairBalDevil": "संतुलित + प्रतिवाद",
   "advisor.confirmExternal":
     "इस खाते को साझा करने वाली सभी प्रोफ़ाइलों में मुख्य मॉडल की योजना {n} को भेजें? योजना में कार्य विवरण या कोड हो सकता है और उस प्रदाता का कोटा खर्च होगा।",
   "advisor.confirm":

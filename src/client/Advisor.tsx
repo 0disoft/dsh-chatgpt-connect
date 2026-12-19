@@ -29,6 +29,66 @@ function groupExternal(list: ExternalAdvisor[]) {
   return [...groups.values()];
 }
 
+function AdvisorOptions({
+  chatgptChoices,
+  externalGroups,
+}: {
+  chatgptChoices: NonNullable<ConnectionState["state"]>["models"];
+  externalGroups: ReturnType<typeof groupExternal>;
+}) {
+  return (
+    <>
+      {chatgptChoices.length > 0 &&
+        (externalGroups.length > 0 ? (
+          <optgroup label="ChatGPT Connect">
+            {chatgptChoices.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </optgroup>
+        ) : (
+          chatgptChoices.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))
+        ))}
+      {externalGroups.map((group) => (
+        <optgroup key={group.provider} label={group.providerName}>
+          {group.items.map((m) => (
+            <option key={m.key} value={m.key}>
+              {m.name}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </>
+  );
+}
+
+const dualPairPresets = [
+  { key: "advisor.pairArchDevil", primary: "architect", secondary: "devil" },
+  {
+    key: "advisor.pairReviewPerf",
+    primary: "reviewer",
+    secondary: "performance",
+  },
+  { key: "advisor.pairBalDevil", primary: "balanced", secondary: "devil" },
+] as const;
+
+function advisorDisplayName(
+  key: string,
+  chatgptChoices: NonNullable<ConnectionState["state"]>["models"],
+  externalChoices: ExternalAdvisor[],
+) {
+  return (
+    chatgptChoices.find((m) => m.id === key)?.name ??
+    externalChoices.find((m) => m.key === key)?.name ??
+    key
+  );
+}
+
 export function AdvisorSection({
   t,
   ask,
@@ -86,33 +146,28 @@ export function AdvisorSection({
               {state.advisor} · {t("account.unavailable")}
             </option>
           )}
-          {chatgptChoices.length > 0 &&
-            (externalGroups.length > 0 ? (
-              <optgroup label="ChatGPT Connect">
-                {chatgptChoices.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </optgroup>
-            ) : (
-              chatgptChoices.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))
-            ))}
-          {externalGroups.map((group) => (
-            <optgroup key={group.provider} label={group.providerName}>
-              {group.items.map((m) => (
-                <option key={m.key} value={m.key}>
-                  {m.name}
-                </option>
-              ))}
-            </optgroup>
-          ))}
+          <AdvisorOptions
+            chatgptChoices={chatgptChoices}
+            externalGroups={externalGroups}
+          />
         </select>
       </label>
+      {state.advisor && state.advisorReport?.policy.secondary && (
+        <p className="cg-muted cg-dual-summary">
+          <b>{t("advisor.dualBadge")}</b>:{" "}
+          {advisorDisplayName(state.advisor, chatgptChoices, externalChoices)} ·{" "}
+          {t(`advisor.${state.advisorReport.policy.preset ?? "balanced"}`)} +{" "}
+          {advisorDisplayName(
+            state.advisorReport.policy.secondary.model,
+            chatgptChoices,
+            externalChoices,
+          )}{" "}
+          ·{" "}
+          {t(
+            `advisor.${state.advisorReport.policy.secondary.preset ?? state.advisorReport.policy.preset ?? "balanced"}`,
+          )}
+        </p>
+      )}
       {!state.advisor && (
         <div className="cg-row">
           <p className="cg-muted">
@@ -127,10 +182,13 @@ export function AdvisorSection({
       )}
       <AdvisorLimits
         t={t}
+        ask={ask}
         state={state}
         run={run}
         disabled={disabled}
         efforts={selectedEfforts}
+        chatgptChoices={chatgptChoices}
+        externalChoices={externalChoices}
         defaultOpen
       />
     </section>
@@ -139,13 +197,19 @@ export function AdvisorSection({
 
 export function AdvisorLimits({
   t,
+  ask,
   state,
   run,
   disabled,
   efforts = [],
+  chatgptChoices = [],
+  externalChoices = [],
   defaultOpen = false,
 }: Pick<ConnectionState, "t" | "state" | "run" | "disabled"> & {
+  ask?: ConnectionState["ask"];
   efforts?: string[];
+  chatgptChoices?: NonNullable<ConnectionState["state"]>["models"];
+  externalChoices?: ExternalAdvisor[];
   defaultOpen?: boolean;
 }) {
   const report = state?.advisorReport;
@@ -172,7 +236,18 @@ export function AdvisorLimits({
       </summary>
       {model && (
         <ReviewForm
-          {...{ accountId: state.accountId, model, policy, efforts, t, run, disabled }}
+          {...{
+            accountId: state.accountId,
+            model,
+            policy,
+            efforts,
+            chatgptChoices,
+            externalChoices,
+            t,
+            ask,
+            run,
+            disabled,
+          }}
         />
       )}
       <details className="cg-review-stats">
@@ -223,29 +298,78 @@ function ReviewForm({
   policy,
   model,
   efforts,
+  chatgptChoices,
+  externalChoices,
   t,
+  ask,
   run,
   disabled,
 }: Pick<ConnectionState, "t" | "run" | "disabled"> & {
+  ask?: ConnectionState["ask"];
   accountId?: string;
   policy: Policy;
   model: string;
   efforts: string[];
+  chatgptChoices: NonNullable<ConnectionState["state"]>["models"];
+  externalChoices: ExternalAdvisor[];
 }) {
   const [dirty, setDirty] = useState(false);
   const serverKey = JSON.stringify([accountId, model, policy]);
   const [lockedKey, setLockedKey] = useState(serverKey);
   const [trigger, setTrigger] = useState<string>(policy.trigger ?? "always");
+  const [primaryPreset, setPrimaryPreset] = useState<string>(
+    policy.preset ?? "balanced",
+  );
   const [postReview, setPostReview] = useState(policy.postReview ?? false);
   const [onRepeat, setOnRepeat] = useState(policy.onRepeat ?? false);
+  const [secondaryModel, setSecondaryModel] = useState(
+    policy.secondary?.model ?? "",
+  );
+  const [secondaryPreset, setSecondaryPreset] = useState<string>(
+    policy.secondary?.preset ??
+      ((policy.preset ?? "balanced") === "devil" ? "architect" : "devil"),
+  );
+  const [secondaryMode, setSecondaryMode] = useState<string>(
+    policy.secondary?.mode ?? "always",
+  );
+  const [secondaryEffort, setSecondaryEffort] = useState<string>(
+    policy.secondary?.effort ?? "",
+  );
   if (!dirty && lockedKey !== serverKey) {
     setLockedKey(serverKey);
     setTrigger(policy.trigger ?? "always");
+    setPrimaryPreset(policy.preset ?? "balanced");
     setPostReview(policy.postReview ?? false);
     setOnRepeat(policy.onRepeat ?? false);
+    setSecondaryModel(policy.secondary?.model ?? "");
+    setSecondaryPreset(
+      policy.secondary?.preset ??
+        ((policy.preset ?? "balanced") === "devil" ? "architect" : "devil"),
+    );
+    setSecondaryMode(policy.secondary?.mode ?? "always");
+    setSecondaryEffort(policy.secondary?.effort ?? "");
   }
   const minimum = minimumReviews(postReview, onRepeat);
   const effortChoices = [...new Set([...efforts, ...(policy.effort && policy.effort !== "default" ? [policy.effort] : [])])];
+  const secondaryChatgpt = chatgptChoices.filter((m) => m.id !== model);
+  const secondaryExternal = externalChoices.filter((m) => m.key !== model);
+  const secondaryGroups = groupExternal(secondaryExternal);
+  const secondaryListed =
+    !!secondaryModel &&
+    (secondaryChatgpt.some((m) => m.id === secondaryModel) ||
+      secondaryExternal.some((m) => m.key === secondaryModel));
+  const secondaryEfforts = [
+    ...new Set([
+      ...(secondaryChatgpt.find((m) => m.id === secondaryModel)?.efforts ??
+        secondaryExternal.find((m) => m.key === secondaryModel)?.efforts ??
+        []),
+      ...(secondaryEffort && secondaryEffort !== "default"
+        ? [secondaryEffort]
+        : []),
+    ]),
+  ];
+  const hasSecondaryChoices =
+    secondaryChatgpt.length > 0 || secondaryExternal.length > 0 || !!secondaryModel;
   return (
     <form
       key={lockedKey}
@@ -257,6 +381,32 @@ function ReviewForm({
         const effort = String(data.get("effort") ?? "");
         const maxWords = Number(data.get("maxWords"));
         const allMainProviders = data.has("allMainProviders");
+        const secModel = String(data.get("secondaryModel") ?? "");
+        const secPreset = String(data.get("secondaryPreset") ?? "");
+        const secMode = String(data.get("secondaryMode") ?? "always");
+        const secEffort = String(data.get("secondaryEffort") ?? "");
+        const secondary =
+          secModel && secModel !== model
+            ? {
+                model: secModel,
+                ...(secPreset ? { preset: secPreset } : {}),
+                ...(secMode ? { mode: secMode } : {}),
+                ...(secEffort ? { effort: secEffort } : {}),
+              }
+            : undefined;
+        if (
+          ask &&
+          secondary &&
+          secondary.model !== policy.secondary?.model
+        ) {
+          const ext = externalChoices.find((m) => m.key === secondary.model);
+          const confirmed = await ask(
+            ext
+              ? t("advisor.confirmExternal", ext.providerName)
+              : t("advisor.confirm"),
+          );
+          if (!confirmed) return;
+        }
         const ok = await run(
           "advisor-policy",
           false,
@@ -276,6 +426,7 @@ function ReviewForm({
               : {}),
             ...(allMainProviders ? { allMainProviders: true } : {}),
             ...(policy.toolPatterns ? { toolPatterns: policy.toolPatterns } : {}),
+            ...(secondary ? { secondary } : {}),
           }),
         );
         if (ok) {
@@ -303,7 +454,8 @@ function ReviewForm({
           <select
             name="preset"
             disabled={disabled}
-            defaultValue={policy.preset ?? "balanced"}
+            value={primaryPreset}
+            onChange={(e) => setPrimaryPreset(e.currentTarget.value)}
           >
             <option value="balanced">{t("advisor.balanced")}</option>
             <option value="architect">{t("advisor.architect")}</option>
@@ -381,6 +533,115 @@ function ReviewForm({
 
         {minimum > 1 && <p className="cg-muted">{t("advisor.extraHelp")}</p>}
       </div>
+      {hasSecondaryChoices && (
+        <div className="cg-review-dual">
+          <div className="cg-review-fields">
+            <label>
+              {t("advisor.dual")}
+              <select
+                name="secondaryModel"
+                disabled={disabled}
+                value={secondaryModel}
+                onChange={(e) => {
+                  const next = e.currentTarget.value;
+                  setSecondaryModel(next);
+                  if (next && !secondaryModel) {
+                    setSecondaryPreset(
+                      primaryPreset === "devil" ? "architect" : "devil",
+                    );
+                  }
+                }}
+              >
+                <option value="">{t("advisor.off")}</option>
+                {secondaryModel && !secondaryListed && (
+                  <option value={secondaryModel}>
+                    {secondaryModel} · {t("account.unavailable")}
+                  </option>
+                )}
+                <AdvisorOptions
+                  chatgptChoices={secondaryChatgpt}
+                  externalGroups={secondaryGroups}
+                />
+              </select>
+            </label>
+            {secondaryModel && (
+              <>
+                <label>
+                  {t("advisor.dualMode")}
+                  <select
+                    name="secondaryMode"
+                    disabled={disabled}
+                    value={secondaryMode}
+                    onChange={(e) => setSecondaryMode(e.currentTarget.value)}
+                  >
+                    <option value="always">{t("advisor.dualAlways")}</option>
+                    <option value="conditional">
+                      {t("advisor.dualConditional")}
+                    </option>
+                    <option value="manual">{t("advisor.dualManual")}</option>
+                  </select>
+                </label>
+                <label>
+                  {t("advisor.dualPreset")}
+                  <select
+                    name="secondaryPreset"
+                    disabled={disabled}
+                    value={secondaryPreset}
+                    onChange={(e) => setSecondaryPreset(e.currentTarget.value)}
+                  >
+                    <option value="balanced">{t("advisor.balanced")}</option>
+                    <option value="architect">{t("advisor.architect")}</option>
+                    <option value="reviewer">{t("advisor.reviewer")}</option>
+                    <option value="performance">
+                      {t("advisor.performance")}
+                    </option>
+                    <option value="devil">{t("advisor.devil")}</option>
+                  </select>
+                </label>
+                <label>
+                  {t("advisor.dualEffort")}
+                  <select
+                    name="secondaryEffort"
+                    disabled={disabled}
+                    value={secondaryEffort}
+                    onChange={(e) => setSecondaryEffort(e.currentTarget.value)}
+                  >
+                    <option value="">{t("ui.auto")}</option>
+                    <option value="default">{t("models.default")}</option>
+                    {secondaryEfforts.map((id) => (
+                      <option key={id} value={id}>
+                        {id}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+          </div>
+          {secondaryModel && (
+            <>
+              <div className="cg-dual-pairs">
+                <span className="cg-muted">{t("advisor.dualPairs")}:</span>
+                {dualPairPresets.map((pair) => (
+                  <button
+                    key={pair.key}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => {
+                      setPrimaryPreset(pair.primary);
+                      setSecondaryPreset(pair.secondary);
+                      setDirty(true);
+                    }}
+                  >
+                    {t(pair.key)}
+                  </button>
+                ))}
+              </div>
+              <p className="cg-muted">{t("advisor.dualPrivacy")}</p>
+            </>
+          )}
+        </div>
+      )}
       <div className="cg-review-budget">
         <div className="cg-review-fields">
           <label>

@@ -157,6 +157,10 @@ function Menu({
   const choices = [...chatgptChoices, ...externalChoices];
   const current = view?.advisor;
   const reviewer = choices.find((m) => m.id === current);
+  const secondaryKey = view?.advisorReport?.policy.secondary?.model;
+  const secondaryReviewer = secondaryKey
+    ? choices.find((m) => m.id === secondaryKey)
+    : undefined;
   const trigger = view?.advisorReport?.policy.trigger ?? "always";
   const allowAllMain = !!view?.advisorReport?.policy.allMainProviders;
   const inactive =
@@ -178,7 +182,10 @@ function Menu({
         : inactive
           ? t("advisor.selectMain")
           : current && provider
-            ? t("advisor.sharedMenu") + " · " + t(`advisor.${trigger}`)
+            ? t("advisor.sharedMenu") +
+              " · " +
+              t(`advisor.${trigger}`) +
+              (secondaryKey ? " · " + t("advisor.dualBadge") : "")
             : t("advisor.chooseMenu"));
   const confirmChoice = choices.find((m) => m.id === pendingConfirm);
 
@@ -242,7 +249,11 @@ function Menu({
           {view &&
             !problem &&
             (current
-              ? (reviewer?.name ?? t("account.unavailable"))
+              ? (reviewer?.name ?? t("account.unavailable")) +
+                (secondaryKey
+                  ? " + " +
+                    (secondaryReviewer?.name ?? secondaryKey)
+                  : "")
               : t("advisor.off"))}
         </span>
         <span aria-hidden="true">{open ? "▴" : "▾"}</span>

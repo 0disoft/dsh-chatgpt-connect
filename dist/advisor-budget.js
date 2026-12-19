@@ -17,6 +17,29 @@ export const defaults = {
     tokens: 0,
     continueOnFailure: false,
 };
+export const dualModes = ["always", "conditional", "manual"];
+function validSecondary(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value))
+        return false;
+    const obj = value;
+    if (Object.keys(obj).some((k) => !["model", "preset", "effort", "mode"].includes(k)))
+        return false;
+    if (typeof obj.model !== "string" ||
+        !obj.model ||
+        obj.model.length > 200 ||
+        /[\s\p{Cc}\p{Cf}]/u.test(obj.model))
+        return false;
+    if ("preset" in obj &&
+        !presets.includes(obj.preset))
+        return false;
+    if ("effort" in obj &&
+        (typeof obj.effort !== "string" || !/^[a-z0-9_-]{1,40}$/.test(obj.effort)))
+        return false;
+    if ("mode" in obj &&
+        !dualModes.includes(obj.mode))
+        return false;
+    return true;
+}
 const patternKeyList = ["readOnly", "edits", "shell"];
 function validToolPatterns(value) {
     if (!value || typeof value !== "object" || Array.isArray(value))
@@ -56,6 +79,7 @@ export function parsePolicy(raw) {
             "maxWords",
             "allMainProviders",
             "toolPatterns",
+            "secondary",
         ].includes(k)) ||
         ("postReview" in value && typeof value.postReview !== "boolean") ||
         ("onRepeat" in value && typeof value.onRepeat !== "boolean") ||
@@ -69,6 +93,7 @@ export function parsePolicy(raw) {
         ("allMainProviders" in value &&
             typeof value.allMainProviders !== "boolean") ||
         ("toolPatterns" in value && !validToolPatterns(value.toolPatterns)) ||
+        ("secondary" in value && !validSecondary(value.secondary)) ||
         !valid(value.turn, minimumReviews(value.postReview, value.onRepeat), advisorLimits.maxPerTurn) ||
         !valid(value.calls, advisorLimits.calls.min, advisorLimits.calls.max) ||
         !valid(value.tokens, advisorLimits.tokens.min, advisorLimits.tokens.max) ||
@@ -144,7 +169,7 @@ export function advisorReport(db, id, now) {
         week: totals(db, id, weekDays, now),
     };
 }
-export function reserve(db, id, choice, used, now, context) {
+export function reserve(db, id, choice, used, now, context, slotModelKey) {
     const expectedProvider = choice.provider ?? "chatgpt-connect";
     const active = db
         .prepare("SELECT provider,model,scope FROM advisor WHERE id=?")
@@ -156,9 +181,10 @@ export function reserve(db, id, choice, used, now, context) {
     const limits = policy(db, id);
     const today = totals(db, id, 1, now);
     const usedTokens = today.input + today.output;
-    const estimate = estimateReviewTokens(context?.planLength, limits.maxWords);
+    const estimate = estimateReviewTokens(context?.planLength, context?.wordLimit ?? limits.maxWords);
     const reserved = today.pending ? pendingReserved(db, id, now) : 0;
-    const reason = used >= limits.turn
+    const checkTurn = slotModelKey === undefined;
+    const reason = checkTurn && used >= limits.turn
         ? "turn"
         : limits.calls && today.calls >= limits.calls
             ? "calls"
@@ -176,7 +202,7 @@ export function reserve(db, id, choice, used, now, context) {
     db.prepare("INSERT INTO advisor_attempt(id,day,request,started,reserved) VALUES(?,?,?,?,?)").run(id, ticket.day, ticket.request, now, estimate);
     bump(db, id);
     if (context)
-        describe(db, id, ticket, formatAdvisorKey(choice.model, choice.provider), context);
+        describe(db, id, ticket, slotModelKey ?? formatAdvisorKey(choice.model, choice.provider), context);
     return { limits, ticket };
 }
 export function settle(db, id, ticket, result) {

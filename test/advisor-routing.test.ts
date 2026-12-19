@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createUserMessage } from "@deepseek-ai/dsh-llm";
 import {
+  isComplexPrompt,
   parseAdvice,
   routeReview,
   presets,
@@ -88,9 +89,48 @@ test("0.34 policies retain their defaults and unknown routing options are reject
     { trigger: "enabled" },
     { preset: "other" },
     { preset: ["architect"] },
+    { secondary: { model: "" } },
+    { secondary: { model: "gemini::pro", mode: "sometimes" } },
+    { secondary: { model: "gemini::pro", preset: "unknown" } },
+    { secondary: { model: "gemini::pro", extra: true } },
+    { secondary: { model: "bad model" } },
   ])
     assert.throws(
       () => parsePolicy(JSON.stringify({ ...defaults, ...field })),
       /INVALID_MODEL_OPTIONS/,
     );
+  const validDual = {
+    ...defaults,
+    secondary: {
+      model: "google::gemini-2.5-pro",
+      preset: "devil",
+      effort: "high",
+      mode: "conditional",
+    },
+  };
+  assert.deepEqual(parsePolicy(JSON.stringify(validDual)), validDual);
+});
+test("parseAdvice dual syntax and isComplexPrompt detection", () => {
+  assert.deepEqual(parseAdvice("/advise dual"), {
+    preset: undefined,
+    dual: true,
+    question: "",
+  });
+  assert.deepEqual(parseAdvice("/advise DUAL devil check race"), {
+    preset: "devil",
+    dual: true,
+    question: "check race",
+  });
+  assert.deepEqual(parseAdvice("/advise dual compare tradeoffs"), {
+    preset: undefined,
+    dual: true,
+    question: "compare tradeoffs",
+  });
+  assert.deepEqual(
+    routeReview([user("/advise dual architect design")], "manual", "balanced"),
+    { manual: true, preset: "architect", dual: true },
+  );
+  assert.equal(isComplexPrompt([user("fix typo")]), false);
+  assert.equal(isComplexPrompt([user("refactor auth module")]), true);
+  assert.equal(isComplexPrompt([user("a".repeat(161))]), true);
 });

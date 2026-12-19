@@ -61,6 +61,20 @@ export default {
   "advisor.effort": "审核推理强度",
   "advisor.maxWords": "回复最大词数",
   "advisor.allMain": "允许非 DeepSeek 主模型使用",
+  "advisor.dual": "辅助顾问（双顾问）",
+  "advisor.dualMode": "双顾问触发时机",
+  "advisor.dualAlways": "始终同时调用两位顾问",
+  "advisor.dualConditional": "复杂任务、连续错误及 /advise dual",
+  "advisor.dualManual": "仅 /advise dual",
+  "advisor.dualPreset": "辅助审查重点",
+  "advisor.dualEffort": "辅助审查强度",
+  "advisor.dualPrivacy":
+    "触发双顾问时，脱敏摘要可能同时发送给两个提供方，并计入 2 次每日请求。",
+  "advisor.dualBadge": "双顾问",
+  "advisor.dualPairs": "快捷组合",
+  "advisor.pairArchDevil": "架构 + 反例",
+  "advisor.pairReviewPerf": "审查 + 性能",
+  "advisor.pairBalDevil": "均衡 + 反例",
   "advisor.confirmExternal":
     "要在共享此账户的所有配置中将主模型的方案发送给 {n} 吗？方案可能包含任务详情或代码，并消耗该提供商的额度。",
   "advisor.confirm":

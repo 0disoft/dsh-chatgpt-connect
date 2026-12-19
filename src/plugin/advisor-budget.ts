@@ -35,6 +35,14 @@ export type ToolPatterns = {
   edits?: string[];
   shell?: string[];
 };
+export const dualModes = ["always", "conditional", "manual"] as const;
+export type DualMode = (typeof dualModes)[number];
+export type SecondaryAdvisor = {
+  model: string;
+  preset?: Preset;
+  effort?: string;
+  mode?: DualMode;
+};
 export type Policy = typeof defaults & {
   postReview?: boolean;
   onRepeat?: boolean;
@@ -44,7 +52,41 @@ export type Policy = typeof defaults & {
   maxWords?: number;
   allMainProviders?: boolean;
   toolPatterns?: ToolPatterns;
+  secondary?: SecondaryAdvisor;
 };
+function validSecondary(value: unknown): value is SecondaryAdvisor {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const obj = value as Record<string, unknown>;
+  if (
+    Object.keys(obj).some(
+      (k) => !["model", "preset", "effort", "mode"].includes(k),
+    )
+  )
+    return false;
+  if (
+    typeof obj.model !== "string" ||
+    !obj.model ||
+    obj.model.length > 200 ||
+    /[\s\p{Cc}\p{Cf}]/u.test(obj.model)
+  )
+    return false;
+  if (
+    "preset" in obj &&
+    !presets.includes(obj.preset as (typeof presets)[number])
+  )
+    return false;
+  if (
+    "effort" in obj &&
+    (typeof obj.effort !== "string" || !/^[a-z0-9_-]{1,40}$/.test(obj.effort))
+  )
+    return false;
+  if (
+    "mode" in obj &&
+    !dualModes.includes(obj.mode as (typeof dualModes)[number])
+  )
+    return false;
+  return true;
+}
 const patternKeyList = ["readOnly", "edits", "shell"] as const;
 function validToolPatterns(value: unknown): value is ToolPatterns {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -91,6 +133,7 @@ export function parsePolicy(raw: string): Policy {
           "maxWords",
           "allMainProviders",
           "toolPatterns",
+          "secondary",
         ].includes(k),
     ) ||
     ("postReview" in value && typeof value.postReview !== "boolean") ||
@@ -105,6 +148,7 @@ export function parsePolicy(raw: string): Policy {
     ("allMainProviders" in value &&
       typeof value.allMainProviders !== "boolean") ||
     ("toolPatterns" in value && !validToolPatterns(value.toolPatterns)) ||
+    ("secondary" in value && !validSecondary(value.secondary)) ||
     !valid(
       value.turn,
       minimumReviews(value.postReview, value.onRepeat),
@@ -213,7 +257,8 @@ export function reserve(
   choice: { model: string; scope: string; provider?: string },
   used: number,
   now: number,
-  context?: ReviewContext & { planLength?: number },
+  context?: ReviewContext & { planLength?: number; wordLimit?: number },
+  slotModelKey?: string,
 ) {
   const expectedProvider = choice.provider ?? "chatgpt-connect";
   const active = db
@@ -228,10 +273,14 @@ export function reserve(
   const limits = policy(db, id);
   const today = totals(db, id, 1, now);
   const usedTokens = today.input + today.output;
-  const estimate = estimateReviewTokens(context?.planLength, limits.maxWords);
+  const estimate = estimateReviewTokens(
+    context?.planLength,
+    context?.wordLimit ?? limits.maxWords,
+  );
   const reserved = today.pending ? pendingReserved(db, id, now) : 0;
+  const checkTurn = slotModelKey === undefined;
   const reason =
-    used >= limits.turn
+    checkTurn && used >= limits.turn
       ? "turn"
       : limits.calls && today.calls >= limits.calls
         ? "calls"
@@ -257,7 +306,7 @@ export function reserve(
       db,
       id,
       ticket,
-      formatAdvisorKey(choice.model, choice.provider),
+      slotModelKey ?? formatAdvisorKey(choice.model, choice.provider),
       context,
     );
   return { limits, ticket } as const;

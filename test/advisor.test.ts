@@ -1292,3 +1292,253 @@ test("aborting mid-stream during external advisor stream rejects instead of succ
     /aborted mid-stream/,
   );
 });
+
+test("dual advisor runs primary and secondary in parallel, scores each independently, and handles partial failures", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "advisor-dual-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const prefs = preferences(dir);
+  let failPrimary = false;
+  const catalog = new Catalog(
+    async () => ({ scope: "login", access: "fixture" }),
+    async (_, init) => {
+      if (init?.method === "POST") {
+        if (failPrimary)
+          return new Response("down", { status: 503 });
+        return new Response(
+          'data: {"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":100,"output_tokens":50},"output":[{"type":"message","content":[{"type":"output_text","text":"Primary architecture note."}]}]}}\n\n',
+          { headers: { "content-type": "text/event-stream" } },
+        );
+      }
+      return Response.json({ models: [{ slug: "astra", visibility: "list" }] });
+    },
+  );
+  prefs.favorite("work", "astra", true);
+  prefs.setAdvisor("work", selected);
+  prefs.advisorPolicy(
+    "work",
+    "astra",
+    JSON.stringify({
+      turn: 1,
+      calls: 0,
+      tokens: 0,
+      continueOnFailure: false,
+      preset: "architect",
+      secondary: {
+        model: "google::gemini-2.5-pro",
+        preset: "devil",
+        mode: "always",
+      },
+    }),
+  );
+  let failSecondary = false;
+  let secondaryCalls = 0;
+  let lastSecondarySystem = "";
+  const llm: AdvisorLlm = {
+    listProviders: () => [{ id: "google", name: "Google" }],
+    listModels: async () => [
+      { provider: "google", id: "gemini-2.5-pro", name: "Gemini 2.5 Pro" },
+    ],
+    stream: async function* (opts) {
+      secondaryCalls++;
+      lastSecondarySystem = opts.system ?? "";
+      if (failSecondary) throw Error("RATE_LIMIT");
+      yield {
+        type: "usage",
+        usage: { inputTokens: 80, outputTokens: 40 },
+      };
+      yield {
+        type: "text-delta",
+        index: 0,
+        text: "Secondary devil counterexample.",
+      };
+      yield { type: "finish", reason: { kind: "stop" } };
+    },
+  };
+  let advice: Parameters<AdvisorHost["tools"]["register"]>[0] | undefined;
+  let report: Parameters<AdvisorHost["tools"]["register"]>[0] | undefined;
+  let preStep: Listener<"agent/pre-step"> | undefined;
+  registerAdvisor(
+    {
+      tools: {
+        register(tool) {
+          if (tool.name === "request_advice") advice = tool;
+          if (tool.name === "record_advice") report = tool;
+        },
+      },
+      on(...[event, listener]: Registration) {
+        if (event === "agent/pre-step") preStep = listener;
+      },
+    },
+    prefs,
+    "work",
+    catalog,
+    undefined,
+    llm,
+  );
+  assert.ok(advice && report && preStep);
+  const agent = { session: { header: {} } };
+  const signal = new AbortController().signal;
+  const modelSelection = { provider: "deepseek-account", model: "flash" };
+  const enter = async (turn: number, text: string) => {
+    const decision = await preStep!(
+      { agent, signal, turn, step: 1, modelSelection },
+      async () => ({
+        kind: "enter",
+        messages: [
+          createUserMessage({
+            source: { kind: "user" },
+            content: [{ type: "text", text }],
+          }),
+        ],
+      }),
+    );
+    assert.equal(decision.kind, "enter");
+    const last = decision.messages.at(-1)?.content[0];
+    return last?.type === "text" ? last.text : "";
+  };
+
+  // 1) Both succeed
+  const startText = await enter(1, "Refactor authentication");
+  assert.match(startText, /Dual advisor mode is active/);
+  const ack = await advice.execute(
+    { plan: "Dual plan A" },
+    { agent, signal, name: advice.name },
+  );
+  assert.match(ack, /Dual review received/);
+  assert.equal(secondaryCalls, 1);
+  assert.match(lastSecondarySystem, /Challenge the strongest assumptions/);
+  const body = await enter(1, "next");
+  assert.match(body, /\[Advisor A — astra · architect\]/);
+  assert.match(body, /Primary architecture note\./);
+  assert.match(body, /\[Advisor B — google::gemini-2.5-pro · devil\]/);
+  assert.match(body, /Secondary devil counterexample\./);
+  const idA = /Review ID A: (\S+)/.exec(body)?.[1];
+  const idB = /Review ID B: (\S+)/.exec(body)?.[1];
+  assert.ok(idA && idB && idA !== idB);
+  assert.equal(
+    await report.execute(
+      { review: idA, decision: "applied" },
+      { agent, signal, name: report.name },
+    ),
+    "Advisor decision recorded.",
+  );
+  assert.equal(
+    await report.execute(
+      { review: idB, decision: "partial" },
+      { agent, signal, name: report.name },
+    ),
+    "Advisor decision recorded.",
+  );
+  const hist = prefs.advisorReport("work").history.recent;
+  assert.equal(hist.length, 2);
+  assert.equal(hist.find((r) => r.request === idA)?.reported, "applied");
+  assert.equal(hist.find((r) => r.request === idB)?.reported, "partial");
+  assert.equal(prefs.advisorReport("work").today.calls, 2);
+
+  // 2) Secondary fails -> primary still delivered with note
+  failSecondary = true;
+  await enter(2, "Refactor caching");
+  const ack2 = await advice.execute(
+    { plan: "Dual plan B" },
+    { agent, signal, name: advice.name },
+  );
+  assert.match(ack2, /Review received\./);
+  const b2 = await enter(2, "next");
+  assert.match(b2, /Primary architecture note\./);
+  assert.match(b2, /google::gemini-2\.5-pro unavailable: RATE_LIMIT/);
+
+  // 3) Primary fails -> secondary still delivered
+  failSecondary = false;
+  failPrimary = true;
+  await enter(3, "Refactor storage");
+  const ack3 = await advice.execute(
+    { plan: "Dual plan C" },
+    { agent, signal, name: advice.name },
+  );
+  assert.match(ack3, /secondary advisor/);
+  const b3 = await enter(3, "next");
+  assert.match(b3, /Advisor A — astra unavailable/);
+  assert.match(b3, /Secondary devil counterexample\./);
+
+  // 4) Manual mode skips secondary on regular turns and runs it on /advise dual
+  failPrimary = false;
+  prefs.advisorPolicy(
+    "work",
+    "astra",
+    JSON.stringify({
+      turn: 1,
+      calls: 0,
+      tokens: 0,
+      continueOnFailure: false,
+      preset: "architect",
+      secondary: {
+        model: "google::gemini-2.5-pro",
+        preset: "devil",
+        mode: "manual",
+      },
+    }),
+  );
+  const before = secondaryCalls;
+  await enter(4, "Regular change");
+  await advice.execute(
+    { plan: "Single plan D" },
+    { agent, signal, name: advice.name },
+  );
+  assert.equal(secondaryCalls, before);
+  await enter(5, "/advise dual review tradeoffs");
+  await advice.execute(
+    { plan: "Dual plan E" },
+    { agent, signal, name: advice.name },
+  );
+  assert.equal(secondaryCalls, before + 1);
+
+  // 5) Conditional mode skips simple prompts and activates on complex prompts
+  prefs.advisorPolicy(
+    "work",
+    "astra",
+    JSON.stringify({
+      turn: 1,
+      calls: 0,
+      tokens: 0,
+      continueOnFailure: false,
+      preset: "architect",
+      secondary: {
+        model: "google::gemini-2.5-pro",
+        preset: "devil",
+        mode: "conditional",
+      },
+    }),
+  );
+  await enter(6, "adjust padding");
+  await advice.execute(
+    { plan: "Simple plan F" },
+    { agent, signal, name: advice.name },
+  );
+  assert.equal(secondaryCalls, before + 1);
+  await enter(7, "refactor database migration");
+  await advice.execute(
+    { plan: "Complex plan G" },
+    { agent, signal, name: advice.name },
+  );
+  assert.equal(secondaryCalls, before + 2);
+
+  // 6) /advise dual without secondary configured notifies user clearly
+  prefs.advisorPolicy(
+    "work",
+    "astra",
+    JSON.stringify({
+      turn: 1,
+      calls: 0,
+      tokens: 0,
+      continueOnFailure: false,
+      preset: "architect",
+    }),
+  );
+  await enter(8, "/advise dual check tradeoffs");
+  await advice.execute(
+    { plan: "Single plan H" },
+    { agent, signal, name: advice.name },
+  );
+  const b8 = await enter(8, "next");
+  assert.match(b8, /no secondary advisor is configured/);
+});
