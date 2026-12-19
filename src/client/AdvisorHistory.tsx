@@ -6,7 +6,8 @@ import { retentionDays, weekDays } from "../plugin/usage-period.ts";
 
 function csvCell(value: string | number | null) {
   const s = value === null ? "" : String(value);
-  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  const safe = /^\s*[=+@-]|^[\t\r\n]/.test(s) ? "'" + s : s;
+  return /[",\r\n']/.test(safe) ? '"' + safe.replaceAll('"', '""') + '"' : safe;
 }
 
 function roiCsv(rows: PairRoi[]) {
