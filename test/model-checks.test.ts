@@ -179,6 +179,19 @@ test("aborting a batch or losing authorization never starts another probe", asyn
     );
     assert.equal(calls, 1);
   }
+  await assert.rejects(
+    runChecks(
+      plan,
+      new AbortController().signal,
+      async () => ({ ...success, error: "RATE_LIMIT", retrySeconds: 15 }),
+      () => assert.fail(),
+    ),
+    (error: unknown) =>
+      error instanceof Error &&
+      error.message === "RATE_LIMIT" &&
+      "retrySeconds" in error &&
+      error.retrySeconds === 15,
+  );
 });
 
 test("older extension databases gain probe storage without breaking their version or settings", (t) => {

@@ -24,7 +24,10 @@ export async function runChecks(
     signal.throwIfAborted();
     const view = await probe(plan.kind === "tool" ? "test-tool" : "test", id);
     signal.throwIfAborted();
-    if (view.error) throw Error(view.error);
+    if (view.error)
+      throw Object.assign(Error(view.error), {
+        retrySeconds: view.retrySeconds,
+      });
     if (!view.connected || view.pending) throw Error("SESSION_CHANGED");
     if (typeof view.verified !== "boolean") throw Error("INVALID_RESPONSE");
     publish(view, ++count);

@@ -187,7 +187,9 @@ export function usePanelActions(
             retrySeconds:
               error instanceof Error &&
               "retrySeconds" in error &&
-              typeof error.retrySeconds === "number"
+              typeof error.retrySeconds === "number" &&
+              Number.isSafeInteger(error.retrySeconds) &&
+              error.retrySeconds > 0
                 ? error.retrySeconds
                 : undefined,
           });
