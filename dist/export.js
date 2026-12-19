@@ -72,11 +72,13 @@ export function csv(report, model) {
             m.previous?.total ?? null,
         ]),
     ];
-    function field(v) {
-        const text = String(v ?? "");
-        // Neutralize spreadsheet formulas even when a model id starts with whitespace.
-        const safe = /^\s*[=+@-]|^[\t\r\n]/.test(text) ? "'" + text : text;
-        return '"' + safe.replaceAll('"', '""') + '"';
-    }
-    return rows.map((row) => row.map(field).join(",")).join("\r\n") + "\r\n";
+    return rows.map((row) => row.map((v) => csvCell(v, true)).join(",")).join("\r\n") + "\r\n";
+}
+export function csvCell(v, quoteAll = true) {
+    const text = String(v ?? "");
+    // Neutralize spreadsheet formulas even when a model id starts with whitespace.
+    const safe = /^\s*[=+@-]|^[\t\r\n]/.test(text) ? "'" + text : text;
+    if (!quoteAll && !/[",\r\n']/.test(safe))
+        return safe;
+    return '"' + safe.replaceAll('"', '""') + '"';
 }

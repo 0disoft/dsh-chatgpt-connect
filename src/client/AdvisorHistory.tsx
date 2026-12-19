@@ -3,12 +3,7 @@ import type { ConnectionState } from "./useConnection.ts";
 import type { View } from "../plugin/contract.ts";
 import type { PairRoi } from "../plugin/advisor-history.ts";
 import { retentionDays, weekDays } from "../plugin/usage-period.ts";
-
-function csvCell(value: string | number | null) {
-  const s = value === null ? "" : String(value);
-  const safe = /^\s*[=+@-]|^[\t\r\n]/.test(s) ? "'" + s : s;
-  return /[",\r\n']/.test(safe) ? '"' + safe.replaceAll('"', '""') + '"' : safe;
-}
+import { csvCell } from "../plugin/export.ts";
 
 function roiCsv(rows: PairRoi[]) {
   const header = [
@@ -45,7 +40,7 @@ function roiCsv(rows: PairRoi[]) {
           r.totalTokens,
           r.avgTokens,
         ]
-          .map(csvCell)
+          .map((v) => csvCell(v, false))
           .join(","),
       ),
     ].join("\n") + "\n"
