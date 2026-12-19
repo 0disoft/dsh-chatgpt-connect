@@ -1147,3 +1147,80 @@ test("chatgpt-connect advisor crossing UTC midnight attributes usage to the rese
   assert.equal(reportDayTwo.advisorUsage.mainRequests, 0);
   assert.equal(reportDayTwo.advisorUsage.mainTokens, 0);
 });
+
+test("aborting during external advisor resolveModelInfo never calls prepareCall or stream", async (t) => {
+  const { prefs, catalog } = fixture(t);
+  prefs.setAdvisor("work", {
+    provider: "google",
+    model: "gemini-2.5-pro",
+    scope: "host:google",
+  });
+  let streamCalled = false;
+  let prepareCalled = false;
+  const ac = new AbortController();
+  const llm: AdvisorLlm = {
+    listProviders: () => [{ id: "google", name: "Google" }],
+    listModels: async () => [
+      { provider: "google", id: "gemini-2.5-pro", name: "Gemini 2.5 Pro" },
+    ],
+    resolveModelInfo: async () => {
+      ac.abort(Error("cancelled during resolve"));
+      throw Error("aborted");
+    },
+    prepareCall: async () => {
+      prepareCalled = true;
+      throw Error("should not run");
+    },
+    stream: async function* () {
+      streamCalled = true;
+    },
+  };
+  let advice: Parameters<AdvisorHost["tools"]["register"]>[0] | undefined;
+  let preStep: Listener<"agent/pre-step"> | undefined;
+  registerAdvisor(
+    {
+      tools: {
+        register(tool) {
+          if (tool.name === "request_advice") advice = tool;
+        },
+      },
+      on(...[event, listener]: Registration) {
+        if (event === "agent/pre-step") preStep = listener;
+      },
+    },
+    prefs,
+    "work",
+    catalog,
+    undefined,
+    llm,
+  );
+  assert.ok(advice && preStep);
+  const agent = { session: { header: {} } };
+  await preStep(
+    {
+      agent,
+      signal: ac.signal,
+      turn: 1,
+      step: 1,
+      modelSelection: { provider: "deepseek-account", model: "v3" },
+    },
+    async () => ({
+      kind: "enter",
+      messages: [
+        createUserMessage({
+          source: { kind: "user" },
+          content: [{ type: "text", text: "Review design" }],
+        }),
+      ],
+    }),
+  );
+  await assert.rejects(
+    advice.execute(
+      { plan: "Plan" },
+      { agent, signal: ac.signal, name: advice.name },
+    ),
+    /cancelled during resolve/,
+  );
+  assert.equal(prepareCalled, false);
+  assert.equal(streamCalled, false);
+});

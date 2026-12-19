@@ -124,6 +124,7 @@ async function review(catalog, choice, plan, signal, result, llm, at) {
                 efforts = (await llm.resolveModelInfo(targetProvider, choice.model, signal)).reasoning?.efforts;
             }
             catch (error) {
+                signal.throwIfAborted();
                 recordDiagnostic("advisor.resolve", error);
             }
         }
@@ -155,6 +156,7 @@ async function review(catalog, choice, plan, signal, result, llm, at) {
             throw Error("UNAVAILABLE");
         }
         for await (const chunk of chunks) {
+            signal.throwIfAborted();
             if (chunk.type === "usage")
                 result.tokens = chunk.usage;
             if (chunk.type === "text-delta")
