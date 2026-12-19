@@ -264,7 +264,12 @@ export function preferences(dir?: string, persistent = false) {
             "INSERT OR REPLACE INTO model_options(id,model,cap,effort) VALUES(?,?,?,?)",
           ).run(slotId(id), model, value.context ?? null, value.effort ?? null);
       }),
-    record(id: string, model: string, attempt: Attempt, now = Date.now()) {
+    record(
+      id: string,
+      model: string,
+      attempt: Attempt,
+      now = attempt.at ?? Date.now(),
+    ) {
       slotId(id);
       const started = performance.now();
       for (let pass = 0; ; pass++) {

@@ -43,6 +43,7 @@ export async function* generate(catalog, options, prepared, routeId) {
                 catalog.checks.observe(auth.scope, model, outcome);
             try {
                 catalog.onAttempt?.(modelId, {
+                    ...(prepared?.at !== undefined ? { at: prepared.at } : {}),
                     mode: prepared?.probe
                         ? "probe"
                         : prepared?.advisor

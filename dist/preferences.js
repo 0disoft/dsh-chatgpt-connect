@@ -116,7 +116,7 @@ export function preferences(dir, persistent = false) {
             else
                 db.prepare("INSERT OR REPLACE INTO model_options(id,model,cap,effort) VALUES(?,?,?,?)").run(slotId(id), model, value.context ?? null, value.effort ?? null);
         }),
-        record(id, model, attempt, now = Date.now()) {
+        record(id, model, attempt, now = attempt.at ?? Date.now()) {
             slotId(id);
             const started = performance.now();
             for (let pass = 0;; pass++) {

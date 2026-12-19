@@ -243,6 +243,7 @@ async function review(
   signal: AbortSignal,
   result: Result,
   llm?: AdvisorLlm,
+  at?: number,
 ) {
   const wordLimit = choice.maxWords ?? advisorLimits.words.default;
   const system =
@@ -273,7 +274,7 @@ async function review(
         system,
         messages: [{ role: "user", content: [{ type: "text", text: plan }] }],
       },
-      { ...prepared, advisor: true },
+      { ...prepared, advisor: true, ...(at !== undefined ? { at } : {}) },
     )) {
       if (chunk.type === "usage") result.tokens = chunk.usage;
       if (chunk.type === "text-delta") answer += chunk.text;
@@ -560,13 +561,14 @@ export function registerAdvisor(
       let allowSolo = current?.continueOnFailure ?? false,
         retry = current ? state.budget.used < current.turn : false;
       let reason = "Advisor review unavailable.";
+      const reservedAt = Date.now();
       try {
         exec.signal.throwIfAborted();
         const admission = prefs.reserveReview(
           id,
           state,
           state.budget.used,
-          Date.now(),
+          reservedAt,
           { ...state, planLength: plan.length },
         );
         allowSolo = admission.limits.continueOnFailure;
@@ -592,6 +594,7 @@ export function registerAdvisor(
             signal,
             result,
             llm,
+            reservedAt,
           );
           signal.throwIfAborted();
           result.success = true;

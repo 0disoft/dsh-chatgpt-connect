@@ -21,6 +21,7 @@ export type RecordingIssue = {
 export type Attempt = {
   mode?: Mode;
   requestId?: string;
+  at?: number;
   stage?: Phase;
   firstMs?: number;
   textMs?: number;

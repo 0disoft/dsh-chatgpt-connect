@@ -1069,3 +1069,81 @@ test("pre-reserve abort and reserveReview errors honor continueOnFailure and tur
   assert.equal(await permission("write"), "deny");
   assert.equal(prefs.reserveReview !== origReserve, true);
 });
+
+test("chatgpt-connect advisor crossing UTC midnight attributes usage to the reservation day", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "advisor-midnight-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const prefs = preferences(dir);
+  const catalog = new Catalog(
+    async () => ({ scope: "login", access: "fixture" }),
+    async (_, init) => {
+      if (init?.method === "POST")
+        return new Response(
+          'data: {"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":200,"output_tokens":100},"output":[{"type":"message","content":[{"type":"output_text","text":"Looks good."}]}]}}\n\n',
+          { headers: { "content-type": "text/event-stream" } },
+        );
+      return Response.json({ models: [{ slug: "astra", visibility: "list" }] });
+    },
+  );
+  prefs.favorite("work", "astra", true);
+  prefs.setAdvisor("work", selected);
+  let advice: Parameters<AdvisorHost["tools"]["register"]>[0] | undefined;
+  let preStep: Listener<"agent/pre-step"> | undefined;
+  registerAdvisor(
+    {
+      tools: {
+        register(tool) {
+          if (tool.name === "request_advice") advice = tool;
+        },
+      },
+      on(...[event, listener]: Registration) {
+        if (event === "agent/pre-step") preStep = listener;
+      },
+    },
+    prefs,
+    "work",
+    catalog,
+  );
+  assert.ok(advice && preStep);
+  const agent = { session: { header: {} } };
+  const signal = new AbortController().signal;
+  const modelSelection = { provider: "deepseek-account", model: "flash" };
+  const dayOne = Date.UTC(2026, 11, 17, 23, 59, 59);
+  const dayTwo = Date.UTC(2026, 11, 18, 0, 0, 1);
+  let clock = dayOne;
+  t.mock.method(Date, "now", () => clock);
+  catalog.onAttempt = (model, attempt) => {
+    // Simulate completion arriving after UTC midnight.
+    clock = dayTwo;
+    prefs.record("work", model, attempt);
+  };
+  await preStep(
+    { agent, signal, turn: 1, step: 1, modelSelection },
+    async () => ({
+      kind: "enter",
+      messages: [
+        createUserMessage({
+          source: { kind: "user" },
+          content: [{ type: "text", text: "Review midnight crossing" }],
+        }),
+      ],
+    }),
+  );
+  const reply = await advice.execute(
+    { plan: "Check UTC attribution" },
+    { agent, signal, name: advice.name },
+  );
+  assert.match(reply, /Review received/);
+  const reportDayOne = prefs.usage("work", 1, dayOne);
+  const reportDayTwo = prefs.usage("work", 1, dayTwo);
+  assert.equal(reportDayOne.advisorUsage.calls, 1);
+  assert.equal(reportDayOne.advisorUsage.requests, 1);
+  assert.equal(reportDayOne.advisorUsage.tokens, 300);
+  assert.equal(reportDayOne.advisorUsage.mainRequests, 0);
+  assert.equal(reportDayOne.advisorUsage.mainTokens, 0);
+  assert.equal(reportDayTwo.advisorUsage.calls, 0);
+  assert.equal(reportDayTwo.advisorUsage.requests, 0);
+  assert.equal(reportDayTwo.advisorUsage.tokens, 0);
+  assert.equal(reportDayTwo.advisorUsage.mainRequests, 0);
+  assert.equal(reportDayTwo.advisorUsage.mainTokens, 0);
+});

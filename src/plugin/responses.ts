@@ -31,6 +31,7 @@ export async function* generate(
     model: LlmResolvedModelInfo;
     probe?: boolean;
     advisor?: boolean;
+    at?: number;
     routeId?: string;
   },
   routeId?: string,
@@ -77,6 +78,7 @@ export async function* generate(
       if (!prepared?.probe) catalog.checks.observe(auth.scope, model, outcome);
       try {
         catalog.onAttempt?.(modelId, {
+          ...(prepared?.at !== undefined ? { at: prepared.at } : {}),
           mode: prepared?.probe
             ? "probe"
             : prepared?.advisor
