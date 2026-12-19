@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   panelRequests,
   confirmProfile,
+  readJsonReply,
   withPanelDeadline,
 } from "../src/client/requests.ts";
 
@@ -131,4 +132,43 @@ test("stalled settings calls time out independently and never replay a write", a
   );
   owner.abort(Error("closed"));
   await assert.rejects(cancelled, /closed/);
+});
+
+test("readJsonReply rejects non-JSON/404 responses as UNAVAILABLE and maps empty HTTP errors to public codes", async () => {
+  await assert.rejects(
+    readJsonReply(new Response("<html>502</html>", { status: 502, headers: { "content-type": "text/html" } })),
+    /UNAVAILABLE/,
+  );
+  await assert.rejects(
+    readJsonReply(Response.json({ error: "STALE" }, { status: 404 })),
+    /UNAVAILABLE/,
+  );
+  await assert.rejects(
+    readJsonReply(new Response("not-json", { status: 200, headers: { "content-type": "application/json" } })),
+    /MALFORMED_RESPONSE/,
+  );
+  await assert.rejects(
+    readJsonReply(new Response("{}", { status: 401, headers: { "content-type": "application/json" } })),
+    /AUTH/,
+  );
+  await assert.rejects(
+    readJsonReply(new Response("{}", { status: 403, headers: { "content-type": "application/json" } })),
+    /AUTH/,
+  );
+  await assert.rejects(
+    readJsonReply(new Response("{}", { status: 503, headers: { "content-type": "application/json" } })),
+    /UNAVAILABLE/,
+  );
+  await assert.rejects(
+    readJsonReply(new Response("{}", { status: 504, headers: { "content-type": "application/json" } })),
+    /TIMEOUT/,
+  );
+  await assert.rejects(
+    readJsonReply(Response.json({ error: "RATE_LIMIT", retrySeconds: 12 }, { status: 429 })),
+    (err: unknown) =>
+      err instanceof Error &&
+      err.message === "RATE_LIMIT" &&
+      "retrySeconds" in err &&
+      err.retrySeconds === 12,
+  );
 });

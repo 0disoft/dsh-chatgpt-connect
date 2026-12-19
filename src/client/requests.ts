@@ -98,3 +98,35 @@ export async function confirmProfile(
   owner.throwIfAborted();
   throw Error("SESSION_CHANGED");
 }
+
+function statusFallbackCode(status: number) {
+  if (status === 401 || status === 403) return "AUTH";
+  if (status === 404 || status === 503) return "UNAVAILABLE";
+  if (status === 429) return "RATE_LIMIT";
+  if (status === 504) return "TIMEOUT";
+  return "SERVER";
+}
+
+export async function readJsonReply(response: Response) {
+  if (
+    response.status === 404 ||
+    !response.headers.get("content-type")?.includes("application/json")
+  )
+    throw Error("UNAVAILABLE");
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw Error(response.ok ? "MALFORMED_RESPONSE" : "UNAVAILABLE");
+  }
+  if (!response.ok) {
+    const code =
+      data && typeof data === "object" && typeof data.error === "string" && data.error
+        ? data.error
+        : statusFallbackCode(response.status);
+    const retrySeconds =
+      data && typeof data === "object" ? data.retrySeconds : undefined;
+    throw Object.assign(Error(code), { retrySeconds });
+  }
+  return data;
+}

@@ -3,6 +3,7 @@ import {
   panelRequests,
   confirmProfile,
   isDesktop,
+  readJsonReply,
   settingsFetch,
   withPanelDeadline,
 } from "./requests.ts";
@@ -46,17 +47,7 @@ export async function send<A extends Action>(
       cache: "no-store",
       redirect: "error",
     });
-    if (
-      r.status === 404 ||
-      !r.headers.get("content-type")?.includes("application/json")
-    )
-      throw Error("UNAVAILABLE");
-    const data = await r.json();
-    if (!r.ok)
-      throw Object.assign(Error(data.error || "HOST"), {
-        retrySeconds: data.retrySeconds,
-      });
-    return data;
+    return readJsonReply(r);
   });
 }
 export function usePanelActions(

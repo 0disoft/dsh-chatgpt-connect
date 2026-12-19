@@ -1,4 +1,8 @@
-import { settingsFetch, withPanelDeadline } from "./requests.ts";
+import {
+  readJsonReply,
+  settingsFetch,
+  withPanelDeadline,
+} from "./requests.ts";
 import { useState, useEffect, useRef } from "react";
 import {
   accountBoundSection,
@@ -71,9 +75,7 @@ function Form({ account, t, run, disabled, pending }: Props) {
         },
         body: JSON.stringify(body),
       });
-      const data = await response.json();
-      if (!response.ok) throw Error(data.error || "HOST");
-      return data;
+      return readJsonReply(response);
     });
   }
   async function refreshList(caller?: AbortSignal) {
