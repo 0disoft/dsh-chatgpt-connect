@@ -40,23 +40,24 @@ function Menu({
   const [saving, setSaving] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<string>();
   const mounted = useRef(true);
+  const refreshSeq = useRef(0);
   const latestRevision = useRef<number | undefined>(undefined);
   latestRevision.current = view?.revision;
 
   const refresh = useCallback(
-    (signal: AbortSignal) => {
-      void send("status", signal).then(
-        (data) => {
-          if (!signal.aborted && mounted.current) {
-            setView(data);
-            setError(undefined);
-          }
-        },
-        (e) => {
-          if (!signal.aborted && mounted.current)
-            setError(t(hints[publicCode(e)]));
-        },
-      );
+    async (signal: AbortSignal) => {
+      const seq = ++refreshSeq.current;
+      try {
+        const data = await send("status", signal);
+        if (signal.aborted || !mounted.current || seq !== refreshSeq.current)
+          return;
+        setView(data);
+        setError(undefined);
+      } catch (e) {
+        if (signal.aborted || !mounted.current || seq !== refreshSeq.current)
+          return;
+        setError(t(hints[publicCode(e)]));
+      }
     },
     [t],
   );
@@ -113,7 +114,7 @@ function Menu({
             latestRevision.current,
           );
           if (!controller.signal.aborted && rev !== latestRevision.current)
-            refresh(controller.signal);
+            await refresh(controller.signal);
         }
       } catch {
         if (!controller.signal.aborted && !sseFailed) sseFailed = true;
@@ -190,6 +191,7 @@ function Menu({
         model || current,
       );
       if (mounted.current) {
+        refreshSeq.current++;
         setView(result);
         setOpen(false);
       }
