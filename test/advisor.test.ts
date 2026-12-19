@@ -1007,3 +1007,65 @@ test("external advisor via prepareCall forwards full materialized prepared.confi
   assert.match(reply, /Review received/);
   assert.equal(streamedOptions?.maxTokens, 4096);
 });
+
+test("pre-reserve abort and reserveReview errors honor continueOnFailure and turn retry policy", async (t) => {
+  const { prefs, agent, signal, modelSelection, enter, permission, advice } =
+    advisorHooks(t);
+  const message = createUserMessage({
+    source: { kind: "user" },
+    content: [{ type: "text", text: "Implement a change" }],
+  });
+
+  // Case 1: already aborted before reserveReview with continueOnFailure: true
+  prefs.advisorPolicy(
+    "work",
+    "astra",
+    JSON.stringify({ ...limits, turn: 1, continueOnFailure: true }),
+  );
+  await enter({ agent, signal, turn: 1, step: 1, modelSelection }, async () => ({
+    kind: "enter",
+    messages: [message],
+  }));
+  const preAborted = new AbortController();
+  preAborted.abort(Error("cancelled early"));
+  await assert.rejects(
+    advice.execute(
+      { plan: "first" },
+      { agent, signal: preAborted.signal, name: advice.name, parent: {} },
+    ),
+    /cancelled early/,
+  );
+  await enter({ agent, signal, turn: 1, step: 2, modelSelection }, async () => ({
+    kind: "enter",
+    messages: [],
+  }));
+  assert.equal(await permission("write"), "allow");
+  assert.equal(await permission("request_advice"), "deny");
+
+  // Case 2: reserveReview throws transiently with continueOnFailure: false and turn: 2
+  prefs.advisorPolicy(
+    "work",
+    "astra",
+    JSON.stringify({ ...limits, turn: 2, continueOnFailure: false }),
+  );
+  await enter({ agent, signal, turn: 2, step: 1, modelSelection }, async () => ({
+    kind: "enter",
+    messages: [message],
+  }));
+  const origReserve = prefs.reserveReview;
+  t.mock.method(prefs, "reserveReview", () => {
+    throw Error("SQLITE_BUSY");
+  });
+  const reply = await advice.execute(
+    { plan: "second" },
+    { agent, signal, name: advice.name },
+  );
+  assert.match(reply, /submit a revised plan/);
+  await enter({ agent, signal, turn: 2, step: 2, modelSelection }, async () => ({
+    kind: "enter",
+    messages: [],
+  }));
+  assert.equal(await permission("request_advice"), "allow");
+  assert.equal(await permission("write"), "deny");
+  assert.equal(prefs.reserveReview !== origReserve, true);
+});

@@ -554,8 +554,11 @@ export function registerAdvisor(
       const started = performance.now();
       const result: Result = { elapsed: 0, success: false };
       let ticket;
-      let allowSolo = false,
-        retry = false;
+      // Seed failure policy from the last loaded state so pre-reserve aborts
+      // or transient storage errors honor continueOnFailure and turn retries.
+      const current = cachedState?.policy;
+      let allowSolo = current?.continueOnFailure ?? false,
+        retry = current ? state.budget.used < current.turn : false;
       let reason = "Advisor review unavailable.";
       try {
         exec.signal.throwIfAborted();
@@ -568,6 +571,7 @@ export function registerAdvisor(
         );
         allowSolo = admission.limits.continueOnFailure;
         if (admission.reason) {
+          retry = false;
           reason =
             admission.reason === "pending"
               ? "Advisor token usage is pending for another request."
