@@ -252,6 +252,7 @@ export function transfer(
   read: Read,
   request: Work & { confirm?: string },
   models: View["models"],
+  validatedFile?: Backup,
 ) {
   const last = request.op === "undo" ? history(db, id)[0] : undefined;
   const only = request.op === "undo" ? last?.sections : request.only;
@@ -272,6 +273,8 @@ export function transfer(
   } else if (request.op === "copy") {
     requireValid(request.source !== id && !sections.some(accountBoundSection));
     data = capture(db, request.source, read, false);
+  } else if (validatedFile) {
+    data = validatedFile;
   } else {
     validate(request.file, usage);
     data = request.file;

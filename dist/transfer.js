@@ -138,7 +138,7 @@ function warnings(data, only, models) {
     return { missing: [...missing], invalid: [...invalid] };
 }
 // Called under one BEGIN IMMEDIATE, including the second read on confirmation.
-export function transfer(db, id, read, request, models) {
+export function transfer(db, id, read, request, models, validatedFile) {
     const last = request.op === "undo" ? history(db, id)[0] : undefined;
     const only = request.op === "undo" ? last?.sections : request.only;
     if (!only)
@@ -159,6 +159,9 @@ export function transfer(db, id, read, request, models) {
     else if (request.op === "copy") {
         requireValid(request.source !== id && !sections.some(accountBoundSection));
         data = capture(db, request.source, read, false);
+    }
+    else if (validatedFile) {
+        data = validatedFile;
     }
     else {
         validate(request.file, usage);

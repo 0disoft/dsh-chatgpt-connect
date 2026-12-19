@@ -1,6 +1,7 @@
 import { assess, type ReviewContext } from "./advisor-history.ts";
 import * as reviews from "./advisor-budget.ts";
 import { transfer, history, restore } from "./transfer.ts";
+import { validate } from "./backup-format.ts";
 import { defaultUsageDays, utcDay } from "./usage-period.ts";
 import type { RestoreOptions } from "./restore.ts";
 import { snapshot } from "./backup.ts";
@@ -185,10 +186,24 @@ export function preferences(dir?: string, persistent = false) {
       id: string,
       request: Parameters<typeof transfer>[3],
       models: Parameters<typeof transfer>[4],
-    ) =>
-      use((db) =>
-        transaction(db, () => transfer(db, slotId(id), read, request, models)),
-      ),
+    ) => {
+      const target = slotId(id);
+      let validatedFile: Parameters<typeof transfer>[5];
+      if (
+        request.op === "import" &&
+        typeof request.only === "string" &&
+        request.only.length > 0
+      ) {
+        const file: unknown = request.file;
+        validate(file, request.only.split(",").includes("usage"));
+        validatedFile = file;
+      }
+      return use((db) =>
+        transaction(db, () =>
+          transfer(db, target, read, request, models, validatedFile),
+        ),
+      );
+    },
     backup: (id: string, usage = false) =>
       use((db) =>
         transaction(db, () => snapshot(db, slotId(id), read(db, id), usage)),

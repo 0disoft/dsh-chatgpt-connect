@@ -1,6 +1,7 @@
 import { assess } from "./advisor-history.js";
 import * as reviews from "./advisor-budget.js";
 import { transfer, history, restore } from "./transfer.js";
+import { validate } from "./backup-format.js";
 import { defaultUsageDays, utcDay } from "./usage-period.js";
 import { snapshot } from "./backup.js";
 import * as ops from "./operations.js";
@@ -89,7 +90,18 @@ export function preferences(dir, persistent = false) {
             ops.bump(db, id);
         })),
         history: (id) => use((db) => transaction(db, () => history(db, slotId(id)))),
-        transfer: (id, request, models) => use((db) => transaction(db, () => transfer(db, slotId(id), read, request, models))),
+        transfer: (id, request, models) => {
+            const target = slotId(id);
+            let validatedFile;
+            if (request.op === "import" &&
+                typeof request.only === "string" &&
+                request.only.length > 0) {
+                const file = request.file;
+                validate(file, request.only.split(",").includes("usage"));
+                validatedFile = file;
+            }
+            return use((db) => transaction(db, () => transfer(db, target, read, request, models, validatedFile)));
+        },
         backup: (id, usage = false) => use((db) => transaction(db, () => snapshot(db, slotId(id), read(db, id), usage))),
         restore: (id, data, apply = false, usage = false, options = {}) => use((db) => transaction(db, () => restore(db, slotId(id), read, data, apply, usage, options))),
         budget: (id, value) => use((db) => transaction(db, () => ops.setBudget(db, slotId(id), value))),
