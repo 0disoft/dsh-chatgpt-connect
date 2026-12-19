@@ -196,6 +196,24 @@ test("client transitions preserve active account during login and reset selectio
   });
   assert.equal(adding.state?.connected, true);
   assert.equal(adding.state?.pending, true);
+  const failedAdd = transition(prev, {
+    type: "result",
+    op: "add",
+    quiet: false,
+    data: {
+      connected: false,
+      pending: false,
+      models: [],
+      error: "SIGN_IN",
+    },
+  });
+  assert.equal(failedAdd.state?.connected, true);
+  assert.equal(failedAdd.state?.pending, false);
+  assert.equal(failedAdd.state?.adding, undefined);
+  assert.equal(failedAdd.state?.error, "SIGN_IN");
+  assert.deepEqual(failedAdd.state?.models, state.models);
+  assert.equal(failedAdd.chosen, prev.chosen);
+  assert.equal(failedAdd.notice, prev.notice);
   const changed = transition(adding, {
     type: "result",
     op: "switch",

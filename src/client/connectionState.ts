@@ -60,14 +60,14 @@ export function transition(prev: State, event: Event): State {
     case "result": {
       const { op, quiet, data } = event;
       if (op === "doctor") return { ...prev, report: data.report, error: "" };
-      if (data.adding && prev.state && (op === "add" || op === "reconnect")) {
+      if (prev.state && (op === "add" || op === "reconnect")) {
         return {
           ...prev,
           state: {
             ...prev.state,
-            pending: true,
+            pending: Boolean(data.adding),
             adding: data.adding,
-            error: undefined,
+            error: data.adding ? undefined : data.error,
           },
           error: "",
         };
