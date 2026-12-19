@@ -76,10 +76,15 @@ export function useConnection(
   const [stats, setStats] = useState<{
     account: string;
     data?: import("../plugin/meter.ts").UsageReport;
+    key?: string;
   }>();
   const accountId = state?.accountId;
+  const summaryKey = accountId
+    ? `${accountId}:${defaultUsageDays}:${state?.revision ?? ""}:${state?.checkedAt ?? ""}`
+    : undefined;
   useEffect(() => {
     if (compact || !expanded || !active || !accountId || usageTabActive) return;
+    if (summaryKey && stats?.key === summaryKey && stats.data) return;
     const controller = new AbortController();
     void send(
       "usage-summary",
@@ -88,7 +93,8 @@ export function useConnection(
       String(defaultUsageDays),
     )
       .then((data) => {
-        if (!controller.signal.aborted) setStats({ account: accountId, data });
+        if (!controller.signal.aborted)
+          setStats({ account: accountId, data, key: summaryKey });
       })
       .catch(() => {});
     return () => controller.abort();
@@ -98,17 +104,19 @@ export function useConnection(
     active,
     accountId,
     usageTabActive,
-    state?.checkedAt,
-    state?.revision,
+    summaryKey,
   ]);
   const usage =
     active && stats?.account === accountId ? stats?.data : undefined;
+  const usageKey =
+    active && stats?.account === accountId ? stats?.key : undefined;
 
   return {
     t,
     ask,
     confirmDialog,
     usage,
+    usageKey,
     setStats,
     managing,
     manage,

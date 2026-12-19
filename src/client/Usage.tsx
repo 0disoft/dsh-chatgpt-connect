@@ -14,6 +14,7 @@ import type { ConnectionState } from "./useConnection.ts";
 export function Usage({
   account,
   usage: data,
+  usageKey,
   setStats,
   t,
   ask,
@@ -29,7 +30,9 @@ export function Usage({
   const inFlightAction = useRef<string | undefined>(undefined);
   const mutating = useRef(false);
   const format = (n: number) => n.toLocaleString(t.locale);
-  const show = (data?: ConnectionState["usage"]) => setStats({ account, data });
+  const reqKey = `${account}:${days}:${state?.revision ?? ""}:${state?.checkedAt ?? ""}`;
+  const show = (data?: ConnectionState["usage"], key?: string) =>
+    setStats({ account, data, key });
   async function load(clear = false, limits?: Budget): Promise<boolean> {
     const writing = clear || limits !== undefined;
     if (!writing && mutating.current) return false;
@@ -64,7 +67,7 @@ export function Usage({
         if (action === "usage-summary" && expanded.current) {
           return await load();
         }
-        show(result);
+        show(result, reqKey);
         return true;
       }
       return false;
@@ -94,7 +97,7 @@ export function Usage({
     };
   }, []);
   useEffect(() => {
-    if (!mutating.current) void load();
+    if (!mutating.current && !(usageKey === reqKey && data)) void load();
     const timer = setInterval(() => {
       if (
         !document.hidden &&
@@ -107,7 +110,7 @@ export function Usage({
       clearInterval(timer);
       readRequest.current?.abort();
     };
-  }, [days, state?.checkedAt, state?.revision]);
+  }, [reqKey]);
   const v = data?.totals;
   const max = Math.max(1, ...(data?.daily.map((d) => d.total) ?? []));
   return (
