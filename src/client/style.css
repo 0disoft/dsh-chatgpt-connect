@@ -833,3 +833,12 @@
 .cgpc .cg-modal-actions {
   justify-content: flex-end;
 }
+.cgpc .cg-dock-preference {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.cgpc .cg-dock-preference input[type="checkbox"] {
+  width: auto;
+}

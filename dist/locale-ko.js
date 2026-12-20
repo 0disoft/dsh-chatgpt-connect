@@ -1,4 +1,7 @@
 export default {
+    "live.hide": "다음부터 보이지 않기",
+    "live.show": "채팅에 검토 상태 표시",
+    "live.close": "검토 상태 닫기",
     "live.pending": "자문 대기",
     "live.reviewing": "검토 중",
     "live.complete": "검토 완료",

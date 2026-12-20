@@ -1,4 +1,7 @@
 export default {
+    "live.hide": "No volver a mostrar",
+    "live.show": "Mostrar el estado de revisión en el chat",
+    "live.close": "Cerrar el estado de revisión",
     "live.pending": "En espera",
     "live.reviewing": "En revisión",
     "live.complete": "Revisión completa",

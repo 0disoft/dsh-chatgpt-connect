@@ -406,6 +406,13 @@ try {
     .getByText(/d•••@example.com/)
     .waitFor();
   await openTab(2);
+  const dockToggle = page.getByRole("checkbox", { name: "Show review status in chat" });
+  assert.ok(await dockToggle.isChecked());
+  await dockToggle.uncheck();
+  await openTab(1);
+  await openTab(2);
+  assert.equal(await dockToggle.isChecked(), false);
+  await dockToggle.check();
   const advisor = page.getByRole("combobox", {
     name: "Advisor Mode",
     exact: true,

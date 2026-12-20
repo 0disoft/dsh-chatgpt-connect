@@ -1,4 +1,7 @@
 export default {
+    "live.hide": "Ne plus afficher",
+    "live.show": "Afficher le statut de la revue dans le chat",
+    "live.close": "Masquer le statut de la revue",
     "live.pending": "En attente",
     "live.reviewing": "Examen en cours",
     "live.complete": "Examen terminé",

@@ -1,4 +1,7 @@
 export default {
+  "live.hide": "फिर न दिखाएँ",
+  "live.show": "चैट में समीक्षा की स्थिति दिखाएँ",
+  "live.close": "समीक्षा की स्थिति बंद करें",
   "live.pending": "सलाह की प्रतीक्षा",
   "live.reviewing": "समीक्षा जारी",
   "live.complete": "समीक्षा पूरी",

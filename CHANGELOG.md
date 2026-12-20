@@ -1,5 +1,9 @@
 # Changes
 
+## 0.46.1
+
+- Dismiss the current review above the composer, or choose “Don’t show again” to hide the panel in this browser or app. Restore it in Advisor Mode settings. Reviews continue while the panel is hidden.
+
 ## 0.46.0
 
 - Allow web and Context7 research before advisor review under normal Harness permissions. Include design and planning requests in automatic review.

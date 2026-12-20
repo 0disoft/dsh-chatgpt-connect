@@ -4,7 +4,7 @@ An independent MIT-licensed plugin for DeepSeek Harness. Choose a ChatGPT regist
 
 [한국어](docs/ko.md) · [简体中文](docs/zh-Hans.md) · [हिन्दी](docs/hi.md) · [Español](docs/es.md) · [Français](docs/fr.md) · [Compatibility and recovery](docs/compatibility.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**v0.46.0** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
+**v0.46.1** · Live Business sign-in and Astra access remain unverified. Your workspace must allow plan access. Model availability depends on the account. This project has no affiliation with OpenAI or DeepSeek.
 
 ## Install
 
@@ -22,7 +22,7 @@ https://raw.githubusercontent.com/0disoft/dsh-chatgpt-connect/main/market/index.
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.46.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.46.1.tgz"
 ```
 
 Restart the profile, open **Settings → ChatGPT**, sign in and sync models. Star a model, then select it under **ChatGPT Connect** in chat. The built-in `openai-codex` route uses separate configuration.
@@ -44,6 +44,8 @@ Choose a DeepSeek main model in chat. In **Settings → ChatGPT**, star an avail
 On the main agent of the built-in DeepSeek Account and official API routes, DeepSeek can inspect files with read, read_image, glob and grep, and research with web_search, web_fetch, context7_search and context7_get_docs under normal host permissions. When review is required, before other tools including shell commands and delegation, it must submit a plan with `request_advice`. Native and PTC tools wait until a subsequent step receives the feedback. DeepSeek decides what to implement. Design and planning requests also require review. If the main agent tries to finish a required stage without calling the advisor, it gets up to two reminders, then the turn stops with an error. Simple questions can be answered directly. By default one failed review blocks implementation for that turn.
 
 On hosts with a conversation input dock, expand **Show feedback** above the composer to read each advisor’s response by stage. The plugin keeps this view in memory for the current turn, up to 30 minutes after the last update (32 sessions). A new turn or restart clears the view. Harness may retain its own transcript.
+
+Select **×** to dismiss the current review. Check **Don’t show again** before closing to hide the panel in this browser or app. Restore it under **Settings → ChatGPT → Advisor Mode → Show review status in chat**. Reviews continue while hidden.
 
 Open **Advisor budget and usage** and choose **Review trigger** and **Review focus**. Save the settings to apply them to new turns.
 
@@ -258,8 +260,8 @@ For a packaged installation, the corresponding executable is `$DSH_HOME/profiles
 Sign-in and plan approval were verified manually on Windows with Harness 0.3.0-rc.4. From PowerShell in the archive directory, compare the hash against SHA256SUMS before installing into a separate profile.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.46.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.46.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.46.1.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.46.1.tgz"
 ```
 
 Run the installed profile CLI via its `.cmd` shim. Set DSH_ROOT to the installed @deepseek-ai/dsh package directory if using a custom launcher. The web doctor inspects the running DSH LLM module. The CLI also checks that the CLI package and LLM versions match.
@@ -326,7 +328,7 @@ Keep the archive in a stable location while the test profile references it.
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.46.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.46.1.tgz"
 dsh --profile demo --dump-config
 ```
 

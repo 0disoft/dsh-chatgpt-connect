@@ -1,4 +1,7 @@
 export default {
+    "live.hide": "Don’t show again",
+    "live.show": "Show review status in chat",
+    "live.close": "Dismiss review status",
     "live.pending": "Awaiting advice",
     "live.reviewing": "Reviewing",
     "live.complete": "Review complete",

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { LiveReview } from "../plugin/advisor-live.ts";
 import { settingsFetch } from "./requests.ts";
 import { useLanguage, type HostLocale } from "./useLanguage.ts";
@@ -20,7 +20,67 @@ type Props = {
   useSession: (selector: (s: { running: boolean }) => boolean) => boolean;
 };
 
-export function AdvisorDock({ sessionId, host, useSession }: Props) {
+const visibilityKey = "dsh-chatgpt-connect.hide-review-dock";
+let temporaryVisibility: boolean | undefined;
+
+function visible() {
+  if (temporaryVisibility !== undefined) return temporaryVisibility;
+  try {
+    return localStorage.getItem(visibilityKey) !== "1";
+  } catch {
+    return true;
+  }
+}
+
+function setVisible(show: boolean) {
+  try {
+    if (show) localStorage.removeItem(visibilityKey);
+    else localStorage.setItem(visibilityKey, "1");
+    temporaryVisibility = undefined;
+  } catch {
+    temporaryVisibility = show;
+  }
+  window.dispatchEvent(new Event(visibilityKey));
+}
+
+function subscribe(update: () => void) {
+  window.addEventListener(visibilityKey, update);
+  window.addEventListener("storage", update);
+  return () => {
+    window.removeEventListener(visibilityKey, update);
+    window.removeEventListener("storage", update);
+  };
+}
+
+export function DockPreference({ label }: { label: string }) {
+  const show = useSyncExternalStore(subscribe, visible);
+  return (
+    <label className="cg-dock-preference">
+      <input
+        type="checkbox"
+        checked={show}
+        onChange={(event) => setVisible(event.currentTarget.checked)}
+      />
+      {label}
+    </label>
+  );
+}
+
+export function AdvisorDock(props: Props) {
+  const show = useSyncExternalStore(subscribe, visible);
+  return show ? <LiveDock {...props} /> : null;
+}
+
+function LiveDock({ sessionId, host, useSession }: Props) {
+  const dismissalKey = visibilityKey + "." + sessionId;
+  const [dismissed, dismiss] = useState(() => {
+    try {
+      return sessionStorage.getItem(dismissalKey);
+    } catch {
+      return null;
+    }
+  });
+  const [hideTurn, setHideTurn] = useState<number>();
   useStylesheet("advisor-dock", css);
   const { t } = useLanguage(host);
   const running = useSession((s) => s.running);
@@ -70,18 +130,49 @@ export function AdvisorDock({ sessionId, host, useSession }: Props) {
     };
   }, [sessionId, running]);
 
-  if (!review) return null;
+  if (!review || dismissed === String(review.turn)) return null;
   const status =
     !running && (review.status === "pending" || review.status === "reviewing")
       ? "missed"
       : review.status;
   return (
     <section className="cg-review-dock" lang={t.locale} data-state={status}>
-      <div role="status">
-        <strong>{t(labels[status])}</strong>
-        <span>
-          {t(`history.${review.stage}`)} · {review.model}
-        </span>
+      <div className="cg-dock-header">
+        <div role="status">
+          <strong>{t(labels[status])}</strong>
+          <span>
+            {t(`history.${review.stage}`)} · {review.model}
+          </span>
+        </div>
+        <div className="cg-dock-actions">
+          <label>
+            <input
+              type="checkbox"
+              checked={hideTurn === review.turn}
+              onChange={(event) =>
+                setHideTurn(
+                  event.currentTarget.checked ? review.turn : undefined,
+                )
+              }
+            />
+            {t("live.hide")}
+          </label>
+          <button
+            type="button"
+            title={t("live.close")}
+            aria-label={t("live.close")}
+            onClick={() => {
+              if (hideTurn === review.turn) return setVisible(false);
+              const turn = String(review.turn);
+              dismiss(turn);
+              try {
+                sessionStorage.setItem(dismissalKey, turn);
+              } catch {}
+            }}
+          >
+            ×
+          </button>
+        </div>
       </div>
       {!!review.feedback.length && (
         <details key={review.turn}>

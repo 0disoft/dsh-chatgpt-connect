@@ -21,6 +21,8 @@ DeepSeek 계정 및 공식 API 경로의 메인 에이전트가 설계와 구현
 
 설계만 요청해도 자동 검토 대상입니다. 필수 자문 없이 답변을 끝내려 하면 메인 모델에 최대 두 번 자문을 요청하고, 계속 누락하면 오류로 종료합니다. 입력창 위 **피드백 보기**를 펼치면 검토 단계별로 각 모델의 답변을 읽을 수 있습니다. 이 표시는 플러그인 메모리에만 보관하며 다음 턴이나 재시작 때 초기화됩니다(마지막 갱신 후 최대 30분, 32개 세션). 하네스 대화 기록은 별도로 관리됩니다.
 
+**×**로 이번 검토를 닫을 수 있습니다. **다음부터 보이지 않기**를 체크하고 닫으면 이 브라우저나 앱에서 검토 상태가 숨겨집니다. **설정 → ChatGPT → 어드바이저 모드 → 채팅에 검토 상태 표시**에서 다시 켤 수 있습니다. 숨겨도 검토는 계속됩니다.
+
 **조언 예산과 사용량**에서 검토 시점과 관점을 선택하고 저장하세요.
 
 - **설계·구현 검토**가 기본값입니다. 파일 변경이 없는 설계안도 검토합니다.
@@ -61,7 +63,7 @@ DeepSeek은 피드백을 받은 턴에 `record_advice`로 반영 결과를 보�
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.46.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.46.1.tgz"
 dsh web --host 127.0.0.1 --port 3081
 ```
 
@@ -91,8 +93,8 @@ dsh web --host 127.0.0.1 --port 3081
 PowerShell에서 설치 파일의 SHA256을 확인한 뒤 설치합니다. 설치한 프로필의 CLI에서 `login --browser`를 실행하면 기본 브라우저를 엽니다. Windows에서 Harness 0.3.0-rc.4 데스크톱 앱으로 로그인과 플랜 사용 승인을 확인했습니다.
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.46.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.46.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.46.1.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.46.1.tgz"
 ```
 
 긴 인증 정보는 암호화한 뒤 자격 증명 관리자에 나눠 저장합니다. 이전 버전은 이 형식을 읽지 못하므로 다운그레이드하기 전에 현재 버전에서 로그아웃하세요. 삭제된 계정을 가리키던 CLI는 자동으로 다른 계정을 사용하지 않습니다. `account use <id>`로 계정을 선택하거나 `account reset`으로 프로필 기본값을 사용하세요.

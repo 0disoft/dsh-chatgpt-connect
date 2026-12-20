@@ -1,4 +1,7 @@
 export default {
+    "live.hide": "不再显示",
+    "live.show": "在聊天中显示审阅状态",
+    "live.close": "关闭审阅状态",
     "live.pending": "等待咨询",
     "live.reviewing": "审核中",
     "live.complete": "审核完成",
