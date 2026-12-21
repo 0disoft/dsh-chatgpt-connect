@@ -8,6 +8,7 @@ export default {
     "live.partial": "Partial review",
     "live.failed": "Review failed",
     "live.missed": "Required review missed",
+    "live.collapse": "Hide feedback",
     "live.feedback": "Show feedback",
     "history.title": "Review history",
     "history.rate": "Adoption",

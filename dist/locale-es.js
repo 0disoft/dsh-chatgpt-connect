@@ -8,6 +8,7 @@ export default {
     "live.partial": "Revisión parcial",
     "live.failed": "Revisión fallida",
     "live.missed": "Falta la revisión obligatoria",
+    "live.collapse": "Ocultar comentarios",
     "live.feedback": "Ver comentarios",
     "history.title": "Historial de revisiones",
     "history.rate": "Adopción",

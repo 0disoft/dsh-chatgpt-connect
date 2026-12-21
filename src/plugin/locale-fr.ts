@@ -8,6 +8,7 @@ export default {
   "live.partial": "Examen partiel",
   "live.failed": "Échec de l’examen",
   "live.missed": "Examen obligatoire manquant",
+  "live.collapse": "Masquer les avis",
   "live.feedback": "Voir les avis",
   "history.title": "Historique des avis",
   "history.rate": "Adoption",

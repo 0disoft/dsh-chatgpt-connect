@@ -8,6 +8,7 @@ export default {
     "live.partial": "部分审核完成",
     "live.failed": "审核失败",
     "live.missed": "缺少必要审核",
+    "live.collapse": "收起反馈",
     "live.feedback": "查看反馈",
     "history.title": "审核历史",
     "history.rate": "采纳率",

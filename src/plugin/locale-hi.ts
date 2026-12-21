@@ -8,6 +8,7 @@ export default {
   "live.partial": "आंशिक समीक्षा",
   "live.failed": "समीक्षा विफल",
   "live.missed": "आवश्यक समीक्षा छूट गई",
+  "live.collapse": "फ़ीडबैक छिपाएँ",
   "live.feedback": "फ़ीडबैक देखें",
   "history.title": "समीक्षा इतिहास",
   "history.rate": "स्वीकृति दर",

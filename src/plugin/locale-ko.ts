@@ -8,6 +8,7 @@ export default {
   "live.partial": "일부 검토 완료",
   "live.failed": "검토 실패",
   "live.missed": "필수 검토 누락",
+  "live.collapse": "피드백 접기",
   "live.feedback": "피드백 보기",
   "history.title": "검토 이력",
   "history.rate": "반영률",

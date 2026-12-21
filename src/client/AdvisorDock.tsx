@@ -80,6 +80,7 @@ function LiveDock({ sessionId, host, useSession }: Props) {
       return null;
     }
   });
+  const [expandedTurn, setExpandedTurn] = useState<number>();
   const [hideTurn, setHideTurn] = useState<number>();
   useStylesheet("advisor-dock", css);
   const { t } = useLanguage(host);
@@ -135,62 +136,81 @@ function LiveDock({ sessionId, host, useSession }: Props) {
     !running && (review.status === "pending" || review.status === "reviewing")
       ? "missed"
       : review.status;
+  const expanded = expandedTurn === review.turn;
   return (
-    <section className="cg-review-dock" lang={t.locale} data-state={status}>
-      <div className="cg-dock-header">
-        <div role="status">
-          <strong>{t(labels[status])}</strong>
-          <span>
-            {t(`history.${review.stage}`)} · {review.model}
-          </span>
-        </div>
-        <div className="cg-dock-actions">
-          <label>
-            <input
-              type="checkbox"
-              checked={hideTurn === review.turn}
-              onChange={(event) =>
-                setHideTurn(
-                  event.currentTarget.checked ? review.turn : undefined,
-                )
+    <div className="cg-dock-seat">
+      <section className="cg-review-dock" lang={t.locale} data-state={status}>
+        <div className="cg-dock-header">
+          <div role="status">
+            <strong>{t(labels[status])}</strong>
+            <span>
+              {t(`history.${review.stage}`)} · {review.model}
+            </span>
+          </div>
+          {!!review.feedback.length && (
+            <button
+              type="button"
+              className="cg-feedback-toggle"
+              aria-expanded={expanded}
+              onClick={() =>
+                setExpandedTurn(expanded ? undefined : review.turn)
               }
-            />
-            {t("live.hide")}
-          </label>
-          <button
-            type="button"
-            title={t("live.close")}
-            aria-label={t("live.close")}
-            onClick={() => {
-              if (hideTurn === review.turn) return setVisible(false);
-              const turn = String(review.turn);
-              dismiss(turn);
-              try {
-                sessionStorage.setItem(dismissalKey, turn);
-              } catch {}
-            }}
-          >
-            ×
-          </button>
+            >
+              <span aria-hidden="true">{expanded ? "▾" : "▸"}</span>
+              {expanded ? t("live.collapse") : t("live.feedback")} (
+              {review.feedback.length})
+            </button>
+          )}
+          <div className="cg-dock-actions">
+            <label>
+              <input
+                type="checkbox"
+                checked={hideTurn === review.turn}
+                onChange={(event) =>
+                  setHideTurn(
+                    event.currentTarget.checked ? review.turn : undefined,
+                  )
+                }
+              />
+              {t("live.hide")}
+            </label>
+            <button
+              type="button"
+              title={t("live.close")}
+              aria-label={t("live.close")}
+              onClick={() => {
+                if (hideTurn === review.turn) return setVisible(false);
+                const turn = String(review.turn);
+                dismiss(turn);
+                try {
+                  sessionStorage.setItem(dismissalKey, turn);
+                } catch {}
+              }}
+            >
+              ×
+            </button>
+          </div>
         </div>
-      </div>
-      {!!review.feedback.length && (
-        <details key={review.turn}>
-          <summary>
-            {t("live.feedback")} ({review.feedback.length})
-          </summary>
-          <div className="cg-feedback">
+        {expanded && !!review.feedback.length && (
+          <div className="cg-feedback" key={review.turn}>
             {review.feedback.map(({ model, text, stage }, index) => (
               <article key={index}>
-                <strong>
-                  {t(`history.${stage}`)} · {model}
-                </strong>
-                <p>{text}</p>
+                {(review.feedback.length > 1 ||
+                  stage !== review.stage ||
+                  model !== review.model) && (
+                  <header>
+                    <span>{t(`history.${stage}`)}</span>
+                    {model}
+                  </header>
+                )}
+                {text.split(/\r?\n(?:[ \t]*\r?\n)+/).map((paragraph, i) => (
+                  <p key={i}>{paragraph}</p>
+                ))}
               </article>
             ))}
           </div>
-        </details>
-      )}
-    </section>
+        )}
+      </section>
+    </div>
   );
 }

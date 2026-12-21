@@ -1,5 +1,10 @@
 # Changes
 
+## 0.46.3
+
+- Align the Advisor Mode panel with the chat input and keep the feedback toggle on the status line when space allows.
+- Remove repeated labels for a single review and separate multiple reviews by stage and model. Improve paragraph spacing, Korean line wrapping and scrolling for long feedback.
+
 ## 0.46.2
 
 - Clarify the two Advisor Mode choices in all six languages. When a review fails or reaches a limit, users can stop the task or continue with the selected main model alone. The behavior and default setting are unchanged.
