@@ -57,8 +57,8 @@ export default {
   "advisor.limits": "검토 설정",
   "advisor.turn": "턴당 최대 시도 횟수",
   "advisor.failure": "검토 실패·한도 도달 시",
-  "advisor.block": "구현 중단",
-  "advisor.solo": "DeepSeek 단독 진행",
+  "advisor.block": "작업 중단",
+  "advisor.solo": "메인 모델 단독 진행",
   "advisor.rules": "입력과 출력 토큰을 합산합니다. 마지막 요청으로 한도를 넘으면 다음 요청부터 차단됩니다. 검토에 실패해도 시도 횟수가 남으면 수정한 계획을 다시 보낼 수 있습니다.",
 
   "advisor.setupMenu": "설정 → ChatGPT에서 연결 후 조언자 모델에 별표를 눌러 주세요.",

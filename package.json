@@ -1,6 +1,6 @@
 {
   "name": "@0disoft/dsh-chatgpt-connect",
-  "version": "0.46.1",
+  "version": "0.46.2",
   "type": "module",
   "engines": {
     "node": ">=22.18",

@@ -4,7 +4,7 @@
 
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)(DSH)에 프로필별 ChatGPT 계정을 연결하는 플러그인입니다. 브라우저 OAuth 로그인, 모델 자동 탐색, 스트리밍 응답, 도구 호출, 이미지 첨부, 선택형 Advisor 모드를 제공합니다.
 
-현재 릴리스: `v0.46.1` (`@0disoft/dsh-chatgpt-connect`, MIT). OpenAI 및 DeepSeek과 무관한 독립 프로젝트입니다.
+현재 릴리스: `v0.46.2` (`@0disoft/dsh-chatgpt-connect`, MIT). OpenAI 및 DeepSeek과 무관한 독립 프로젝트입니다.
 
 ## 주요 기능
 
@@ -60,14 +60,14 @@ Linux:
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.46.1.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.46.2.tgz"
 ```
 
 Windows(PowerShell):
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.46.1.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.46.1.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.46.2.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.46.2.tgz"
 ```
 
 ### 빠른 시작
@@ -168,7 +168,7 @@ dsh plugin --profile web remove @0disoft/dsh-chatgpt-connect
   - **구현 후 코드 검토** — 파일 편집 도구(`write`, `edit`, `apply_patch`, 변경용 `str_replace_editor` 등) 성공 후 종료 전에 검토합니다. 셸·하위 에이전트만의 수정은 감지하지 않습니다.
   - **같은 오류가 두 번 연속 발생하면 자문** — 동일한 도구·셸 실패가 연속 발생하면 1회 진단을 요청합니다.
 - **Dual Advisor 모드** — 보조 조언자를 추가하고 `always`, `conditional`(복잡한 요청·진단·`/advise dual`), `manual`(`/advise dual` 전용) 중 하나를 지정합니다. 두 조언자를 병렬 실행하며 단어 한도는 설정값의 70%(최소 100단어), 검토 ID는 개별 발급합니다.
-- **한도와 실패 정책** — 턴당 1~3회, 일일 요청·토큰 한도(0은 무제한, UTC 자정 초기화, 동일 등록 프로필 공유)를 지정합니다. 기본값은 검토 실패 시 해당 턴 구현 중단이며, **DeepSeek 단독 진행**으로 바꾸면 실패 또는 한도 초과 시 다음 단계부터 검토 없이 진행합니다.
+- **한도와 실패 정책** — 턴당 1~3회, 일일 요청·토큰 한도(0은 무제한, UTC 자정 초기화, 동일 등록 프로필 공유)를 지정합니다. 기본값은 **작업 중단**입니다. **메인 모델 단독 진행**을 선택하면 실패 또는 한도 초과 시 다음 단계부터 검토 없이 진행합니다.
 - **검토 이력** — 최근 30일(UTC) 중 최신 30건의 메타데이터(모델 ID, 단계, 관점, 시각, 상태, 토큰 수, 반영 분류)만 저장합니다. 계획·답변·코드는 복사하지 않습니다. 메인 모델은 `record_advice`로 반영 결과를 남길 수 있으며 **내 평가**로 덮어쓸 수 있습니다.
 
 ### 로컬 사용량 및 백업
@@ -252,7 +252,7 @@ npm run verify        # check + test + inspect:dsh + 임시 프로필 스모크 
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.46.1.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.46.2.tgz"
 ```
 
 `$DSH_HOME/profiles/demo/cordis.patch.yml`에 아래 항목을 추가하면 `chatgpt-connect-mock` 모델이 활성화됩니다.

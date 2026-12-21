@@ -57,8 +57,8 @@ export default {
   "advisor.limits": "Presupuesto y uso del asesor",
   "advisor.turn": "Intentos por turno",
   "advisor.failure": "Ante fallos o límites",
-  "advisor.block": "Detener la implementación",
-  "advisor.solo": "Continuar con DeepSeek",
+  "advisor.block": "Detener la tarea",
+  "advisor.solo": "Continuar solo con el modelo principal",
   "advisor.rules": "Se suman los tokens de entrada y salida. La última solicitud puede superar el límite y bloquear las siguientes. Si falla la revisión y quedan intentos, puedes enviar un plan corregido.",
 
   "advisor.setupMenu": "Conecta tu cuenta y marca un asesor en Ajustes → ChatGPT.",

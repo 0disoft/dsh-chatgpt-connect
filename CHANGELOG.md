@@ -1,5 +1,9 @@
 # Changes
 
+## 0.46.2
+
+- Clarify the two Advisor Mode choices in all six languages. When a review fails or reaches a limit, users can stop the task or continue with the selected main model alone. The behavior and default setting are unchanged.
+
 ## 0.46.1
 
 - Dismiss the current review above the composer, or choose “Don’t show again” to hide the panel in this browser or app. Restore it in Advisor Mode settings. Reviews continue while the panel is hidden.

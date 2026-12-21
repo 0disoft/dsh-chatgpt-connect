@@ -57,8 +57,8 @@ export default {
   "advisor.limits": "Advisor budget and usage",
   "advisor.turn": "Attempts per turn",
   "advisor.failure": "On failure or limit",
-  "advisor.block": "Block implementation",
-  "advisor.solo": "Continue with DeepSeek",
+  "advisor.block": "Stop the task",
+  "advisor.solo": "Continue with the main model only",
   "advisor.rules": "The budget counts input and output tokens. A final request can exceed the limit and block subsequent requests. After a failed review you can resubmit a revised plan if attempts remain.",
 
   "advisor.setupMenu": "Connect and star a reviewer in Settings → ChatGPT.",

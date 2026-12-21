@@ -57,8 +57,8 @@ export default {
   "advisor.limits": "顾问预算与用量",
   "advisor.turn": "每轮最多尝试次数",
   "advisor.failure": "审核失败或达到限额时",
-  "advisor.block": "停止实施",
-  "advisor.solo": "由 DeepSeek 独立继续",
+  "advisor.block": "停止任务",
+  "advisor.solo": "仅由主模型继续执行",
   "advisor.rules": "输入和输出令牌合并计数。最后一次请求可能超出限额，之后的请求将被阻止。审查失败后，若仍有尝试次数，可再次提交修改后的计划。",
 
   "advisor.setupMenu": "在设置 → ChatGPT 中连接账户并收藏顾问模型。",

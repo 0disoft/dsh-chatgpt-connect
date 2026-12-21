@@ -4,7 +4,7 @@ Connect a ChatGPT account to [DeepSeek Harness](https://github.com/deepseek-ai/d
 
 [한국어](docs/ko.md) · [简体中文](docs/zh-Hans.md) · [हिन्दी](docs/hi.md) · [Español](docs/es.md) · [Français](docs/fr.md) · [Compatibility](docs/compatibility.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-Current release: `v0.46.1` (`@0disoft/dsh-chatgpt-connect`, MIT). Not affiliated with OpenAI or DeepSeek.
+Current release: `v0.46.2` (`@0disoft/dsh-chatgpt-connect`, MIT). Not affiliated with OpenAI or DeepSeek.
 
 ## Features
 
@@ -60,14 +60,14 @@ Linux:
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.46.1.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.46.2.tgz"
 ```
 
 Windows (PowerShell):
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.46.1.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.46.1.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.46.2.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.46.2.tgz"
 ```
 
 ### Quick start
@@ -168,7 +168,7 @@ Examples:
   - **Review changes before finishing** — Triggers after qualifying file-edit tool calls (`write`, `edit`, `apply_patch`, modifying `str_replace_editor`, etc.). Shell-only and delegated edits are not detected.
   - **Ask after two matching failures** — Requests diagnosis once after consecutive matching tool or shell failures.
 - **Dual Advisor Mode** — Configure a secondary reviewer with mode `always`, `conditional` (complex prompts, diagnosis, or `/advise dual`), or `manual` (`/advise dual` only). Both reviewers run in parallel with 70% of the configured reply word budget (minimum 100 words) and independent Review IDs.
-- **Limits and failure policy** — Set 1–3 attempts per turn, daily request limit, and daily token limit (0 = unlimited, reset at `00:00 UTC`, shared across profiles using the registration). By default a failed review blocks implementation for that turn; switch to **Continue with DeepSeek** to proceed without feedback on failure or limit exhaustion.
+- **Limits and failure policy** — Set 1–3 attempts per turn, daily request limit, and daily token limit (0 = unlimited, reset at `00:00 UTC`, shared across profiles using the registration). The default is **Stop the task**. Choose **Continue with the main model only** to proceed without feedback if the review fails or a limit is reached.
 - **Review history** — Shows the latest 30 attempts in the last 30 UTC days with metadata (model IDs, stage, focus, timestamps, status, tokens, outcome categories) but no plans, replies, or code. The main agent may report outcomes with `record_advice`; **Your assessment** overrides it.
 
 ### Local usage and backups
@@ -252,7 +252,7 @@ For an isolated offline mock profile:
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.46.1.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.46.2.tgz"
 ```
 
 Add the override below to `$DSH_HOME/profiles/demo/cordis.patch.yml` to expose `chatgpt-connect-mock`:

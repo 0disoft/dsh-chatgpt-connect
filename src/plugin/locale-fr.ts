@@ -57,8 +57,8 @@ export default {
   "advisor.limits": "Budget et utilisation du conseiller",
   "advisor.turn": "Essais par tour",
   "advisor.failure": "En cas d’échec ou de limite",
-  "advisor.block": "Bloquer la mise en œuvre",
-  "advisor.solo": "Continuer avec DeepSeek",
+  "advisor.block": "Arrêter la tâche",
+  "advisor.solo": "Continuer avec le modèle principal seul",
   "advisor.rules": "Les jetons en entrée et en sortie sont additionnés. La dernière demande peut dépasser le plafond et bloquer les suivantes. Après un échec, vous pouvez soumettre un plan corrigé s’il reste des tentatives.",
 
   "advisor.setupMenu": "Connectez-vous et ajoutez un conseiller aux favoris dans Paramètres → ChatGPT.",
