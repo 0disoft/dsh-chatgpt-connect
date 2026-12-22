@@ -85,31 +85,31 @@ export function AdvisorHistory({ t, disabled, run, history }: Props) {
   const total = used + counts.declined;
   const rows = recent.filter((row) => !filter || row.stage === filter);
   return (
-    <details className="cg-history">
-      <summary>
+    <section className="cg-history">
+      <h3>
         {t("history.title")} · {t("usage.days", weekDays)} ·{" "}
         {stages[filter] ?? t("models.all")} · {t("history.rate")}{" "}
         {total
           ? (used / total).toLocaleString(t.locale, { style: "percent" })
           : "—"}{" "}
         ({used}/{total})
-      </summary>
-      <p className="cg-muted">{t("history.note")}</p>
-      <div className="cg-row">
+      </h3>
+      <p className="cg-secondary">{t("history.note")}</p>
+      <div className="cg-history-counts">
         {(["applied", "partial", "declined", "unchanged"] as const).map(
           (key) => (
             <span key={key}>
-              {decisions[key]} {counts[key]}
+              {decisions[key]} <b>{counts[key]}</b>
             </span>
           ),
         )}
         <span>
-          {t("history.unknown")} {counts.unknown}
+          {t("history.unknown")} <b>{counts.unknown}</b>
         </span>
       </div>
       {hasAnyPairs && (
-        <details className="cg-tune">
-          <summary>{t("history.roi")}</summary>
+        <section className="cg-tune">
+          <h3>{t("history.roi")}</h3>
           <div className="cg-row">
             <div className="cg-lang">
               <button
@@ -197,9 +197,9 @@ export function AdvisorHistory({ t, disabled, run, history }: Props) {
               </div>
             </div>
           ))}
-        </details>
+        </section>
       )}
-      <label>
+      <label className="cg-history-filter">
         {t("history.latest")}
         <select
           disabled={disabled}
@@ -214,9 +214,9 @@ export function AdvisorHistory({ t, disabled, run, history }: Props) {
           ))}
         </select>
       </label>
-      {!rows.length && <p>{t("usage.empty")}</p>}
+      {!rows.length && <p className="cg-muted">{t("usage.empty")}</p>}
       {rows.map((row) => (
-        <div key={row.request} className="cg-compare">
+        <div key={row.request} className="cg-history-item">
           <div className="cg-row">
             <strong>
               {stages[row.stage]} · {presets[row.preset]}
@@ -224,10 +224,10 @@ export function AdvisorHistory({ t, disabled, run, history }: Props) {
             <time>{new Date(row.started).toLocaleString(t.locale)}</time>
           </div>
           <div className="cg-row">
-            <span>
+            <span className="cg-secondary">
               {row.main} → {row.model}
             </span>
-            <span>
+            <span className="cg-muted">
               {row.tokens === null ? "—" : t("models.tokens", row.tokens)} ·{" "}
               {row.elapsed === null
                 ? "—"
@@ -236,11 +236,11 @@ export function AdvisorHistory({ t, disabled, run, history }: Props) {
           </div>
           {row.success ? (
             <div className="cg-row">
-              <span>
+              <span className="cg-muted">
                 DeepSeek ·{" "}
                 {row.reported ? decisions[row.reported] : t("history.unknown")}
               </span>
-              <label>
+              <label className="cg-history-override">
                 {t("history.override")}
                 <select
                   disabled={disabled}
@@ -268,7 +268,7 @@ export function AdvisorHistory({ t, disabled, run, history }: Props) {
               </label>
             </div>
           ) : (
-            <span>
+            <span className="cg-muted">
               {row.success === false
                 ? t("setup.failed")
                 : t("history.unfinished")}
@@ -276,6 +276,6 @@ export function AdvisorHistory({ t, disabled, run, history }: Props) {
           )}
         </div>
       ))}
-    </details>
+    </section>
   );
 }

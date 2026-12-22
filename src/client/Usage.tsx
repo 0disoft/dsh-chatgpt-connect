@@ -25,10 +25,8 @@ export function Usage({
   const [days, period] = useState<number>(defaultUsageDays),
     [busy, loading] = useState(false),
     [errorCode, setErrorCode] = useState<PublicCode | undefined>(undefined);
-  const expanded = useRef(false);
   const readRequest = useRef<AbortController | null>(null);
   const writeRequest = useRef<AbortController | null>(null);
-  const inFlightAction = useRef<string | undefined>(undefined);
   const mutating = useRef(false);
   const format = (n: number) => n.toLocaleString(t.locale);
   const reqKey = usageCacheKey(account, days, state);
@@ -37,13 +35,7 @@ export function Usage({
   async function load(clear = false, limits?: Budget): Promise<boolean> {
     const writing = clear || limits !== undefined;
     if (!writing && mutating.current) return false;
-    const action = clear
-      ? "clear-usage"
-      : limits
-        ? "budget"
-        : expanded.current
-          ? "usage"
-          : "usage-summary";
+    const action = clear ? "clear-usage" : limits ? "budget" : "usage";
     readRequest.current?.abort();
     readRequest.current = null;
     if (writing) writeRequest.current?.abort();
@@ -54,7 +46,6 @@ export function Usage({
     } else {
       readRequest.current = controller;
     }
-    inFlightAction.current = action;
     loading(true);
     setErrorCode(undefined);
     try {
@@ -66,9 +57,6 @@ export function Usage({
         limits ? JSON.stringify(limits) : "",
       );
       if (!controller.signal.aborted) {
-        if (action === "usage-summary" && expanded.current) {
-          return await load();
-        }
         show(result, reqKey);
         return true;
       }
@@ -82,11 +70,9 @@ export function Usage({
     } finally {
       if (writing && writeRequest.current === controller) {
         writeRequest.current = null;
-        inFlightAction.current = undefined;
         mutating.current = false;
       } else if (!writing && readRequest.current === controller) {
         readRequest.current = null;
-        inFlightAction.current = undefined;
       }
       if (!controller.signal.aborted) loading(false);
     }
@@ -99,13 +85,10 @@ export function Usage({
     };
   }, []);
   useEffect(() => {
-    if (!mutating.current && !(usageKey === reqKey && data)) void load();
+    if (!mutating.current && !(usageKey === reqKey && data?.detail))
+      void load();
     const timer = setInterval(() => {
-      if (
-        !document.hidden &&
-        !readRequest.current &&
-        !mutating.current
-      )
+      if (!document.hidden && !readRequest.current && !mutating.current)
         void load();
     }, 60000);
     return () => {
@@ -136,19 +119,8 @@ export function Usage({
             {t("usage.warning")} · {labels(t)[p.key]} {p.percent}%
           </p>
         ))}
-      <details
-        className="cg-card cg-usage"
-        onToggle={(e) => {
-          expanded.current = e.currentTarget.open;
-          if (
-            expanded.current &&
-            (!data?.detail || inFlightAction.current === "usage-summary") &&
-            !mutating.current
-          )
-            void load();
-        }}
-      >
-        <summary>{t("usage.title")}</summary>
+      <section className="cg-usage">
+        <h3>{t("usage.title")}</h3>
         <div className="cg-row">
           <div className="cg-lang">
             {usagePeriods.map((n) => (
@@ -187,13 +159,6 @@ export function Usage({
             <small>
               {data.from} – {data.through} UTC
             </small>
-            <WorkloadBreakdown t={t} data={data} />
-            <Limits
-              t={t}
-              data={data}
-              disabled={busy || disabled}
-              save={(v) => load(false, v)}
-            />
             {(() => {
               const hasAdvisor =
                 data.advisorUsage.requests > 0 || data.advisorUsage.calls > 0;
@@ -246,80 +211,107 @@ export function Usage({
                   })()
                 : null;
               return v.requests === 0 ? (
-                advisorSplit ?? <p>{t("usage.empty")}</p>
+                (advisorSplit ?? <p>{t("usage.empty")}</p>)
               ) : (
                 <>
-                {data.interruptions.length > 0 && (
-                  <p className="cg-muted">
-                    {t("usage.failures")} ·{" "}
-                    {data.interruptions
-                      .map(
-                        ({ stage, count }) =>
-                          ({
-                            headers: t("usage.headers"),
-                            first: t("usage.first"),
-                            idle: t("usage.stream"),
-                            total: t("usage.timeout"),
-                          })[stage] +
-                          " " +
-                          format(count),
-                      )
-                      .join(" · ")}
-                  </p>
-                )}
-                <div className="cg-metrics">
-                  {[
-                    [t("usage.tokens"), format(v.total)],
-                    [t("usage.requests"), format(v.requests)],
-                    [
-                      t("usage.cached"),
-                      v.input + v.cached
-                        ? Math.round((100 * v.cached) / (v.input + v.cached)) +
-                          "%"
-                        : "—",
-                    ],
-                    [
-                      t("usage.duration"),
-                      (v.elapsed / v.requests / 1000).toFixed(2) + " s",
-                    ],
-                    ...(
+                  {data.interruptions.length > 0 && (
+                    <p className="cg-muted">
+                      {t("usage.failures")} ·{" "}
+                      {data.interruptions
+                        .map(
+                          ({ stage, count }) =>
+                            ({
+                              headers: t("usage.headers"),
+                              first: t("usage.first"),
+                              idle: t("usage.stream"),
+                              total: t("usage.timeout"),
+                            })[stage] +
+                            " " +
+                            format(count),
+                        )
+                        .join(" · ")}
+                    </p>
+                  )}
+                  <div className="cg-metrics">
+                    {[
+                      [t("usage.tokens"), format(v.total)],
+                      [t("usage.requests"), format(v.requests)],
                       [
-                        ["firstMs", t("usage.firstEvent")],
-                        ["textMs", t("usage.firstText")],
-                        ["generationMs", t("usage.generation")],
-                      ] as const
-                    ).flatMap(([key, label]) =>
-                      data.timing[key] === null
-                        ? []
-                        : [[label, format(data.timing[key]) + " ms"]],
-                    ),
-                  ].map(([label, value]) => (
-                    <div key={label}>
-                      <small>{label}</small>
-                      <b>{value}</b>
-                    </div>
-                  ))}
-                </div>
-                {v.reported < v.requests && (
-                  <p role="status">
-                    {t("usage.unreported", v.requests - v.reported)}
-                  </p>
-                )}
-                <p>
-                  {t("usage.uncached")} {format(v.input)} ·{" "}
-                  {t("usage.cachedTokens")} {format(v.cached)} ·{" "}
-                  {t("usage.output")} {format(v.output)} ({t("usage.reasoning")}{" "}
-                  {format(v.reasoning)})
-                </p>
-                <p className="cg-muted">
-                  {t("statistics.completed")} {v.completed} ·{" "}
-                  {t("setup.failed")} {v.failed} · {t("statistics.cancelled")}{" "}
-                  {v.cancelled} · {t("usage.limited")} {v.limited}
-                </p>
-                {advisorSplit}
+                        t("usage.cached"),
+                        v.input + v.cached
+                          ? Math.round(
+                              (100 * v.cached) / (v.input + v.cached),
+                            ) + "%"
+                          : "—",
+                      ],
+                      [
+                        t("usage.duration"),
+                        (v.elapsed / v.requests / 1000).toFixed(2) + " s",
+                      ],
+                      ...(
+                        [
+                          ["firstMs", t("usage.firstEvent")],
+                          ["textMs", t("usage.firstText")],
+                          ["generationMs", t("usage.generation")],
+                        ] as const
+                      ).flatMap(([key, label]) =>
+                        data.timing[key] === null
+                          ? []
+                          : [[label, format(data.timing[key]) + " ms"]],
+                      ),
+                    ].map(([label, value]) => (
+                      <div key={label}>
+                        <small>{label}</small>
+                        <b>{value}</b>
+                      </div>
+                    ))}
+                  </div>
+                  {v.reported < v.requests && (
+                    <p role="status">
+                      {t("usage.unreported", v.requests - v.reported)}
+                    </p>
+                  )}
+                  <div className="cg-stat-row">
+                    <span>
+                      {t("usage.uncached")} <b>{format(v.input)}</b>
+                    </span>
+                    <span>
+                      {t("usage.cachedTokens")} <b>{format(v.cached)}</b>
+                    </span>
+                    <span>
+                      {t("usage.output")} <b>{format(v.output)}</b> (
+                      {t("usage.reasoning")} {format(v.reasoning)})
+                    </span>
+                  </div>
+                  <div className="cg-stat-row cg-muted">
+                    <span>
+                      {t("statistics.completed")} {v.completed}
+                    </span>
+                    <span>
+                      {t("setup.failed")} {v.failed}
+                    </span>
+                    <span>
+                      {t("statistics.cancelled")} {v.cancelled}
+                    </span>
+                    <span>
+                      {t("usage.limited")} {v.limited}
+                    </span>
+                  </div>
+                  {advisorSplit}
+                </>
+              );
+            })()}
+            <Limits
+              t={t}
+              data={data}
+              disabled={busy || disabled}
+              save={(v) => load(false, v)}
+            />
+            {v.requests > 0 && (
+              <>
                 {days > 1 && (
-                  <details>
-                    <summary>{t("usage.daily")}</summary>
+                  <section>
+                    <h3>{t("usage.daily")}</h3>
                     <div className="cg-days">
                       {data.daily.map((d) => (
                         <div key={d.day}>
@@ -333,14 +325,18 @@ export function Usage({
                         </div>
                       ))}
                     </div>
-                  </details>
+                  </section>
                 )}
-                <Comparison data={data} t={t} />
-                </>
-              );
-            })()}
+                <WorkloadBreakdown t={t} data={data} />
+                <section className="cg-usage-comparison">
+                  <Comparison data={data} t={t} />
+                </section>
+              </>
+            )}
             <div className="cg-row">
-              <small>{t("usage.history", retentionDays)}</small>
+              <small className="cg-muted">
+                {t("usage.history", retentionDays)}
+              </small>
               <button
                 className="cg-link"
                 disabled={busy || disabled}
@@ -354,7 +350,7 @@ export function Usage({
             </div>
           </>
         )}
-      </details>
+      </section>
     </>
   );
 }

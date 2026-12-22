@@ -38,26 +38,102 @@ export function Models({
   if (!active) return <p className="cg-muted">{t("account.disconnected")}</p>;
   return (
     <>
-      <div className="cg-row">
-        <strong>
-          {t("models.title")} · {state.models.length}
-        </strong>
-        <button
-          disabled={disabled}
-          data-step="sync"
-          onClick={() => run("sync")}
-        >
-          {t("models.sync")}
-        </button>
-      </div>
-      {state.updated && (
-        <div className="cg-muted">
-          {t("models.updated")}{" "}
-          {new Date(state.updated).toLocaleString(t.locale)}
+      <div className="cg-models-header">
+        <div className="cg-row">
+          <h3>
+            {t("models.title")} · {state.models.length}
+          </h3>
+          <button
+            disabled={disabled}
+            data-step="sync"
+            onClick={() => run("sync")}
+          >
+            {t("models.sync")}
+          </button>
         </div>
-      )}
+        {state.updated && (
+          <div className="cg-muted">
+            {t("models.updated")}{" "}
+            {new Date(state.updated).toLocaleString(t.locale)}
+          </div>
+        )}
+      </div>
       <CatalogChanges changes={state.changes} t={t} />
       <Impact state={state} run={run} t={t} ask={ask} disabled={disabled} />
+      {state.models.length > 0 ? (
+        <>
+          <div className="cg-models-toolbar">
+            <input
+              value={query}
+              type="search"
+              aria-label={t("models.search")}
+              placeholder={t("models.search")}
+              onChange={(e) => filter(e.target.value)}
+            />
+            <section className="cg-tune">
+              <div className="cg-row cg-row-start">
+                <h3>
+                  {t("models.filters")} · {list.length}/{state.models.length}
+                </h3>
+                <small className="cg-muted">{t("models.period")}</small>
+              </div>
+              <form onSubmit={(e) => e.preventDefault()}>
+                <button
+                  type="button"
+                  aria-pressed={images}
+                  onClick={() => setImages(!images)}
+                >
+                  {t("models.imagesOnly")}
+                </button>
+                <label>
+                  {t("models.minContext")}
+                  <input
+                    type="number"
+                    min={0}
+                    value={min}
+                    onChange={(e) => setMin(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("models.observed")} {usage && t("usage.days", usage.days)}
+                  <select value={mode} onChange={(e) => setMode(e.target.value)}>
+                    <option value="">{t("models.all")}</option>
+                    <option value="errors">{t("models.errors")}</option>
+                    <option value="clean">{t("models.clean")}</option>
+                    <option value="fast">{t("models.fastest")} (n ≥ 3)</option>
+                    <option value="speed">
+                      {t("models.throughput")} (n ≥ 3)
+                    </option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="cg-link"
+                  onClick={() => {
+                    setImages(false);
+                    setMin("");
+                    setMode("");
+                  }}
+                >
+                  {t("models.clear")}
+                </button>
+              </form>
+            </section>
+            <p className="cg-note">{t("models.order")}</p>
+          </div>
+          <ModelRows
+            {...{ list, t, ask, state, disabled, choose, tell, run }}
+          />
+          <section className="cg-probe-section">
+            <ConnectionTest
+              {...{ t, ask, selected, disabled, state, choose, tell, run }}
+            />
+          </section>
+          <Capabilities {...{ state, t, ask, disabled, batch }} />
+        </>
+      ) : (
+        <p className="cg-secondary">{t("models.empty")}</p>
+      )}
       <Recommendations t={t} state={state} usage={usage} />
       <Presets
         usage={usage}
@@ -67,79 +143,6 @@ export function Models({
         ask={ask}
         disabled={disabled}
       />
-      {state.models.length > 0 ? (
-        <>
-          <input
-            value={query}
-            type="search"
-            aria-label={t("models.search")}
-            placeholder={t("models.search")}
-            onChange={(e) => filter(e.target.value)}
-          />
-          <p className="cg-muted">{t("models.order")}</p>
-          <details className="cg-tune">
-            <summary>
-              {t("models.filters")} · {list.length}/{state.models.length}
-            </summary>
-            <form onSubmit={(e) => e.preventDefault()}>
-              <button
-                type="button"
-                aria-pressed={images}
-                onClick={() => setImages(!images)}
-              >
-                {t("models.imagesOnly")}
-              </button>
-              <label>
-                {t("models.minContext")}
-                <input
-                  type="number"
-                  min={0}
-                  value={min}
-                  onChange={(e) => setMin(e.target.value)}
-                />
-              </label>
-              <label>
-                {t("models.observed")}{" "}
-                {usage && t("usage.days", usage.days)}
-                <select
-                  value={mode}
-                  onChange={(e) => setMode(e.target.value)}
-                >
-                  <option value="">{t("models.all")}</option>
-                  <option value="errors">{t("models.errors")}</option>
-                  <option value="clean">{t("models.clean")}</option>
-                  <option value="fast">
-                    {t("models.fastest")} (n ≥ 3)
-                  </option>
-                  <option value="speed">
-                    {t("models.throughput")} (n ≥ 3)
-                  </option>
-                </select>
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  setImages(false);
-                  setMin("");
-                  setMode("");
-                }}
-              >
-                {t("models.clear")}
-              </button>
-            </form>
-            <small>{t("models.period")}</small>
-          </details>
-          <ModelRows
-            {...{ list, t, ask, state, disabled, choose, tell, run }}
-          />
-          <Capabilities {...{ state, t, ask, disabled, batch }} />
-          <ConnectionTest
-            {...{ t, ask, selected, disabled, state, choose, tell, run }}
-          />
-        </>
-      ) : (
-        <p>{t("models.empty")}</p>
-      )}
     </>
   );
 }

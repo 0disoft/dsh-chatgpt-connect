@@ -1,4 +1,4 @@
-import { AdvisorDock, DockPreference } from "./AdvisorDock.tsx";
+import { AdvisorDock } from "./AdvisorDock.tsx";
 import { AdvisorMenu } from "./AdvisorMenu.tsx";
 import { AdvisorSection } from "./Advisor.tsx";
 import { Transfer } from "./Transfer.tsx";
@@ -211,7 +211,7 @@ function Panel({
                 )}
                 <span>{label}</span>
                 {id === "models" && favCount > 0 && (
-                  <span className="cg-tab-badge" aria-hidden="true">
+                  <span className="cg-favorites-count" aria-hidden="true">
                     ★ {favCount}
                   </span>
                 )}
@@ -220,8 +220,8 @@ function Panel({
           </div>
           {tab === "account" && (
             <div role="tabpanel" className="cg-tabpanel">
-              <Setup {...connection} onJump={jumpToStep} />
               <Account {...connection} />
+              <Setup {...connection} onJump={jumpToStep} />
               <Accounts key={state?.accountId} {...connection} />
               {active && state?.accountId && (
                 <Transfer
@@ -239,7 +239,6 @@ function Panel({
           )}
           {tab === "advisor" && (
             <div role="tabpanel" className="cg-tabpanel">
-              <DockPreference label={t("live.show")} />
               <AdvisorSection
                 {...connection}
                 onOpenModels={() => setTab("models")}

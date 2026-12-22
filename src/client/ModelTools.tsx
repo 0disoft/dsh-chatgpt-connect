@@ -12,11 +12,11 @@ export function CatalogChanges({ changes, t }: { changes?: Changes; t: T }) {
       e.image ? t("diagnostics.images") : t("catalog.text"),
     ].join(" · ");
   return (
-    <details className="cg-tune">
-      <summary>
+    <section className="cg-tune">
+      <h3>
         {t("catalog.changes")} · +{changes.added.length} / −
         {changes.removed.length} / Δ{changes.changed.length}
-      </summary>
+      </h3>
       {changes.added.length > 0 && (
         <p>
           {t("catalog.added")} · {changes.added.join(", ")}
@@ -36,7 +36,7 @@ export function CatalogChanges({ changes, t }: { changes?: Changes; t: T }) {
           </small>
         </div>
       ))}
-    </details>
+    </section>
   );
 }
 export type ModelProps = Pick<
@@ -65,33 +65,35 @@ export function CheckSummary({
   detailed?: boolean;
 }) {
   return (
-    <div className={detailed ? "cg-card cg-probes" : "cg-probes"}>
+    <div className={detailed ? "cg-section cg-probes cg-probe-panel" : "cg-probes"}>
       {detailed && (
         <>
           <strong>{model.name}</strong>
-          <small>
-            {t("catalog.title")} ·{" "}
-            {model.image ? t("catalog.multimodal") : t("catalog.text")} ·{" "}
-            {model.efforts.join(" / ") || "—"}
-          </small>
-          <small>
-            {t("catalog.defaults")} ·{" "}
-            {describe({ context: model.limit, effort: model.defaultEffort }, t)}
-          </small>
-          <small>
-            {t("catalog.effective")} ·{" "}
-            {describe(
-              {
-                context: model.context,
-                effort: model.effort ?? model.defaultEffort,
-              },
-              t,
-            )}
-          </small>
+          <dl className="cg-kv">
+            <dt>{t("catalog.title")}</dt>
+            <dd>
+              {model.image ? t("catalog.multimodal") : t("catalog.text")} ·{" "}
+              {model.efforts.join(" / ") || "—"}
+            </dd>
+            <dt>{t("catalog.defaults")}</dt>
+            <dd>
+              {describe({ context: model.limit, effort: model.defaultEffort }, t)}
+            </dd>
+            <dt>{t("catalog.effective")}</dt>
+            <dd>
+              {describe(
+                {
+                  context: model.context,
+                  effort: model.effort ?? model.defaultEffort,
+                },
+                t,
+              )}
+            </dd>
+          </dl>
           <small className="cg-muted">{t("catalog.checks")}</small>
         </>
       )}
-      <div className="cg-row">
+      <div className="cg-probe-line">
         {(["text", "tool"] as const).map((k) => {
           const check = model.checks?.[k];
           return (
@@ -152,10 +154,10 @@ export function Conflict({
 export function Impact({ state, t, ask, run, disabled }: ModelProps) {
   if (!state.incompatible?.length) return null;
   return (
-    <details className="cg-tune">
-      <summary className="cg-alert">
+    <section className="cg-tune">
+      <h3 className="cg-alert">
         {t("catalog.review")} · {state.incompatible.length}
-      </summary>
+      </h3>
       {state.incompatible.map((saved) => {
         const model = state.models.find((m) => m.id === saved.model);
         const plan = compatibleOptions(model, saved);
@@ -179,6 +181,6 @@ export function Impact({ state, t, ask, run, disabled }: ModelProps) {
           </div>
         );
       })}
-    </details>
+    </section>
   );
 }

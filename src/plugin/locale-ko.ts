@@ -60,7 +60,8 @@ export default {
   "advisor.failure": "검토 실패·한도 도달 시",
   "advisor.block": "작업 중단",
   "advisor.solo": "메인 모델 단독 진행",
-  "advisor.rules": "입력과 출력 토큰을 합산합니다. 마지막 요청으로 한도를 넘으면 다음 요청부터 차단됩니다. 검토에 실패해도 시도 횟수가 남으면 수정한 계획을 다시 보낼 수 있습니다.",
+  "advisor.rules": "입력·출력 토큰을 합산합니다. 마지막 요청으로 한도를 넘으면 다음 요청부터 차단됩니다.",
+  "advisor.retryHint": "검토 실패 후 시도 횟수가 남았다면 수정한 계획을 다시 보낼 수 있습니다.",
 
   "advisor.setupMenu": "설정 → ChatGPT에서 연결 후 조언자 모델에 별표를 눌러 주세요.",
   "advisor.selectMain": "메인 모델로 DeepSeek을 선택하세요.",
@@ -223,7 +224,7 @@ export default {
   "models.fastest": "첫 텍스트 빠른 순",
   "models.throughput": "생성 속도 높은 순",
   "models.clear": "필터 해제",
-  "models.period": "로컬 사용량에서 선택한 기간의 기록을 사용해요.",
+  "models.period": "사용량 탭에서 선택한 기간을 기준으로 합니다.",
   "models.recent": "최근",
   "models.favorite": "즐겨찾기",
   "models.images": "이미지 지원",
@@ -244,7 +245,7 @@ export default {
   "models.empty": "사용할 수 있는 모델이 없어요. 플랜 권한을 확인해 주세요.",
   "models.testTitle": "모델 응답 테스트",
   "models.testCost":
-    "응답 검사는 1회, 도구 검사는 최대 2회 플랜 한도나 크레딧을 사용해요. 모델이 제안한 코드는 실행하지 않아요.",
+    "플랜 한도나 크레딧에서 응답 검사는 1회, 도구 검사는 최대 2회 차감됩니다. 모델이 제안한 코드는 실행하지 않습니다.",
   "models.testModel": "테스트 모델",
   "models.confirmResponse": "선택한 모델에 테스트 요청을 한 번 보낼까요?",
   "models.testResponse": "응답 테스트",
@@ -278,11 +279,11 @@ export default {
   "setup.test": "응답 테스트로 이동",
   "setup.failed": "실패",
   "setup.choose":
-    "모델 옆의 ☆를 누른 뒤 채팅에서 ChatGPT Connect 모델을 선택하세요",
+    "모델을 즐겨찾기에 추가한 뒤 채팅에서 선택하세요",
   "setup.response": "응답 확인",
   "setup.title": "ChatGPT 연결 가이드",
   "setup.route":
-    "기본 openai-codex와 로그인 설정이 달라요. 채팅에서는 chatgpt-connect 경로를 사용하세요.",
+    "채팅에서는 chatgpt-connect를 선택하세요. 기본 openai-codex와 로그인 설정이 다릅니다.",
   "setup.providers": "하네스 · 공급자 · 키링",
   "setup.failures": "진단 결과 확인 필요",
   "setup.passed": "진단 통과",
@@ -296,7 +297,7 @@ export default {
   "setup.discovery": "모델 탐색",
   "setup.cached": " (이전 목록)",
   "setup.cost":
-    "검사는 선택 사항입니다. 응답은 플랜 요청 1회, 도구는 최대 2회를 사용해요.",
+    "검사는 선택 사항입니다. 응답 검사는 플랜 요청 1회, 도구 검사는 최대 2회를 사용합니다.",
   "statistics.dayTokens": "오늘 토큰",
   "statistics.dayRequests": "오늘 요청",
   "statistics.weekTokens": "최근 7일 토큰",
@@ -308,7 +309,7 @@ export default {
     "직전 7일 중 3일 이상 사용한 경우 7일 평균 속도로 예산 도달 시점을 추정해요.",
   "statistics.limits": "로컬 예산 설정",
   "statistics.warnings":
-    "UTC 기준 오늘과 오늘을 포함한 최근 7일의 예산 50%, 80%, 100%에서 알려요. 빈칸은 경고를 끕니다. 요청은 계속 허용돼요.",
+    "오늘과 최근 7일(오늘 포함)의 예산을 UTC 기준으로 계산합니다. 50%·80%·100%에서 알리며 요청은 차단하지 않습니다. 비워 두면 알림이 꺼집니다.",
   "statistics.save": "예산 저장",
   "statistics.model": "모델 {n}",
   "statistics.export": "{n} 내보내기",
@@ -348,7 +349,7 @@ export default {
   "usage.days": "{n}일",
   "usage.refresh": "사용량 새로고침",
   "usage.description":
-    "이 기기의 현재 계정에서 플러그인이 보낸 요청만 집계해요. 구독 잔여량은 표시되지 않아요.",
+    "이 기기에서 현재 계정으로 보낸 플러그인 요청만 집계합니다. 구독 잔여량은 표시되지 않습니다.",
   "usage.unavailable": "사용량을 읽지 못했어요. 다시 시도하세요.",
   "usage.loading": "불러오는 중…",
   "usage.empty": "이 기간의 요청이 없어요.",
@@ -515,7 +516,7 @@ export default {
   "pick.success": "안정성 우선",
   "pick.context": "대규모 컨텍스트",
   "pick.info":
-    "로컬 사용량에서 선택한 기간의 기록입니다. 검사와 취소는 제외합니다. 코드 품질을 평가하거나 채팅 모델을 변경하지 않습니다.",
+    "선택한 기간의 로컬 기록에서 검사와 취소를 제외합니다. 코드 품질 평가는 하지 않으며 채팅 모델도 바뀌지 않습니다.",
   "pick.speedInfo":
     "속도 표본 3건 이상 · 평균 첫 텍스트 시간에 100토큰 생성 예상 시간을 더해 비교합니다.",
   "pick.none": "조건에 맞는 후보가 없습니다.",

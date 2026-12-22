@@ -22,7 +22,7 @@ export function Account({
           ? t("account.unavailable")
           : t("account.checking");
   return (
-    <div className="cg-card">
+    <div className="cg-section">
       <div className="cg-row">
         <span
           className="cg-status"
@@ -45,14 +45,14 @@ export function Account({
         </div>
       )}
       {active && state ? (
-        <>
+        <div className="cg-account-block">
           <div className="cg-account">
             {state.prefs?.alias || state.account || t("account.title")}
             {state.prefs?.alias && state.account && (
               <small className="cg-muted"> · {state.account}</small>
             )}
           </div>
-          <div className="cg-muted">
+          <div className="cg-secondary">
             {state.business ? "ChatGPT Business" : t("account.planGranted")} ·{" "}
             {t("account.autoRefresh")}
           </div>
@@ -62,9 +62,9 @@ export function Account({
               {new Date(state.expires).toLocaleString(t.locale)}
             </div>
           )}
-        </>
+        </div>
       ) : (
-        <p>
+        <p className="cg-secondary">
           {pending ? t("account.completeSignIn") : t("account.planDescription")}
         </p>
       )}
@@ -86,30 +86,27 @@ export function Account({
           "SIGN_IN",
           "RATE_LIMIT",
         ].includes(errorCode ?? "")) && (
-        <details
-          className="cg-consent"
-          key={pending ? "pending" : errorCode}
-          open={!pending}
-        >
-          <summary>{t("account.troubleshoot")}</summary>
+        <section className="cg-consent" key={pending ? "pending" : errorCode}>
+          <h3>{t("account.troubleshoot")}</h3>
           <p>{t("account.residency")}</p>
           <p>{t("account.planRequired")}</p>
-          <a
-            href="https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {t("account.sharingHelp")} ↗
-          </a>
-          {" · "}
-          <a
-            href="https://admin.openai.com/external-access?app=dynamic_agent&view=scopes"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {t("account.adminHelp")} ↗
-          </a>
-        </details>
+          <div className="cg-row cg-row-start">
+            <a
+              href="https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t("account.sharingHelp")} ↗
+            </a>
+            <a
+              href="https://admin.openai.com/external-access?app=dynamic_agent&view=scopes"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t("account.adminHelp")} ↗
+            </a>
+          </div>
+        </section>
       )}
       <div className="cg-actions">
         {pending ? (

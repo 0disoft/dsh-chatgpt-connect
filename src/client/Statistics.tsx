@@ -34,8 +34,8 @@ export function Limits({
         >((a, b) => (!a || b[key] > a[key] ? b : a), undefined);
         return (
           <div key={key} className="cg-compare">
-            <div className="cg-row">
-              <span>
+            <div className="cg-progress-row">
+              <span className="cg-secondary">
                 {names[key]} · {percent}%
               </span>
               <progress aria-label={names[key]} max={limit} value={value} />
@@ -45,13 +45,13 @@ export function Limits({
               </b>
             </div>
             {top && value > 0 && (
-              <small>
+              <small className="cg-muted">
                 {t("statistics.contributor")} · {top.model} (
                 {Math.round((100 * top[key]) / value)}%)
               </small>
             )}
             {etaUtc && (
-              <small>
+              <small className="cg-muted">
                 {t("statistics.prediction")} · {localTime(t, etaUtc)} (
                 {utcTime(etaUtc)})
               </small>
@@ -69,8 +69,8 @@ export function Limits({
           . {t("statistics.estimate")}
         </small>
       )}
-      <details className="cg-tune">
-        <summary>{t("statistics.limits")}</summary>
+      <section className="cg-tune">
+        <h3>{t("statistics.limits")}</h3>
         <p className="cg-muted">{t("statistics.warnings")}</p>
         <LimitsForm
           t={t}
@@ -79,7 +79,7 @@ export function Limits({
           disabled={disabled}
           save={save}
         />
-      </details>
+      </section>
       <Downloads data={data} t={t} />
     </>
   );
@@ -151,7 +151,7 @@ function Downloads({
   model?: Model;
 }) {
   return (
-    <div className="cg-row">
+    <div className="cg-export-row">
       {(["CSV", "JSON"] as const).map((kind) => (
         <button
           key={kind}
@@ -255,7 +255,7 @@ export function Comparison({ data, t }: { data: UsageReport; t: T }) {
   return (
     <>
       <div className="cg-row">
-        <strong>{t("statistics.compare")}</strong>
+        <h3>{t("statistics.compare")}</h3>
         <select
           aria-label={t("statistics.sort")}
           value={order}
@@ -289,24 +289,46 @@ export function Comparison({ data, t }: { data: UsageReport; t: T }) {
               {m.total.toLocaleString(t.locale)} {t("statistics.tokens")}
             </b>
           </div>
-          <small>
-            {t("statistics.share")} {pct(m.tokenSharePct)} ·{" "}
-            {t("statistics.success")} {pct(m.successPct)} ·{" "}
-            {t("statistics.completed")} {m.completed} · {t("setup.failed")}{" "}
-            {m.failed} · {t("statistics.cancelled")} {m.cancelled}
-          </small>
+          <div className="cg-stat-row">
+            <span>
+              {t("statistics.share")} <b>{pct(m.tokenSharePct)}</b>
+            </span>
+            <span>
+              {t("statistics.success")} <b>{pct(m.successPct)}</b>
+            </span>
+            <span>
+              {t("statistics.cache")} <b>{pct(m.cachePct)}</b>
+            </span>
+            <span>
+              {t("setup.failed")} <b>{pct(m.failurePct)}</b>
+            </span>
+            <span>
+              {t("statistics.limited")} <b>{m.limited}</b> ({pct(m.limitedPct)})
+            </span>
+          </div>
+          <div className="cg-stat-row cg-muted">
+            <span>
+              {t("statistics.completed")} {m.completed}
+            </span>
+            <span>
+              {t("setup.failed")} {m.failed}
+            </span>
+            <span>
+              {t("statistics.cancelled")} {m.cancelled}
+            </span>
+            <span>
+              {t("statistics.average")} {m.avgMs} ms
+            </span>
+            <span>
+              {t("statistics.firstText")}{" "}
+              {m.textSamples >= 3 ? m.textMs + " ms" : "—"} (n={m.textSamples})
+            </span>
+            <span>
+              {m.speedSamples >= 3 ? m.tps : "—"} tok/s (n={m.speedSamples})
+            </span>
+          </div>
           {data.previous && <Trend current={m} previous={m.previous} t={t} />}
           <Distribution value={m.latency} t={t} />
-          <small>
-            {t("statistics.average")} {m.avgMs} ms · {t("statistics.firstText")}{" "}
-            {m.textSamples >= 3 ? m.textMs + " ms" : "—"} (n={m.textSamples}) ·{" "}
-            {m.speedSamples >= 3 ? m.tps : "—"} tok/s (n={m.speedSamples})
-          </small>
-          <small>
-            {t("statistics.cache")} {pct(m.cachePct)} · {t("setup.failed")}{" "}
-            {pct(m.failurePct)} · {t("statistics.limited")} {m.limited} (
-            {pct(m.limitedPct)})
-          </small>
           <Downloads data={data} t={t} model={m} />
         </div>
       ))}

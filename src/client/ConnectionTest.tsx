@@ -15,8 +15,8 @@ export function ConnectionTest({
 > & { state: NonNullable<ConnectionState["state"]> }) {
   return (
     <>
-      <strong>{t("models.testTitle")}</strong>
-      <p className="cg-muted">{t("models.testCost")}</p>
+      <h3>{t("models.testTitle")}</h3>
+      <p className="cg-secondary">{t("models.testCost")}</p>
       <div className="cg-actions">
         <select
           aria-label={t("models.testModel")}

@@ -18,9 +18,9 @@ export function Accounts({
   const blocked = disabled || pending;
   if (!state) return null;
   return (
-    <div className="cg-card cg-dashboard">
+    <div className="cg-section cg-dashboard">
       <div className="cg-row">
-        <strong>{t("profiles.title")}</strong>
+        <h3>{t("profiles.title")}</h3>
         <button
           aria-expanded={managing}
           disabled={blocked}

@@ -1,5 +1,10 @@
 # Changes
 
+## 0.46.4
+
+- Show connection requirements, model comparisons, check costs, review settings and usage limits directly in the settings tabs. Keep per-model editing optional.
+- Simplify the advisor menu and feedback panel. Align comparison rows, separate sections with spacing and make budget fields easier to scan on narrow screens.
+
 ## 0.46.3
 
 - Align the Advisor Mode panel with the chat input and keep the feedback toggle on the status line when space allows.

@@ -2,6 +2,7 @@
   min-width: 0;
   padding: 4px 0 6px;
   font-size: 13px;
+  line-height: 1.5;
   overflow-y: auto;
 }
 .cg-advisor-menu button {
@@ -21,12 +22,12 @@
 }
 .cg-advisor-menu button:disabled {
   cursor: default;
-  opacity: 0.55;
+  opacity: 0.5;
 }
 .cg-advisor-menu button:enabled:is(:hover, :focus-visible) {
   background: var(
     --dsw-alias-interactive-bg-hover,
-    color-mix(in srgb, currentColor 10%, transparent)
+    color-mix(in srgb, currentColor 8%, transparent)
   );
 }
 .cg-advisor-menu button span:first-child,
@@ -38,32 +39,31 @@
 .cg-advisor-value {
   margin-inline-start: auto;
   max-width: 155px;
-  color: var(--dsw-alias-label-caption, inherit);
+  color: color-mix(in srgb, currentColor 66%, transparent);
 }
 .cg-advisor-menu .cg-advisor-value[data-on="true"]::before {
-  content: "●";
-  color: #10b981;
-  margin-inline-end: 5px;
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+  margin-inline-end: 6px;
+  vertical-align: middle;
 }
 .cg-advisor-hint {
-  padding: 2px 9px 0;
+  padding: 3px 9px 0;
   max-width: 300px;
-  text-wrap: balance;
   word-break: keep-all;
   overflow-wrap: anywhere;
   font-size: 12px;
-  line-height: 1.4;
-  color: var(--dsw-alias-label-caption, inherit);
-  opacity: 0.8;
+  line-height: 1.5;
+  color: color-mix(in srgb, currentColor 62%, transparent);
 }
 .cg-advisor-choices {
-  margin-top: 5px;
-  padding-top: 4px;
-  border-top: 1px solid
-    var(
-      --dsw-alias-border-subtle,
-      color-mix(in srgb, currentColor 14%, transparent)
-    );
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
   max-height: 180px;
   overflow-y: auto;
 }
@@ -76,21 +76,16 @@
 }
 .cg-advisor-confirm {
   margin-top: 6px;
-  padding: 10px;
+  padding: 10px 12px;
   border-radius: var(--dsw-radius-md, 8px);
-  border: 1px solid
-    var(
-      --dsw-alias-border-default,
-      color-mix(in srgb, currentColor 20%, transparent)
-    );
   background: var(
     --dsw-alias-bg-secondary,
-    color-mix(in srgb, currentColor 5%, transparent)
+    color-mix(in srgb, currentColor 6%, transparent)
   );
   display: grid;
   gap: 8px;
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: 12.5px;
+  line-height: 1.55;
 }
 .cg-advisor-confirm p {
   margin: 0;
@@ -103,16 +98,12 @@
 .cg-advisor-confirm-actions button {
   width: auto;
   padding: 5px 11px;
-  border: 1px solid
-    var(
-      --dsw-alias-border-default,
-      color-mix(in srgb, currentColor 18%, transparent)
-    );
+  background: color-mix(in srgb, currentColor 6%, transparent);
 }
 .cg-advisor-menu button.cg-advisor-confirm-accept {
   background: var(--dsw-alias-button-primary-fill, #1d4ed8);
-  border-color: transparent;
   color: var(--dsw-alias-label-primary-inverted, #fff);
+  font-weight: 600;
 }
 .cg-advisor-menu button.cg-advisor-confirm-accept:enabled:is(:hover, :focus-visible) {
   background: var(--dsw-alias-button-primary-hover, #1e40af);

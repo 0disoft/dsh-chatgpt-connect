@@ -1,3 +1,4 @@
+import { DockPreference } from "./AdvisorDock.tsx";
 import { useState } from "react";
 import type { Policy } from "../plugin/advisor-budget.ts";
 import {
@@ -109,7 +110,12 @@ export function AdvisorSection({
   const externalChoices = state.externalAdvisors ?? [];
   const externalGroups = groupExternal(externalChoices);
   if (!active && !externalChoices.length && !state.advisor)
-    return <p className="cg-muted">{t("account.disconnected")}</p>;
+    return (
+      <>
+        <p className="cg-muted">{t("account.disconnected")}</p>
+        <DockPreference label={t("live.show")} />
+      </>
+    );
   const hasAnyChoice = chatgptChoices.length > 0 || externalChoices.length > 0;
   const advisorListed =
     !!state.advisor &&
@@ -120,9 +126,9 @@ export function AdvisorSection({
     externalChoices.find((m) => m.key === state.advisor)?.efforts ??
     [];
   return (
-    <section className="cg-card">
+    <section className="cg-section">
       <label className="cg-row">
-        <strong>{t("advisor.title")}</strong>
+        <h3>{t("advisor.title")}</h3>
         <select
           aria-label={t("advisor.title")}
           disabled={disabled || (!state.advisor && !hasAnyChoice)}
@@ -180,6 +186,7 @@ export function AdvisorSection({
           )}
         </div>
       )}
+      <DockPreference label={t("live.show")} />
       <AdvisorLimits
         t={t}
         ask={ask}
@@ -189,7 +196,6 @@ export function AdvisorSection({
         efforts={selectedEfforts}
         chatgptChoices={chatgptChoices}
         externalChoices={externalChoices}
-        defaultOpen
       />
     </section>
   );
@@ -204,13 +210,11 @@ export function AdvisorLimits({
   efforts = [],
   chatgptChoices = [],
   externalChoices = [],
-  defaultOpen = false,
 }: Pick<ConnectionState, "t" | "state" | "run" | "disabled"> & {
   ask?: ConnectionState["ask"];
   efforts?: string[];
   chatgptChoices?: NonNullable<ConnectionState["state"]>["models"];
   externalChoices?: ExternalAdvisor[];
-  defaultOpen?: boolean;
 }) {
   const report = state?.advisorReport;
   if (!report) return null;
@@ -222,8 +226,8 @@ export function AdvisorLimits({
     (policy.tokens > 0 && today.input + today.output >= policy.tokens);
   if (!model && !week.calls && !report.history?.recent.length) return null;
   return (
-    <details className="cg-tune cg-advisor" open={defaultOpen}>
-      <summary>
+    <section className="cg-tune cg-advisor">
+      <h3>
         <b>{t("advisor.limits")}</b>{" "}
         <span className="cg-review-today">
           {t("usage.today")} {t("usage.requests")} {format(today.calls)}
@@ -233,7 +237,7 @@ export function AdvisorLimits({
           {t("statistics.tokens")}
         </span>
         {reached && " · " + t("usage.reached")}
-      </summary>
+      </h3>
       {model && (
         <ReviewForm
           {...{
@@ -250,36 +254,54 @@ export function AdvisorLimits({
           }}
         />
       )}
-      <details className="cg-review-stats">
-        <summary>{t("advisor.stats")}</summary>
-        {[today, week].map((row, i) => (
-          <div className="cg-compare" key={i}>
-            <b>{i ? t("usage.days", weekDays) : t("usage.today")} · UTC</b>
-            <div className="cg-row">
-              <span>
-                {t("usage.requests")} {format(row.calls)}
-              </span>
-              <span>
-                {t("advisor.success")} {format(row.success)}
-              </span>
-              <span>
-                {t("usage.duration")} {format(row.duration)} ms
-              </span>
-            </div>
-            <div className="cg-row">
-              <span>
-                {t("usage.uncached")} + {t("usage.cached")} {format(row.input)}
-              </span>
-              <span>
-                {t("usage.output")} {format(row.output)}
-              </span>
-            </div>
-            {row.missing > 0 && (
-              <small>{t("usage.unreported", row.missing)}</small>
-            )}
-          </div>
-        ))}
-      </details>
+      <section className="cg-review-stats">
+        <h3>{t("advisor.stats")} · UTC</h3>
+        <table>
+          <thead>
+            <tr>
+              <td />
+              <th scope="col">{t("usage.today")}</th>
+              <th scope="col">{t("usage.days", weekDays)}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[
+              [t("usage.requests"), format(today.calls), format(week.calls)],
+              [
+                t("advisor.success"),
+                format(today.success),
+                format(week.success),
+              ],
+              [
+                t("usage.duration"),
+                format(today.duration) + " ms",
+                format(week.duration) + " ms",
+              ],
+              [
+                t("usage.uncached") + " + " + t("usage.cachedTokens"),
+                format(today.input),
+                format(week.input),
+              ],
+              [t("usage.output"), format(today.output), format(week.output)],
+            ].map(([label, dayValue, weekValue]) => (
+              <tr key={label}>
+                <th scope="row">{label}</th>
+                <td>{dayValue}</td>
+                <td>{weekValue}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {[today, week].map(
+          (row, i) =>
+            row.missing > 0 && (
+              <small key={i}>
+                {i ? t("usage.days", weekDays) : t("usage.today")} ·{" "}
+                {t("usage.unreported", row.missing)}
+              </small>
+            ),
+        )}
+      </section>
       {report.history && (
         <AdvisorHistory
           key={state.accountId}
@@ -289,7 +311,7 @@ export function AdvisorLimits({
           disabled={disabled}
         />
       )}
-    </details>
+    </section>
   );
 }
 
@@ -350,7 +372,12 @@ function ReviewForm({
     setSecondaryEffort(policy.secondary?.effort ?? "");
   }
   const minimum = minimumReviews(postReview, onRepeat);
-  const effortChoices = [...new Set([...efforts, ...(policy.effort && policy.effort !== "default" ? [policy.effort] : [])])];
+  const effortChoices = [
+    ...new Set([
+      ...efforts,
+      ...(policy.effort && policy.effort !== "default" ? [policy.effort] : []),
+    ]),
+  ];
   const secondaryChatgpt = chatgptChoices.filter((m) => m.id !== model);
   const secondaryExternal = externalChoices.filter((m) => m.key !== model);
   const secondaryGroups = groupExternal(secondaryExternal);
@@ -369,7 +396,9 @@ function ReviewForm({
     ]),
   ];
   const hasSecondaryChoices =
-    secondaryChatgpt.length > 0 || secondaryExternal.length > 0 || !!secondaryModel;
+    secondaryChatgpt.length > 0 ||
+    secondaryExternal.length > 0 ||
+    !!secondaryModel;
   return (
     <form
       key={lockedKey}
@@ -394,11 +423,7 @@ function ReviewForm({
                 ...(secEffort ? { effort: secEffort } : {}),
               }
             : undefined;
-        if (
-          ask &&
-          secondary &&
-          secondary.model !== policy.secondary?.model
-        ) {
+        if (ask && secondary && secondary.model !== policy.secondary?.model) {
           const ext = externalChoices.find((m) => m.key === secondary.model);
           const confirmed = await ask(
             ext
@@ -425,7 +450,9 @@ function ReviewForm({
               ? { maxWords }
               : {}),
             ...(allMainProviders ? { allMainProviders: true } : {}),
-            ...(policy.toolPatterns ? { toolPatterns: policy.toolPatterns } : {}),
+            ...(policy.toolPatterns
+              ? { toolPatterns: policy.toolPatterns }
+              : {}),
             ...(secondary ? { secondary } : {}),
           }),
         );
@@ -704,11 +731,14 @@ function ReviewForm({
           {t("profiles.save")}
         </button>
       </div>
-      <details className="cg-review-help">
-        <summary>{t("advisor.help")}</summary>
-        <p>{t("advisor.routing")}</p>
-        <p>{t("advisor.rules")}</p>
-      </details>
+      <section className="cg-review-help">
+        <h3>{t("advisor.help")}</h3>
+        <ul>
+          <li>{t("advisor.rules")}</li>
+          <li>{t("advisor.retryHint")}</li>
+          <li>{t("advisor.routing")}</li>
+        </ul>
+      </section>
     </form>
   );
 }

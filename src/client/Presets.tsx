@@ -43,32 +43,42 @@ function PresetRow({
   return (
     <div className="cg-compare">
       <b>{preset.name}</b>
-      {preset.description && <small>{preset.description}</small>}
-      <small>
+      {preset.description && (
+        <small className="cg-secondary">{preset.description}</small>
+      )}
+      <small className="cg-muted">
         {preset.model} · {describe(preset, t)}
       </small>
       <Conflict model={model} saved={preset} t={t} />
       {(!valid || preset.requirements) && (
         <div className="cg-alternatives">
-          {!valid && <small>{t("pick.incompatible")}</small>}
-          <small>{t("pick.alternatives")}</small>
-          {alternatives.map(({ m, a, effortMatch, limitedEvidence }) => (
-            <button
-              key={m.id}
-              disabled={disabled}
-              onClick={() => {
-                choose(m.id);
-                setMode("edit");
-              }}
-            >
-              {m.name} · n={a.n}
-              {effortMatch ? " · " + preset.requirements?.preferredEffort : ""}
-              {limitedEvidence ? " *" : ""}
-            </button>
-          ))}
-          {!alternatives.length && <small>{t("pick.none")}</small>}
+          {!valid && (
+            <small className="cg-alert">{t("pick.incompatible")}</small>
+          )}
+          <small className="cg-muted">{t("pick.alternatives")}</small>
+          {alternatives.length > 0 && (
+            <div className="cg-alt-buttons">
+              {alternatives.map(({ m, a, effortMatch, limitedEvidence }) => (
+                <button
+                  key={m.id}
+                  disabled={disabled}
+                  onClick={() => {
+                    choose(m.id);
+                    setMode("edit");
+                  }}
+                >
+                  {m.name} · n={a.n}
+                  {effortMatch ? " · " + preset.requirements?.preferredEffort : ""}
+                  {limitedEvidence ? " *" : ""}
+                </button>
+              ))}
+            </div>
+          )}
+          {!alternatives.length && (
+            <small className="cg-muted">{t("pick.none")}</small>
+          )}
           {alternatives.some((c) => c.limitedEvidence) && (
-            <small>* {t("pick.caution")}</small>
+            <small className="cg-muted">* {t("pick.caution")}</small>
           )}
         </div>
       )}
@@ -107,6 +117,7 @@ function PresetRow({
         </button>
         <button
           disabled={disabled}
+          className="cg-link"
           onClick={async () => {
             if (await ask(t("presets.confirmDelete")))
               void run("delete-preset", false, preset.model, preset.name);
@@ -242,12 +253,12 @@ export function Presets(props: Props) {
     (p) => !state.models.some((m) => m.id === p.model && fits(m, p)),
   ).length;
   return (
-    <details className="cg-tune">
-      <summary>
+    <section className="cg-tune cg-presets">
+      <h3>
         {t("presets.title")} · {state.presets.length}/{presetLimits.count}
         {affected > 0 && " · " + t("presets.review") + affected}
-      </summary>
-      <p className="cg-muted">{t("presets.warning")}</p>
+      </h3>
+      <p className="cg-secondary">{t("presets.warning")}</p>
       {state.presets.map((p) => (
         <PresetRow
           stats={stats}
@@ -256,6 +267,6 @@ export function Presets(props: Props) {
           {...props}
         />
       ))}
-    </details>
+    </section>
   );
 }

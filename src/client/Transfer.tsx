@@ -29,9 +29,15 @@ type Props = ConnectionState & { account: string };
 export function Transfer(props: Props) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="cg-card cg-transfer">
-      <button aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? "▾" : "▸"} {props.t("transfer.title")}
+    <div className="cg-section cg-transfer">
+      <button
+        type="button"
+        className="cg-disclosure"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+        {props.t("transfer.title")}
       </button>
       {open && <Form {...props} />}
     </div>
@@ -271,7 +277,7 @@ function Form({ account, t, run, disabled, pending }: Props) {
           </>
         )}
         {preview && (
-          <div className="cg-card" aria-live="polite">
+          <div className="cg-section" aria-live="polite">
             <strong>
               {preview.undo
                 ? t("transfer.undo")

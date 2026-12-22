@@ -178,7 +178,7 @@ try {
   await visible("work");
   const guide = page.locator(".cg-steps");
   await guide.getByText("ChatGPT 연결 가이드").waitFor();
-  assert.ok(await guide.evaluate((el) => el.open));
+  await guide.locator("li").first().waitFor();
   if (process.env.SETUP_PREVIEW)
     await guide.screenshot({ path: resolve(process.env.SETUP_PREVIEW) });
   await click("로그인으로 이동");
@@ -196,7 +196,7 @@ try {
   await page.bringToFront();
   await visible("승인 대기 중");
   const help = page.locator(".cg-consent");
-  await help.locator("summary").click();
+  await help.getByRole("heading").waitFor();
   await help.getByText(/데이터 보관 위치 제한/).waitFor();
   assert.match(
     await help.locator("a").first().getAttribute("href"),
@@ -229,7 +229,7 @@ try {
   await page.bringToFront();
   await visible("PLAN_RESIDENCY_RESTRICTED");
   await guide.getByText("플랜 공유 — 승인되지 않음").waitFor();
-  assert.ok(await help.evaluate((el) => el.open));
+  await help.getByText(/데이터 보관 위치 제한/).waitFor();
   assert.equal(await store.read(), null);
   console.log("Workspace restriction and pending help verified");
   await page.setViewportSize({ width: 390, height: 844 });
@@ -289,8 +289,7 @@ try {
   });
   await click("Refresh status");
   await visible("Connected");
-  assert.equal(await guide.evaluate((el) => el.open), false);
-  await guide.locator("summary").click();
+  assert.equal(await guide.locator("summary").count(), 0);
   await guide.getByText("Plan sharing — Approved").waitFor();
   await guide.getByText("Response check — Not tested").waitFor();
   await guide.getByText("Test tool call — Not tested").waitFor();
@@ -298,7 +297,6 @@ try {
   await page.locator("button[data-step=test]:focus").waitFor();
   assert.equal(await page.locator("button[data-step=test]:focus").count(), 1);
   await openTab(0);
-  await guide.locator("summary").click();
   const stale = await page.evaluate(async () => {
     const r = await fetch("./chatgpt-connect/settings", {
       method: "POST",
@@ -442,13 +440,10 @@ try {
   );
   assert.equal(preferences(dir).advisor("work").model, "gpt-6.3-sol");
   const limits = page.locator(".cg-advisor");
-  if (!(await limits.evaluate((node) => node.open)))
-    await limits.locator(":scope > summary").click();
+  await limits.locator(".cg-review-stats table").waitFor();
   const reviewHelp = limits.locator(".cg-review-help");
-  assert.ok(!(await reviewHelp.evaluate((node) => node.open)));
-  await reviewHelp.locator("summary").click();
+  await reviewHelp.getByRole("heading").waitFor();
   await reviewHelp.getByText(/advise architect/).waitFor();
-  await reviewHelp.locator("summary").click();
   const attempts = limits.getByLabel("Attempts per turn");
   const after = limits.getByLabel("Review changes before finishing");
   const repeat = limits.getByLabel("Ask after two matching failures");
@@ -474,7 +469,7 @@ try {
   await preset.selectOption("architect");
   await limits.locator('select[name="failure"]').selectOption("solo");
   await limits.getByRole("button", { name: "Save" }).click();
-  await limits.locator("summary").filter({ hasText: "/ 5" }).waitFor();
+  await limits.locator(":scope > h3").filter({ hasText: "/ 5" }).waitFor();
   assert.deepEqual(preferences(dir).advisorReport("work").policy, {
     turn: 3,
     postReview: true,
@@ -496,14 +491,14 @@ try {
   reviews.finishReview("work", ticket, { success: true, elapsed: 27 });
   reviews.assessReview("work", choice.model, ticket, "partial", "agent");
   const history = limits.locator(".cg-history");
-  await history.locator(":scope > summary").filter({ hasText: "1/1" }).click();
+  await history.locator(":scope > h3").filter({ hasText: "1/1" }).waitFor();
   await history
     .getByText("DeepSeek · Partly applied", { exact: true })
     .waitFor();
   const assessment = history.getByLabel("Your assessment");
   await assessment.selectOption("declined");
   await history
-    .locator(":scope > summary")
+    .locator(":scope > h3")
     .filter({ hasText: "0/1" })
     .waitFor();
   assert.equal(
@@ -513,20 +508,20 @@ try {
   const filter = history.getByLabel("Latest 30 in 30 days");
   await filter.selectOption("diagnosis");
   await history
-    .locator(":scope > summary")
+    .locator(":scope > h3")
     .filter({ hasText: "0/0" })
     .waitFor();
   await filter.selectOption("plan");
   await assessment.selectOption("");
   await history
-    .locator(":scope > summary")
+    .locator(":scope > h3")
     .filter({ hasText: "1/1" })
     .waitFor();
   assert.equal(
     reviews.advisorReport("work").history.recent[0].correction,
     null,
   );
-  await history.locator(":scope > summary").click();
+  assert.equal(await history.locator("summary").count(), 0);
   await advisor.selectOption("");
   await page.waitForFunction(
     () =>
@@ -551,7 +546,7 @@ try {
     .getByRole("combobox", { name: "Priority", exact: true })
     .selectOption("success");
   await row.getByRole("button", { name: "Save preset" }).click();
-  await page.getByText(/Task presets/).click();
+  await page.getByText(/Task presets/).waitFor();
   await visible("분석");
   await visible("Review settings");
   await click("Edit preset");
@@ -800,7 +795,10 @@ try {
   console.log(
     "Account addition cancellation, alias, profile switches and favorites passed",
   );
+  assert.equal(detailReads, 0);
   await openTab(3);
+  await page.locator(".cg-usage .cg-metrics, .cg-usage .cg-tune form").first().waitFor();
+  assert.ok(detailReads > 0);
   await click("Run diagnostics");
   await visible("Copy diagnostics");
   assert.equal(await page.locator(".cg-check .cg-good").count(), 6);
@@ -830,7 +828,7 @@ try {
     ["verified", "experimental"].includes(JSON.parse(report).harness.status),
   );
   await openTab(1);
-  await page.getByText(/Model filters/).click();
+  await page.getByText(/Model filters/).waitFor();
   await click("Images only");
   assert.equal(await page.locator(".cg-list b").count(), 1);
   await click("Clear filters");
@@ -850,18 +848,15 @@ try {
   await confirmModal(true);
   await visible("Response verified");
   const picker = page.locator(".cg-pick").first();
-  await picker.locator("summary").click();
   await picker.getByText("No matching candidates.").waitFor();
   await picker.getByLabel("Task goal").selectOption("image");
   await picker.locator("b").filter({ hasText: "GPT-6.3 Sol" }).waitFor();
   assert.equal(await picker.locator(".cg-candidate").count(), 1);
-  await picker.locator("summary").click();
   console.log(
     "Preset requirements, alternatives and local model suggestions passed",
   );
   await visible("Recent");
   const matrix = page.locator(".cg-capabilities").first();
-  await matrix.locator("summary").click();
   await matrix.getByText("Maximum requests: 0").waitFor();
   const sol = matrix.locator("tbody tr").filter({ hasText: "gpt-6.3-sol" });
   await sol.getByText("Passed", { exact: true }).waitFor();
@@ -876,19 +871,15 @@ try {
   await runBatch.click();
   await confirmModal(false);
   assert.equal(external.usage("work").totals.requests, 1);
-  await matrix.locator("summary").click();
   await openTab(3);
   const usage = page.locator(".cg-usage").first();
   assert.ok(summaries > 0);
-  assert.equal(detailReads, 0);
-  await usage.getByText("Local usage", { exact: true }).click();
+  await usage.getByText("Local usage", { exact: true }).waitFor();
   await usage
     .locator(".cg-metrics")
     .getByText("1,350", { exact: true })
     .waitFor();
-  await usage.locator(".cg-breakdown summary").click();
   await usage.getByText(/Connection checks ·/).waitFor();
-  await usage.locator(".cg-breakdown summary").click();
   await visible("75%");
   await usage.getByText("Avg first event", { exact: true }).waitFor();
   await usage.getByText("Avg first text", { exact: true }).waitFor();
@@ -911,7 +902,7 @@ try {
   assert.equal(selected.model.model, "gpt-6.3-sol");
   assert.equal(selected.model.latency.text.n, 1);
   assert.equal(selected.daily, undefined);
-  await usage.getByText("Local budgets", { exact: true }).click();
+  await usage.getByText("Local budgets", { exact: true }).waitFor();
   await usage.getByRole("spinbutton", { name: "Daily requests" }).fill("1");
   const budgetRevision = external.revision("work") + 1;
   const budgetSaved = page.waitForResponse(
@@ -944,7 +935,7 @@ try {
     .locator(".cg-days progress")
     .nth(29)
     .waitFor({ state: "attached" });
-  await usage.getByText("Daily tokens", { exact: true }).click();
+  await usage.getByText("Daily tokens", { exact: true }).waitFor();
   await page.waitForFunction(
     () => document.querySelectorAll(".cg-days progress").length === 30,
   );
@@ -988,7 +979,7 @@ try {
   await visible("이 기간의 요청이 없어요.");
   console.log("Local usage, date range, token totals and deletion passed");
   await openTab(1);
-  const details = page.locator(".cg-card.cg-probes");
+  const details = page.locator(".cg-section.cg-probes");
   await details.getByText(/응답 · 통과/).waitFor();
   await details.getByText(/도구 · 미검사/).waitFor();
   await click("도구 호출 검사");
@@ -1002,13 +993,10 @@ try {
   if (process.env.PROBE_PREVIEW)
     await details.screenshot({ path: resolve(process.env.PROBE_PREVIEW) });
   await openTab(0);
-  await guide
-    .locator("summary")
-    .getByText(/응답 확인 통과 · 도구 통과/)
-    .waitFor();
+  await guide.getByText("응답 확인 — 통과", { exact: true }).waitFor();
+  await guide.getByText("도구 호출 검사 — 통과", { exact: true }).waitFor();
   console.log("Web tool round trip and request accounting passed");
   await openTab(1);
-  await matrix.locator("summary").click();
   await matrix
     .locator("tbody tr")
     .filter({ hasText: "gpt-6.3-sol" })
@@ -1062,7 +1050,6 @@ try {
   await confirmModal(true);
   await matrix.getByRole("status").filter({ hasText: "1/1" }).waitFor();
   assert.equal(external.usage("work").totals.requests, 4);
-  await matrix.locator("summary").click();
   console.log("Batch cost, skip, confirmation, recheck and accounting passed");
   external.configure("work", "gpt-6.3-sol", {
     context: 900000,
@@ -1072,7 +1059,7 @@ try {
   await review.waitFor({ timeout: 5000 });
   await details.getByText(/도구 · 미검사/).waitFor();
   await details.getByText(/응답 · 미검사/).waitFor();
-  await review.click();
+  assert.equal(await matrix.locator("summary").count(), 0);
   await page.getByText(/컨텍스트 한도 변경/).waitFor();
   await click("호환되는 값만 유지");
   await confirmModal(true);

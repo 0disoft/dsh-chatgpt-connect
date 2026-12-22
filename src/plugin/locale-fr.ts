@@ -60,7 +60,8 @@ export default {
   "advisor.failure": "En cas d’échec ou de limite",
   "advisor.block": "Arrêter la tâche",
   "advisor.solo": "Continuer avec le modèle principal seul",
-  "advisor.rules": "Les jetons en entrée et en sortie sont additionnés. La dernière demande peut dépasser le plafond et bloquer les suivantes. Après un échec, vous pouvez soumettre un plan corrigé s’il reste des tentatives.",
+  "advisor.rules": "Les jetons en entrée et en sortie sont additionnés. La dernière demande peut dépasser le plafond et bloquer les suivantes.",
+  "advisor.retryHint": "Après un échec, vous pouvez soumettre un plan corrigé s’il reste des tentatives.",
 
   "advisor.setupMenu": "Connectez-vous et ajoutez un conseiller aux favoris dans Paramètres → ChatGPT.",
   "advisor.selectMain": "Choisissez DeepSeek comme modèle principal pour recevoir des conseils.",
