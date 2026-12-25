@@ -258,6 +258,8 @@ export function mount(
             prefs,
             revisions,
           );
+          if (live && data && typeof data === "object" && "report" in data && data.report)
+            data.report.reviewTrace = live.diagnostics();
           if (!res.destroyed) res.end(JSON.stringify(data));
         } catch (e) {
           const code = publicCode(e);

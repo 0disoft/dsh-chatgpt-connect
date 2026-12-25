@@ -1,5 +1,11 @@
 import type { Stage } from "./advisor-followup.ts";
 
+export type ReviewTrace = {
+  exposed: boolean;
+  mode?: "Native" | "PTC";
+  step: "unknown" | "entered" | "failed" | "received" | "delivered";
+};
+
 export type LiveReview = {
   turn: number;
   stage: Stage | "consultation";
@@ -9,8 +15,26 @@ export type LiveReview = {
   feedback: { model: string; text: string; stage: Stage | "consultation" }[];
 };
 
+export function reviewStatus(review: LiveReview): LiveReview["status"] {
+  if ((review.status === "complete" || review.status === "partial") &&
+      !review.feedback.some(f => f.stage === review.stage && f.text.trim()))
+    return "missed";
+  return review.status;
+}
+
 // One active turn per session. Never write plans or feedback to preferences.
 export class AdvisorLive {
+  private latest?: { trace: ReviewTrace; expires: number };
+
+  observe(trace: ReviewTrace) {
+    this.latest = { trace, expires: Date.now() + 30 * 60_000 };
+  }
+
+  diagnostics() {
+    if (this.latest && this.latest.expires > Date.now())
+      return { ...this.latest.trace };
+  }
+
   private sequence = 0;
   private watchers = new Map<string, Set<() => void>>();
   private entries = new Map<
@@ -68,6 +92,7 @@ export class AdvisorLive {
     if (previous && previous.turn > update.turn) return;
     const value = {
       ...update,
+      status: reviewStatus(update),
       feedback: [
         ...(previous?.turn === update.turn ? previous.feedback : []),
         ...update.feedback,
@@ -88,6 +113,7 @@ export class AdvisorLive {
   }
 
   close() {
+    this.latest = undefined;
     for (const session of this.entries.keys()) this.clear(session);
     for (const session of this.watchers.keys()) this.clear(session);
   }

@@ -4,7 +4,7 @@ Connect a ChatGPT account to [DeepSeek Harness](https://github.com/deepseek-ai/d
 
 [한국어](docs/ko.md) · [简体中文](docs/zh-Hans.md) · [हिन्दी](docs/hi.md) · [Español](docs/es.md) · [Français](docs/fr.md) · [Compatibility](docs/compatibility.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-Current release: `v0.46.4` (`@0disoft/dsh-chatgpt-connect`, MIT). Not affiliated with OpenAI or DeepSeek.
+Current release: `v0.47.0` (`@0disoft/dsh-chatgpt-connect`, MIT). Not affiliated with OpenAI or DeepSeek.
 
 ## Features
 
@@ -60,14 +60,14 @@ Linux:
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.46.4.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.47.0.tgz"
 ```
 
 Windows (PowerShell):
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.46.4.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.46.4.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.47.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.47.0.tgz"
 ```
 
 ### Quick start
@@ -133,6 +133,10 @@ Advisor Mode lets a main agent request read-only engineering reviews before plan
 1. Select a main model in chat (by default, the built-in DeepSeek Account or official API routes; optional `allMainProviders` setting allows other providers).
 2. Star reviewer model(s) in **Settings → ChatGPT** (or pick an external Harness provider model if configured).
 3. Enable **Advisor Mode** from the composer model menu or **Settings → ChatGPT → Advisor Mode**.
+
+For a Command Code main model, enable other main providers in review settings. Self-review is blocked when both provider and model ID match. The menu checks eligibility without inference and defers missing selection details to runtime.
+
+Run diagnostics to see the latest observed review stage within 30 minutes. If no invocation was observed, inspect the Harness execution trace. The temporary file check runs in the plugin process and cannot establish PTC worker health.
 
 **Behavior**
 
@@ -252,7 +256,7 @@ For an isolated offline mock profile:
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.46.4.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.47.0.tgz"
 ```
 
 Add the override below to `$DSH_HOME/profiles/demo/cordis.patch.yml` to expose `chatgpt-connect-mock`:

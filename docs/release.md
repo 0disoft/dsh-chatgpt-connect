@@ -12,15 +12,15 @@ Keep the full Git history. Install the exact Harness CLI and pnpm, use an unlock
 npm ci --ignore-scripts
 TEST_KEYRING=1 npm run verify:release
 TEST_KEYRING=1 npm run upgrades
-npm run release:check -- v0.46.4
-npm run release:check -- v0.46.4 --verify
+npm run release:check -- v0.47.0
+npm run release:check -- v0.47.0 --verify
 node scripts/market.mjs --candidate
 ```
 
 Review the allowlist, lockfile, git diff and release notes. Commit source and generated dist together. The release tag must point at this source commit. A separate local index commit is optional. To prepare it, run the following from the clean source commit.
 
 ```sh
-npm run release:check -- v0.46.4 --stage
+npm run release:check -- v0.47.0 --stage
 node scripts/market.mjs --head
 git diff -- market/index.json
 ```
@@ -52,3 +52,7 @@ Run `npm run benchmark` on an idle machine. The history P95 uses 20 serializatio
 Both delivery jobs compare the exact tag commit, two release asset names, GitHub SHA-256 digests, checksum file and a freshly packed archive. The release job reads the index from the fetched main commit, returns to the tag and installs both the archive and the pinned Git target in separate profiles. It compares installed runtime files against the tagged tree. A failure after publication requires investigating the existing tag and assets before resuming. The npm job also checks the pin on main before publication.
 
 For a local rehearsal, run `node scripts/delivery-test.mjs` after generating SHA256SUMS. At the source commit with its index staged, run `node scripts/install-check.mjs . "$(node scripts/market.mjs --head)" --local`. This uses the local Git repository as the transport. It leaves the actual GitHub transport for the release job. The npm job checks registry integrity against the published archive.
+
+### Usage baseline for 0.47.0
+
+On Ubuntu 26.04.1 x64 and Node 26.15.1, the local run of `node scripts/usage-benchmark.mjs` measured 35.09 ms for summary and 67.83 ms for detail (median of 31 samples after five warmups). The fixture uses an isolated migrated SQLite database, 15,000 attempts over 30 days, 100 models and two advisor slots. A concurrent build caused substantial variation in an earlier run. Treat these figures as a local reference and repeat on an idle machine before drawing performance conclusions.

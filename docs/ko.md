@@ -4,7 +4,7 @@
 
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)(DSH)에 프로필별 ChatGPT 계정을 연결하는 플러그인입니다. 브라우저 OAuth 로그인, 모델 자동 탐색, 스트리밍 응답, 도구 호출, 이미지 첨부, 선택형 Advisor 모드를 제공합니다.
 
-현재 릴리스: `v0.46.4` (`@0disoft/dsh-chatgpt-connect`, MIT). OpenAI 및 DeepSeek과 무관한 독립 프로젝트입니다.
+현재 릴리스: `v0.47.0` (`@0disoft/dsh-chatgpt-connect`, MIT). OpenAI 및 DeepSeek과 무관한 독립 프로젝트입니다.
 
 ## 주요 기능
 
@@ -60,14 +60,14 @@ Linux:
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.46.4.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.47.0.tgz"
 ```
 
 Windows(PowerShell):
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.46.4.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.46.4.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.47.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.47.0.tgz"
 ```
 
 ### 빠른 시작
@@ -133,6 +133,10 @@ dsh plugin --profile web remove @0disoft/dsh-chatgpt-connect
 1. 채팅에서 메인 모델을 선택합니다(기본값은 내장 DeepSeek 계정·공식 API 경로이며, `allMainProviders` 옵션으로 다른 공급자도 허용 가능).
 2. **설정 → ChatGPT**에서 조언자 모델에 별표를 표시합니다(외부 Harness 공급자 모델도 선택 가능).
 3. 입력창 모델 메뉴 또는 **설정 → ChatGPT → 어드바이저 모드**에서 활성화합니다.
+
+Command Code의 DeepSeek을 메인으로 쓰려면 **DeepSeek 외 메인 모델에서도 사용**을 켜세요. 공급자와 모델 ID가 모두 같으면 자기 검토를 막습니다. **실행 시 확인**은 하네스에서 모델 정보를 아직 받지 못했다는 뜻입니다. 메뉴 확인에는 자문 요청을 보내지 않습니다.
+
+**사용량 · 진단 → 진단 실행**에서 최근 30분 이내의 마지막 자문 단계를 확인할 수 있습니다. 호출 진입이 확인되지 않으면 하네스 실행 기록을 먼저 확인하세요. 임시 파일 검사는 플러그인 프로세스에서만 실행하며 PTC 작업자의 성공 여부를 보장하지 않습니다.
 
 **동작 방식**
 
@@ -252,7 +256,7 @@ npm run verify        # check + test + inspect:dsh + 임시 프로필 스모크 
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.46.4.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.47.0.tgz"
 ```
 
 `$DSH_HOME/profiles/demo/cordis.patch.yml`에 아래 항목을 추가하면 `chatgpt-connect-mock` 모델이 활성화됩니다.

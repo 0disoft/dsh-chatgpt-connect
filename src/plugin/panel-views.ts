@@ -58,6 +58,7 @@ export function panelViews(
       if (!choice) return;
       if (!choice.provider || choice.provider === route) {
         if (authScope && choice.scope === authScope) base.advisor = choice.model;
+        else base.advisorReconnect = true;
       } else if (choice.scope === "host:" + choice.provider) {
         base.advisor = formatAdvisorKey(choice.model, choice.provider);
       }

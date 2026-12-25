@@ -1,3 +1,4 @@
+import { reviewStatus } from "../plugin/advisor-live.ts";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { LiveReview } from "../plugin/advisor-live.ts";
 import { settingsFetch } from "./requests.ts";
@@ -135,7 +136,7 @@ function LiveDock({ sessionId, host, useSession }: Props) {
   const status =
     !running && (review.status === "pending" || review.status === "reviewing")
       ? "missed"
-      : review.status;
+      : reviewStatus(review);
   const expanded = expandedTurn === review.turn;
   return (
     <div className="cg-dock-seat">

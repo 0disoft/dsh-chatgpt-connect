@@ -36,6 +36,14 @@ export function Feedback({
     </div>
   );
 }
+const traceLabels = {
+  unknown: "trace.unknown",
+  entered: "trace.entered",
+  failed: "trace.failed",
+  received: "trace.received",
+  delivered: "trace.delivered",
+} as const;
+
 export function Diagnostics({
   t,
   disabled,
@@ -94,6 +102,21 @@ export function Diagnostics({
               )}
             </div>
           )}
+          {report.temporaryStorage !== undefined && (
+            <p
+              className={report.temporaryStorage ? "cg-secondary" : "cg-alert"}
+            >
+              {t(report.temporaryStorage ? "trace.tempOk" : "trace.tempFail")}
+            </p>
+          )}
+          <div className="cg-review-trace">
+            <strong>{t("trace.title")}</strong>
+            <p>
+              {report.reviewTrace?.mode && report.reviewTrace.mode + " · "}
+              {report.reviewTrace?.exposed && t("trace.exposed") + " · "}
+              {t(traceLabels[report.reviewTrace?.step ?? "unknown"])}
+            </p>
+          </div>
           <div className="cg-diag-list">
             {(Object.keys(labels) as (keyof Checks)[]).map((key) => (
               <div key={key} className="cg-row cg-check">

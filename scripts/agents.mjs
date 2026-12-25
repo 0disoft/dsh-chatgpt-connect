@@ -221,6 +221,13 @@ export async function advisorProbe(ctx, ptc, setLimits) {
   const { decode } =
     await import("./node_modules/@0disoft/dsh-chatgpt-connect/dist/stream.js");
   const { existsSync } = await import("node:fs");
+  const { AdvisorLive } = await import("./node_modules/@0disoft/dsh-chatgpt-connect/dist/advisor-live.js");
+  const observe = AdvisorLive.prototype.observe;
+  let live;
+  AdvisorLive.prototype.observe = function(trace) {
+    live = this;
+    return observe.call(this, trace);
+  };
   const provider = ptc ? "deepseek-account" : "deepseek-official",
     model = "deepseek-v4.1-flash";
   const cwd = resolve(process.cwd(), "advisor-" + randomUUID());
@@ -340,6 +347,9 @@ export async function advisorProbe(ctx, ptc, setLimits) {
     assert.match(observations[0] ?? "", /Advisor Mode/);
     assert.match(observations[1] ?? "", /request_advice/);
     assert.match(observations[2] ?? "", /REVIEW_FIXTURE_OK/);
+    assert.deepEqual(live?.diagnostics(), {
+      exposed: true, mode: ptc ? "PTC" : "Native", step: "delivered",
+    });
     assert.equal(readFileSync(resolve(cwd, file_path), "utf8"), "reviewed");
     handle.agent.followup({
       id: randomUUID(),
@@ -414,6 +424,7 @@ export async function advisorProbe(ctx, ptc, setLimits) {
     assert.match(observations[40], /DESIGN_REVIEW_OK/);
     console.log("PASS advisor");
   } finally {
+    AdvisorLive.prototype.observe = observe;
     await handle.dispose();
   }
 }

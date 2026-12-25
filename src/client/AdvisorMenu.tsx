@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { advisorMainProvider, type View } from "../plugin/contract.ts";
+import { menuRoute } from "./advisor-route.ts";
+import type { View } from "../plugin/contract.ts";
 import { hints, publicCode } from "../plugin/errors.ts";
 import { useLanguage, type HostLocale } from "./useLanguage.ts";
 import { send } from "./usePanelActions.ts";
@@ -13,7 +14,7 @@ type Props = {
   reportFailure: (message: string) => void;
   useProjection: (
     key: "modelSelection",
-  ) => { next: { provider: string } | null } | undefined;
+  ) => { next: { provider: string; model?: string } | null } | undefined;
   useSession: (
     selector: (session: { subagent: unknown }) => boolean,
   ) => boolean;
@@ -23,7 +24,7 @@ export function AdvisorMenu(props: Props) {
   const child = props.useSession((s) => s.subagent != null);
   const selection = props.useProjection("modelSelection");
   if (child) return null;
-  return <Menu {...props} provider={selection?.next?.provider} />;
+  return <Menu {...props} provider={selection?.next?.provider} model={selection?.next?.model} />;
 }
 
 function Menu({
@@ -31,7 +32,8 @@ function Menu({
   locked,
   reportFailure,
   provider,
-}: Props & { provider?: string }) {
+  model,
+}: Props & { provider?: string; model?: string }) {
   useStylesheet("advisor-menu", styles);
   const { t } = useLanguage(host);
   const [view, setView] = useState<View>();
@@ -163,8 +165,9 @@ function Menu({
     : undefined;
   const trigger = view?.advisorReport?.policy.trigger ?? "always";
   const allowAllMain = !!view?.advisorReport?.policy.allMainProviders;
-  const inactive =
-    provider !== undefined && !advisorMainProvider(provider, allowAllMain);
+  const { route, hint } = menuRoute(
+    { provider, model }, allowAllMain, current, !!reviewer, !!view?.advisorReconnect,
+  );
   const problem =
     error || (view?.error && t(hints[publicCode(Error(view.error))]));
   const ready =
@@ -177,12 +180,11 @@ function Menu({
     problem ||
     (!view || saving
       ? t("usage.loading")
+      : hint ? t(hint)
       : !choices.length && !current
         ? t("advisor.setupMenu")
-        : inactive
-          ? t("advisor.selectMain")
-          : current && provider
-            ? t("advisor.sharedMenu") +
+        : current && provider
+            ? provider + " / " + model + " · " + t("advisor.sharedMenu") +
               " · " +
               t(`advisor.${trigger}`) +
               (secondaryKey ? " · " + t("advisor.dualBadge") : "")
@@ -244,7 +246,7 @@ function Menu({
         <span>{t("advisor.title")}</span>
         <span
           className="cg-advisor-value"
-          data-on={!!provider && !inactive && !!reviewer}
+          data-on={route === "eligible" && !hint && !!reviewer && !problem && !saving}
         >
           {view &&
             !problem &&

@@ -187,6 +187,8 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences(), 
                         ? parseJsonRequest(await readJsonBody(req), binding.accountId, headerAction)
                         : parseRequest(req.headers, binding.accountId);
                     const data = await dispatch(command, signal, ui, binding.accountId, prefs, revisions);
+                    if (live && data && typeof data === "object" && "report" in data && data.report)
+                        data.report.reviewTrace = live.diagnostics();
                     if (!res.destroyed)
                         res.end(JSON.stringify(data));
                 }

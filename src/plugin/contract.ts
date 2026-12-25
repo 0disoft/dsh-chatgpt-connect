@@ -36,6 +36,24 @@ export function parseAdvisorKey(ref: string) {
   return { provider: "chatgpt-connect", model: ref };
 }
 
+export function advisorRoute(
+  main: { provider?: string; model?: string },
+  delegated: boolean,
+  allowAll: boolean,
+  advisorKey?: string,
+) {
+  if (delegated) return "child";
+  if (!main.provider) return "unknown";
+  if (!advisorMainProvider(main.provider, allowAll)) return "restricted";
+  if (!main.model) return "unknown";
+  if (advisorKey) {
+    const advisor = parseAdvisorKey(advisorKey);
+    if (advisor.provider === main.provider && advisor.model === main.model)
+      return "same";
+  }
+  return "eligible";
+}
+
 export const advisorLimits = {
   maxPerTurn: 3,
   calls: { min: 0, max: 10_000 },
@@ -73,6 +91,7 @@ export interface View {
   changes?: import("./operations.ts").Changes;
   accountId?: string;
   advisor?: string;
+  advisorReconnect?: boolean;
   externalAdvisors?: ExternalAdvisor[];
   advisorReport?: ReturnType<import("./preferences.ts").Store["advisorReport"]>;
   prefs?: Preferences;

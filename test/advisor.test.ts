@@ -1,8 +1,10 @@
+import { advisorRoute } from "../src/plugin/contract.ts";
+import { checkTemporaryStorage } from "../src/plugin/doctor.ts";
 import { AdvisorLive } from "../src/plugin/advisor-live.ts";
 import { createUserMessage } from "@deepseek-ai/dsh-llm";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,7 +61,12 @@ test("advisor consent requires a favorite, survives restart and is removed on un
   assert.equal(prefs.advisor("work"), undefined);
 });
 test("only a primary DeepSeek agent with matching login and opt-in receives request_advice", async (t) => {
-  const { prefs, catalog } = fixture(t);
+  const { prefs } = fixture(t);
+  let signedIn = true;
+  const catalog = new Catalog(
+    async () => signedIn ? { scope: "login", access: "fixture" } : null,
+    async () => { throw Error("Preflight must not contact the model service"); },
+  );
   let conditions: Parameters<AdvisorHost["tools"]["register"]>[1] | undefined;
   const registered: string[] = [];
   registerAdvisor(
@@ -95,6 +102,13 @@ test("only a primary DeepSeek agent with matching login and opt-in receives requ
   assert.equal(await check("deepseek-account", 1), false);
   assert.equal(await check("chatgpt-connect"), false);
   assert.equal(await check("openai-codex"), false);
+  assert.equal(await check("commandcode"), false);
+  prefs.advisorPolicy("work", "astra", JSON.stringify({ ...limits, allMainProviders: true }));
+  assert.equal(await check("commandcode"), true);
+  assert.equal(await check("commandcode", 1), false);
+  signedIn = false;
+  assert.equal(await check("commandcode"), false);
+  assert.equal(prefs.advisorReport("work").today.calls, 0);
   prefs.setAdvisor("work");
   assert.equal(await check(), false);
 });
@@ -444,7 +458,7 @@ test("smart review re-evaluates new user instructions within a skipped turn", as
 });
 
 test("cancelling a nested PTC review preserves the next-step policy and charges one attempt", async (t) => {
-  const { prefs, agent, signal, modelSelection, enter, permission, advice } =
+  const { prefs, agent, signal, modelSelection, enter, permission, advice, live } =
     advisorHooks(t);
   const message = createUserMessage({
     source: { kind: "user" },
@@ -472,6 +486,7 @@ test("cancelling a nested PTC review preserves the next-step policy and charges 
     );
     run.abort(Error("run_code settled"));
     await assert.rejects(pending, /run_code settled/);
+    assert.deepEqual(live.diagnostics(), { exposed: false, mode: "PTC", step: "failed" });
     assert.equal(await permission("write"), "deny");
     const next = await step(2);
     assert.ok(next.kind === "enter" && next.messages.length === 1);
@@ -1410,12 +1425,15 @@ test("dual advisor runs primary and secondary in parallel, scores each independe
   const startText = await enter(1, "Refactor authentication");
   assert.match(startText, /Dual advisor mode is active/);
   assert.equal(live.read("dual")?.status, "pending");
+  assert.deepEqual(live.diagnostics(), { exposed: false, step: "unknown" });
   const reviewPromise = advice.execute(
     { plan: "Dual plan A" },
     { agent, signal, name: advice.name },
   );
   assert.equal(live.read("dual")?.status, "reviewing");
+  assert.equal(live.diagnostics()?.step, "entered");
   const ack = await reviewPromise;
+  assert.deepEqual(live.diagnostics(), { exposed: false, mode: "Native", step: "received" });
   assert.match(ack, /Dual review received/);
   assert.equal(live.read("dual")?.status, "complete");
   assert.deepEqual(live.read("dual")?.feedback.map(f => f.text), [
@@ -1425,6 +1443,7 @@ test("dual advisor runs primary and secondary in parallel, scores each independe
   assert.equal(secondaryCalls, 1);
   assert.match(lastSecondarySystem, /Challenge the strongest assumptions/);
   const body = await enter(1, "next");
+  assert.equal(live.diagnostics()?.step, "delivered");
   assert.match(body, /\[Advisor A — astra · architect\]/);
   assert.match(body, /Primary architecture note\./);
   assert.match(body, /\[Advisor B — google::gemini-2.5-pro · devil\]/);
@@ -1595,4 +1614,34 @@ test("design research is allowed but the turn cannot silently finish without a r
   assert.equal(live.read("session-a")?.status, "missed");
   await begin(3, "hello");
   assert.equal(live.read("session-a"), undefined);
+});
+
+test("advisor preflight compares qualified IDs without model requests", () => {
+  const main = { provider: "commandcode", model: "deepseek/deepseek-v4.1-flash" };
+  const key = "gpt-6.3-astra";
+  assert.equal(advisorRoute(main, false, false, key), "restricted");
+  assert.equal(advisorRoute(main, false, true, key), "eligible");
+  assert.equal(advisorRoute(main, true, true, key), "child");
+  assert.equal(advisorRoute({provider: main.provider}, false, true, key), "unknown");
+  assert.equal(advisorRoute(main, false, true, "commandcode::" + main.model), "same");
+  assert.equal(advisorRoute(main, false, true, main.model), "eligible");
+  assert.equal(advisorRoute({provider: "chatgpt-connect", model: key}, false, true, key), "same");
+});
+
+test("previous feedback cannot complete an empty stage", (t) => {
+  const live = new AdvisorLive();
+  t.after(() => live.close());
+  const update = { turn: 1, stage: "plan", model: "astra", status: "complete" } as const;
+  live.publish("s", { ...update, feedback: [{ ...update, text: "review" }] });
+  live.publish("s", { ...update, feedback: [] });
+  assert.equal(live.read("s")?.status, "missed");
+  assert.equal(live.read("s")?.feedback.length, 1);
+});
+
+test("temporary storage check removes its probe and reports unavailable roots", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "cgpc-storage-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  assert.equal(await checkTemporaryStorage(dir), true);
+  assert.equal(await checkTemporaryStorage(join(dir, "missing")), false);
+  assert.deepEqual(readdirSync(dir), []);
 });

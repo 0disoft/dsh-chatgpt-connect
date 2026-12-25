@@ -1,7 +1,7 @@
-import type { AdvisorLive, LiveReview } from "./advisor-live.ts";
+import type { AdvisorLive, LiveReview, ReviewTrace } from "./advisor-live.ts";
 import {
   advisorLimits,
-  advisorMainProvider,
+  advisorRoute,
   formatAdvisorKey,
   parseAdvisorKey,
   type ExternalAdvisor,
@@ -172,6 +172,7 @@ export interface AdvisorHost {
 }
 type Choice = { model: string; scope: string; provider?: string };
 type Review = Choice & {
+  trace?: ReviewTrace;
   turn: number;
   main: string;
   mainProvider: string;
@@ -206,16 +207,11 @@ function eligibleMain(
   policy: Pick<Policy, "allMainProviders">,
   choice?: Choice,
 ) {
-  if (agent.session.header.delegationDepth) return false;
-  if (!advisorMainProvider(modelSelection.provider, policy.allMainProviders))
-    return false;
-  if (
-    choice &&
-    (choice.provider ?? provider) === modelSelection.provider &&
-    choice.model === modelSelection.model
-  )
-    return false;
-  return true;
+  return advisorRoute(
+    modelSelection, !!agent.session.header.delegationDepth,
+    !!policy.allMainProviders,
+    choice && formatAdvisorKey(choice.model, choice.provider),
+  ) === "eligible";
 }
 function resolveEffort(
   efforts: readonly { id: ReasoningEffortId }[] | undefined,
@@ -464,8 +460,23 @@ export function registerAdvisor(
   llm?: AdvisorLlm,
   live?: AdvisorLive,
 ) {
+  const exposed = new WeakSet<Agent["session"]>();
+  const waiting = new WeakMap<Agent["session"], ReviewTrace>();
+  function exposure(session: Agent["session"]) {
+    const trace = waiting.get(session);
+    if (trace) trace.exposed = true;
+    else exposed.add(session);
+    return true;
+  }
   function publish(state: Review, status: LiveReview["status"], feedback: {model: string; text: string}[] = []) {
-    if (!state.sessionId || !live) return;
+    if (!live) return;
+    if (status === "pending") {
+      if (!state.trace || state.trace.step !== "unknown")
+        state.trace = { exposed: state.trace?.exposed ?? false, step: "unknown" };
+      live.observe(state.trace);
+    }
+    if (state.trace?.step === "entered" && status === "failed") state.trace.step = "failed";
+    if (!state.sessionId) return;
     const stage = state.manual ? "consultation" : state.stage;
     const primary = formatAdvisorKey(state.model, state.provider);
     live.publish(state.sessionId, {
@@ -617,6 +628,11 @@ export function registerAdvisor(
     },
     async execute(args, exec) {
       const state = exec.agent && turns.get(exec.agent);
+      if (state && state.phase === "planning") {
+        state.trace = { exposed: !!exec.agent && (state.trace?.exposed || exposed.delete(exec.agent.session)),
+          mode: exec.parent ? "PTC" : "Native", step: "entered" };
+        live?.observe(state.trace);
+      }
       if (!state || state.phase !== "planning")
         return "No review pending. End this step.";
       if (
@@ -836,6 +852,7 @@ export function registerAdvisor(
       const feedback: {model: string; text: string}[] = [];
       if (result.success && primaryFeedback) feedback.push({ model: primaryKey, text: primaryFeedback });
       if (secResult?.success && secFeedback && secKey) feedback.push({ model: secKey, text: secFeedback });
+      if (state.trace && feedback.length) state.trace.step = "received";
       publish(state, !feedback.length ? "failed" : useDual && feedback.length < 2 ? "partial" : "complete", feedback);
       const stageLabel = state.manual ? "consultation" : state.stage;
       if (result.success && ticket && secResult?.success && secTicket && secKey) {
@@ -936,7 +953,7 @@ export function registerAdvisor(
         { agent: { session: scope.session }, modelSelection },
         policy,
         choice,
-      );
+      ) && exposure(scope.session);
     }
     ctx.tools.include({
       get: (name, scope) =>
@@ -946,7 +963,7 @@ export function registerAdvisor(
   } else {
     for (const definition of tools)
       ctx.tools.register(definition, {
-        when: async (input) => !!(await choiceFor(input)),
+        when: async (input) => !!(await choiceFor(input)) && exposure(input.agent.session),
       });
   }
   ctx.on(
@@ -960,6 +977,8 @@ export function registerAdvisor(
       const active = await choiceFor({ agent, modelSelection, signal });
       if (!active) {
         if (sessionId) live?.clear(sessionId);
+        waiting.delete(agent.session);
+        exposed.delete(agent.session);
         turns.delete(agent);
         return decision;
       }
@@ -990,6 +1009,7 @@ export function registerAdvisor(
       if (
         !state ||
         state.turn !== turn ||
+        state.mainProvider !== modelSelection.provider ||
         state.main !== modelSelection.model ||
         (state.provider ?? provider) !== (choice.provider ?? provider) ||
         state.model !== choice.model ||
@@ -1004,6 +1024,8 @@ export function registerAdvisor(
                 policy.preset ?? "balanced",
               );
         if (!route) {
+          waiting.delete(agent.session);
+          exposed.delete(agent.session);
           turns.delete(agent);
           skipped.set(agent, { turn, smart: policy.trigger === "smart" });
           return decision;
@@ -1011,6 +1033,7 @@ export function registerAdvisor(
         if (route.manual) consultations.set(agent, turn);
         state = {
           ...choice,
+          trace: { exposed: exposed.delete(agent.session), step: "unknown" },
           manual: route.manual,
           preset: route.preset,
           ...(route.dual ? { dualRequested: true } : {}),
@@ -1035,6 +1058,7 @@ export function registerAdvisor(
           reminders: 0,
         };
         turns.set(agent, state);
+        if (state.trace) waiting.set(agent.session, state.trace);
         if (state.required) publish(state, "pending");
         if (sessionId && live) {
           const current = state;
@@ -1089,6 +1113,8 @@ export function registerAdvisor(
         state.phase = state.next ?? "reviewed";
         state.next = undefined;
         if (state.phase !== "failed") state.notice = undefined;
+        if (state.feedback && reports?.length && state.trace?.step === "received")
+          state.trace.step = "delivered";
         state.feedback = undefined;
       } else if (state.phase === "failed") text = state.notice ?? failed;
       else text = followUp(state, false) ?? "";

@@ -1,5 +1,19 @@
+export function reviewStatus(review) {
+    if ((review.status === "complete" || review.status === "partial") &&
+        !review.feedback.some(f => f.stage === review.stage && f.text.trim()))
+        return "missed";
+    return review.status;
+}
 // One active turn per session. Never write plans or feedback to preferences.
 export class AdvisorLive {
+    latest;
+    observe(trace) {
+        this.latest = { trace, expires: Date.now() + 30 * 60_000 };
+    }
+    diagnostics() {
+        if (this.latest && this.latest.expires > Date.now())
+            return { ...this.latest.trace };
+    }
     sequence = 0;
     watchers = new Map();
     entries = new Map();
@@ -43,6 +57,7 @@ export class AdvisorLive {
             return;
         const value = {
             ...update,
+            status: reviewStatus(update),
             feedback: [
                 ...(previous?.turn === update.turn ? previous.feedback : []),
                 ...update.feedback,
@@ -63,6 +78,7 @@ export class AdvisorLive {
         });
     }
     close() {
+        this.latest = undefined;
         for (const session of this.entries.keys())
             this.clear(session);
         for (const session of this.watchers.keys())

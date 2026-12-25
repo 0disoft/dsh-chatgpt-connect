@@ -6,6 +6,25 @@ import {
   type DiagnosticEvent,
   type PublicCode,
 } from "./errors.ts";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ReviewTrace } from "./advisor-live.ts";
+
+export async function checkTemporaryStorage(root = tmpdir()) {
+  try {
+    const dir = await mkdtemp(join(root, "cgpc-check-"));
+    try {
+      await writeFile(join(dir, "probe"), "ok", { flag: "wx", mode: 0o600 });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export type Checks = Record<
   | "installation"
   | "compatibility"
@@ -23,6 +42,8 @@ export function environment() {
   };
 }
 export type Report = {
+  temporaryStorage?: boolean;
+  reviewTrace?: ReviewTrace;
   environment?: ReturnType<typeof environment>;
   harness?: import("./harness.ts").HarnessReport;
   features?: { login: boolean; images: boolean; switching: boolean };
@@ -43,7 +64,11 @@ export async function diagnose(
     login: "skipped",
     models: "skipped",
   };
-  const result: Report = { checks, environment: environment() };
+  const result: Report = {
+    checks,
+    environment: environment(),
+    temporaryStorage: await checkTemporaryStorage(),
+  };
   if (Object.values(host).includes("failed")) result.error = "UNAVAILABLE";
   try {
     checks.keyring = "failed";

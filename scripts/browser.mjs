@@ -1,3 +1,4 @@
+import { build } from "esbuild";
 import { preferences } from "../dist/preferences.js";
 import { dsh, isolated } from "./platform.mjs";
 import assert from "node:assert/strict";
@@ -156,6 +157,24 @@ try {
     await box.waitFor({ state: "hidden" });
     return message;
   }
+  // Exercise the menu logic with host projections absent from the stock profile.
+  const bundle = await build({
+    entryPoints: ["src/client/advisor-route.ts"],
+    bundle: true, write: false, globalName: "advisorMenu", format: "iife",
+  });
+  await page.addScriptTag({ content: bundle.outputFiles[0].text });
+  assert.deepEqual(await page.evaluate(() => {
+    const main = { provider: "commandcode", model: "deepseek/deepseek-v4.1-flash" };
+    const key = "gpt-6.3-astra";
+    const check = (selection, allowed, advisor = key, stale = false) =>
+      window.advisorMenu.menuRoute(selection, allowed, advisor, true, stale).hint ?? "ready";
+    return [
+      check(main, false), check(main, true), check(main, true, "commandcode::" + main.model),
+      check(main, true, main.model), check({provider: main.provider}, true),
+      check(main, true, key, true),
+      window.advisorMenu.advisorRoute(main, true, true, key),
+    ];
+  }), ["advisor.selectMain", "ready", "advisor.same", "ready", "advisor.unknown", "advisor.reconnect", "child"]);
   await page.goto(url);
   await click("Continue");
   if (desktop) {
@@ -802,6 +821,8 @@ try {
   await click("Run diagnostics");
   await visible("Copy diagnostics");
   assert.equal(await page.locator(".cg-check .cg-good").count(), 6);
+  await visible("Temporary file written and removed");
+  await page.locator(".cg-review-trace").getByText(/No confirmed invocation/).waitFor();
   assert.equal(
     await page
       .locator(".cg-feature")

@@ -1,4 +1,4 @@
-import { advisorLimits, advisorMainProvider, formatAdvisorKey, parseAdvisorKey, } from "./contract.js";
+import { advisorLimits, advisorRoute, formatAdvisorKey, parseAdvisorKey, } from "./contract.js";
 import { createUserMessage, LlmError, } from "@deepseek-ai/dsh-llm";
 import { focus, isComplexPrompt, needsReview, parseAdvice, routeReview, } from "./advisor-routing.js";
 import { provider } from "./catalog.js";
@@ -46,15 +46,7 @@ const toolName = "request_advice";
 const instructions = "Advisor Mode: You own the design, implementation and final decisions. For design, planning and implementation tasks, research first (read, read_image, glob, grep, web_search, web_fetch, context7_search or context7_get_docs), then call request_advice alone with a sanitized summary of the goal and your concrete plan. A design-only answer also requires feedback before your final response. Never include credentials, personal data, raw files or logs. Wait for the next step and consider the feedback before making changes. Answer simple questions directly.";
 const failed = "Advisor review unavailable. Stop implementation and tell the user to retry in a new turn or disable Advisor Mode.";
 function eligibleMain({ agent, modelSelection }, policy, choice) {
-    if (agent.session.header.delegationDepth)
-        return false;
-    if (!advisorMainProvider(modelSelection.provider, policy.allMainProviders))
-        return false;
-    if (choice &&
-        (choice.provider ?? provider) === modelSelection.provider &&
-        choice.model === modelSelection.model)
-        return false;
-    return true;
+    return advisorRoute(modelSelection, !!agent.session.header.delegationDepth, !!policy.allMainProviders, choice && formatAdvisorKey(choice.model, choice.provider)) === "eligible";
 }
 function resolveEffort(efforts, requested) {
     if (!efforts?.length || requested === "default")
@@ -247,8 +239,27 @@ export function registerAdviceCommand(ctx, prefs, id, catalog, llm) {
     });
 }
 export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
+    const exposed = new WeakSet();
+    const waiting = new WeakMap();
+    function exposure(session) {
+        const trace = waiting.get(session);
+        if (trace)
+            trace.exposed = true;
+        else
+            exposed.add(session);
+        return true;
+    }
     function publish(state, status, feedback = []) {
-        if (!state.sessionId || !live)
+        if (!live)
+            return;
+        if (status === "pending") {
+            if (!state.trace || state.trace.step !== "unknown")
+                state.trace = { exposed: state.trace?.exposed ?? false, step: "unknown" };
+            live.observe(state.trace);
+        }
+        if (state.trace?.step === "entered" && status === "failed")
+            state.trace.step = "failed";
+        if (!state.sessionId)
             return;
         const stage = state.manual ? "consultation" : state.stage;
         const primary = formatAdvisorKey(state.model, state.provider);
@@ -390,6 +401,11 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
         },
         async execute(args, exec) {
             const state = exec.agent && turns.get(exec.agent);
+            if (state && state.phase === "planning") {
+                state.trace = { exposed: !!exec.agent && (state.trace?.exposed || exposed.delete(exec.agent.session)),
+                    mode: exec.parent ? "PTC" : "Native", step: "entered" };
+                live?.observe(state.trace);
+            }
             if (!state || state.phase !== "planning")
                 return "No review pending. End this step.";
             if (!args ||
@@ -575,6 +591,8 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
                 feedback.push({ model: primaryKey, text: primaryFeedback });
             if (secResult?.success && secFeedback && secKey)
                 feedback.push({ model: secKey, text: secFeedback });
+            if (state.trace && feedback.length)
+                state.trace.step = "received";
             publish(state, !feedback.length ? "failed" : useDual && feedback.length < 2 ? "partial" : "complete", feedback);
             const stageLabel = state.manual ? "consultation" : state.stage;
             if (result.success && ticket && secResult?.success && secTicket && secKey) {
@@ -672,7 +690,7 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
                 choice.provider !== provider &&
                 !hasExternalProvider(llm, choice.provider))
                 return false;
-            return eligibleMain({ agent: { session: scope.session }, modelSelection }, policy, choice);
+            return eligibleMain({ agent: { session: scope.session }, modelSelection }, policy, choice) && exposure(scope.session);
         }
         ctx.tools.include({
             get: (name, scope) => tools.find((item) => item.name === name && visible(scope)),
@@ -682,7 +700,7 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
     else {
         for (const definition of tools)
             ctx.tools.register(definition, {
-                when: async (input) => !!(await choiceFor(input)),
+                when: async (input) => !!(await choiceFor(input)) && exposure(input.agent.session),
             });
     }
     ctx.on("agent/pre-step", async ({ agent, turn, step, modelSelection, signal }, next) => {
@@ -698,6 +716,8 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
         if (!active) {
             if (sessionId)
                 live?.clear(sessionId);
+            waiting.delete(agent.session);
+            exposed.delete(agent.session);
             turns.delete(agent);
             return decision;
         }
@@ -723,6 +743,7 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
         let text = "";
         if (!state ||
             state.turn !== turn ||
+            state.mainProvider !== modelSelection.provider ||
             state.main !== modelSelection.model ||
             (state.provider ?? provider) !== (choice.provider ?? provider) ||
             state.model !== choice.model ||
@@ -731,6 +752,8 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
                 ? { manual: true, preset: state.preset }
                 : routeReview(decision.messages, policy.trigger ?? "always", policy.preset ?? "balanced");
             if (!route) {
+                waiting.delete(agent.session);
+                exposed.delete(agent.session);
                 turns.delete(agent);
                 skipped.set(agent, { turn, smart: policy.trigger === "smart" });
                 return decision;
@@ -739,6 +762,7 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
                 consultations.set(agent, turn);
             state = {
                 ...choice,
+                trace: { exposed: exposed.delete(agent.session), step: "unknown" },
                 manual: route.manual,
                 preset: route.preset,
                 ...(route.dual ? { dualRequested: true } : {}),
@@ -762,6 +786,8 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
                 reminders: 0,
             };
             turns.set(agent, state);
+            if (state.trace)
+                waiting.set(agent.session, state.trace);
             if (state.required)
                 publish(state, "pending");
             if (sessionId && live) {
@@ -822,6 +848,8 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
             state.next = undefined;
             if (state.phase !== "failed")
                 state.notice = undefined;
+            if (state.feedback && reports?.length && state.trace?.step === "received")
+                state.trace.step = "delivered";
             state.feedback = undefined;
         }
         else if (state.phase === "failed")

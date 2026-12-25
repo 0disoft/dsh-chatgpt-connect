@@ -1,4 +1,22 @@
 import { publicCode, recentDiagnostics, } from "./errors.js";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+export async function checkTemporaryStorage(root = tmpdir()) {
+    try {
+        const dir = await mkdtemp(join(root, "cgpc-check-"));
+        try {
+            await writeFile(join(dir, "probe"), "ok", { flag: "wx", mode: 0o600 });
+        }
+        finally {
+            await rm(dir, { force: true, recursive: true });
+        }
+        return true;
+    }
+    catch {
+        return false;
+    }
+}
 export function environment() {
     return {
         os: process.platform,
@@ -13,7 +31,11 @@ export async function diagnose(host, manager, catalog, signal) {
         login: "skipped",
         models: "skipped",
     };
-    const result = { checks, environment: environment() };
+    const result = {
+        checks,
+        environment: environment(),
+        temporaryStorage: await checkTemporaryStorage(),
+    };
     if (Object.values(host).includes("failed"))
         result.error = "UNAVAILABLE";
     try {

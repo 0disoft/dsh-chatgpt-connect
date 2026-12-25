@@ -1,5 +1,9 @@
 # Changes
 
+## 0.47.0
+
+- Explain Advisor Mode eligibility for the selected provider and model. Show observed review stages and temporary storage checks in diagnostics.
+
 ## 0.46.4
 
 - Show connection requirements, model comparisons, check costs, review settings and usage limits directly in the settings tabs. Keep per-model editing optional.

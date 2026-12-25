@@ -19,6 +19,19 @@ A runner pass covers that runner only. Check the desktop session and keyring pro
 
 When moving to DSH 0.3.0-rc.1, upgrade ChatGPT Connect to 0.27.0 on the previous host first. To roll back to 0.25.0 or 0.26.0, return to a compatible host first. DSH 0.3.0-rc.1 rejects those older plugin manifests.
 
+## Advisor route checks for 0.47.0
+
+Ubuntu 26.04.1 x64, Node 26.15.1, DSH 0.4.0-alpha.1. The installed host ran isolated profiles with simulated sign-in and inference. The release matrix still classifies this host as unverified.
+
+| Mode | Tool visible in the registry | Entered request_advice | Feedback in the next main-model request |
+| --- | --- | --- | --- |
+| Native | Yes | Yes | Yes |
+| PTC via run_code | Yes | Yes | Yes |
+
+Reproduce with the test keyring enabled and the bundled plugin using `scripts/smoke.mjs`. The fixture checks the diagnostic trace and the actual messages in the next simulated request. Command Code eligibility is covered by synthetic selections. No live Command Code, ChatGPT plan, Windows or macOS session was tested here.
+
+Diagnostics show the latest review attempt in this plugin instance for up to 30 minutes. Registry exposure alone proves neither execution nor authorization. Until tool entry, the transport and cause of any interruption remain unknown. Delivery means the plugin supplied feedback to the next step. Whether the main model acted on it is a separate question. The explicit temporary file check writes two bytes and removes its private directory. It does not change the host environment.
+
 ## Host services
 
 Settings diagnostics inspect the running browser authorization service, attachment reader and profile editor with agent inventory. The standalone CLI cannot see these services. A missing attachment reader leaves text available. The adapter checks the reader again when listing or resolving models and before loading image data. Model permissions and plan access are separate.

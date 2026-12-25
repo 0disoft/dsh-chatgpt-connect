@@ -28,6 +28,22 @@ export function parseAdvisorKey(ref) {
         return { provider: ref.slice(0, idx), model: ref.slice(idx + 2) };
     return { provider: "chatgpt-connect", model: ref };
 }
+export function advisorRoute(main, delegated, allowAll, advisorKey) {
+    if (delegated)
+        return "child";
+    if (!main.provider)
+        return "unknown";
+    if (!advisorMainProvider(main.provider, allowAll))
+        return "restricted";
+    if (!main.model)
+        return "unknown";
+    if (advisorKey) {
+        const advisor = parseAdvisorKey(advisorKey);
+        if (advisor.provider === main.provider && advisor.model === main.model)
+            return "same";
+    }
+    return "eligible";
+}
 export const advisorLimits = {
     maxPerTurn: 3,
     calls: { min: 0, max: 10_000 },
