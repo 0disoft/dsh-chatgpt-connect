@@ -1403,9 +1403,9 @@ test("dual advisor runs primary and secondary in parallel, scores each independe
   const agent = { session: { id: "dual", header: {} } };
   const signal = new AbortController().signal;
   const modelSelection = { provider: "deepseek-account", model: "flash" };
-  const enter = async (turn: number, text: string) => {
+  const enter = async (turn: number, text: string, step = 1) => {
     const decision = await preStep!(
-      { agent, signal, turn, step: 1, modelSelection },
+      { agent, signal, turn, step, modelSelection },
       async () => ({
         kind: "enter",
         messages: [
@@ -1581,6 +1581,29 @@ test("dual advisor runs primary and secondary in parallel, scores each independe
   );
   const b8 = await enter(8, "next");
   assert.match(b8, /no secondary advisor is configured/);
+
+  // Same model ID on a different provider cannot inherit a review.
+  await enter(9, "Implement a change");
+  const request = advice;
+  const submit = (plan: string) => request.execute({ plan }, { agent, signal, name: request.name });
+  assert.match(await submit("Plan before switch"), /Review received/);
+  modelSelection.provider = "deepseek-official";
+  const switched = await enter(9, "next", 2);
+  assert.match(switched, /Advisor Mode/);
+  assert.doesNotMatch(switched, /Primary architecture note|Review ID/);
+  assert.equal(live.read("dual")?.feedback.length ?? 0, 0);
+  assert.match(await submit("Another plan"), /limit reached: turn/);
+
+  await enter(10, "Implement a change");
+  assert.match(await submit("Before adding secondary"), /Review received/);
+  prefs.advisorPolicy("work", "astra", JSON.stringify({
+    ...limits, tokens: 0, calls: 0,
+    secondary: { model: "google::gemini-2.5-pro", mode: "always" },
+  }));
+  const changed = await enter(10, "next", 2);
+  assert.match(changed, /Dual advisor mode/);
+  assert.doesNotMatch(changed, /Primary architecture note|Review ID/);
+
 });
 
 test("design research is allowed but the turn cannot silently finish without a review", async (t) => {

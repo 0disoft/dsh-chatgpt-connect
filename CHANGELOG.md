@@ -1,5 +1,9 @@
 # Changes
 
+## 0.48.0
+
+- Keep review permissions and reminders consistent across Native and PTC. Discard pending feedback when the main provider or reviewer selection changes.
+
 ## 0.47.0
 
 - Explain Advisor Mode eligibility for the selected provider and model. Show observed review stages and temporary storage checks in diagnostics.

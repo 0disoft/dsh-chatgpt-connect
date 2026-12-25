@@ -82,7 +82,7 @@ export function routeReview(
   messages: readonly UserMessage[],
   trigger: Trigger,
   preferred: Preset,
-): { manual: boolean; preset: Preset; dual?: true } {
+): { manual: boolean; preset: Preset; dual?: true } | undefined {
   const prompts = messages.filter((m) => m.source.kind === "user");
   const texts = prompts.map((m) =>
     m.content
@@ -98,7 +98,7 @@ export function routeReview(
       preset: command.preset ?? preferred,
       ...(command.dual ? { dual: true } : {}),
     };
-  if (trigger === "manual") return undefined as never;
+  if (trigger === "manual") return undefined;
   if (
     trigger === "smart" &&
     prompts.length === 1 &&
@@ -108,6 +108,6 @@ export function routeReview(
     !design.test(request) &&
     !complex.test(request)
   )
-    return undefined as never;
+    return undefined;
   return { manual: false, preset: preferred };
 }

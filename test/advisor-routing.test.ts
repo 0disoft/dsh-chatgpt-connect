@@ -1,3 +1,4 @@
+import { planning, transition } from "../src/plugin/advisor-state.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createUserMessage } from "@deepseek-ai/dsh-llm";
@@ -148,4 +149,19 @@ test("design work takes precedence over smart cosmetic skips and respects manual
     assert.equal(routeReview([user(text)], "smart", "balanced")?.manual, false);
     assert.equal(routeReview([user(text)], "manual", "balanced"), undefined);
   }
+});
+
+
+test("only two reminders are allowed per required stage", () => {
+  const stop = { kind: "stop" } as const;
+  const initial = planning(false);
+  assert.equal(transition(initial, stop).action, "none");
+  const first = transition(transition(initial, { kind: "require" }).flow, stop);
+  const second = transition(first.flow, stop);
+  assert.equal(first.action, "remind");
+  assert.equal(second.action, "remind");
+  const final = transition(second.flow, stop);
+  assert.equal(final.action, "missed");
+  assert.equal(final.flow.phase, "failed");
+  assert.equal(transition(final.flow, stop).action, "none");
 });

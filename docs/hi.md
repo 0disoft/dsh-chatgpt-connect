@@ -4,7 +4,7 @@
 
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) में प्रत्येक प्रोफ़ाइल के लिए ChatGPT खाता जोड़ने वाला प्लगइन। इसमें ब्राउज़र OAuth साइन-इन, मॉडल डिस्कवरी, स्ट्रीमिंग उत्तर, टूल कॉल, इमेज अटैचमेंट और वैकल्पिक Advisor Mode शामिल हैं।
 
-वर्तमान रिलीज़: `v0.47.0` (`@0disoft/dsh-chatgpt-connect`, MIT)। यह प्रोजेक्ट OpenAI या DeepSeek से संबद्ध नहीं है।
+वर्तमान रिलीज़: `v0.48.0` (`@0disoft/dsh-chatgpt-connect`, MIT)। यह प्रोजेक्ट OpenAI या DeepSeek से संबद्ध नहीं है।
 
 ## मुख्य सुविधाएँ
 

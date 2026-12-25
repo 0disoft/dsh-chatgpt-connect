@@ -1,9 +1,10 @@
+import { planning, transition, toolAction } from "./advisor-state.js";
 import { advisorLimits, advisorRoute, formatAdvisorKey, parseAdvisorKey, } from "./contract.js";
 import { createUserMessage, LlmError, } from "@deepseek-ai/dsh-llm";
 import { focus, isComplexPrompt, needsReview, parseAdvice, routeReview, } from "./advisor-routing.js";
 import { provider } from "./catalog.js";
 import { generate } from "./responses.js";
-import { FollowUps, isInspectionTool, prompt, reviewTask, } from "./advisor-followup.js";
+import { FollowUps, prompt, reviewTask, } from "./advisor-followup.js";
 import { createHash } from "node:crypto";
 import { decisions, isAssessment } from "./advisor-history.js";
 import { reviewTimeout, } from "./advisor-budget.js";
@@ -269,11 +270,12 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
             stage, status, feedback: feedback.map(entry => ({ ...entry, stage })),
         });
     }
-    function requireReview(state) {
-        if (state.required)
-            return;
-        state.required = true;
-        publish(state, "pending");
+    function advance(state, event) {
+        const { flow, action } = transition(state.flow, event);
+        state.flow = flow;
+        if (action === "pending" || action === "missed")
+            publish(state, action);
+        return action;
     }
     let cachedState;
     function readState(refresh = false) {
@@ -294,23 +296,20 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
     const consultations = new WeakMap();
     const budgets = new WeakMap();
     function followUp(state, stopping) {
-        if (state.phase !== "reviewed" || !state.follow)
+        if (state.flow.phase !== "reviewed" || !state.follow)
             return;
         const stage = state.follow.take(stopping);
         if (!stage)
             return;
         state.stage = stage;
-        state.required = true;
-        state.reminders = 0;
-        publish(state, "pending");
-        state.phase = "planning";
+        advance(state, { kind: "follow" });
         return prompt(stage);
     }
     ctx.on("tools/result", (exec, result) => {
         if (!exec.agent || exec.signal.aborted)
             return;
         const state = turns.get(exec.agent);
-        if (state?.phase === "reviewed")
+        if (state?.flow.phase === "reviewed")
             state.follow?.observe(exec.name, exec.arguments, result);
     });
     ctx.on("agent/turn-stopping", ({ agent, turn, signal }) => {
@@ -318,16 +317,14 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
         if (!state || state.turn !== turn || signal.aborted)
             return;
         let text = followUp(state, true);
-        if (!text && state.phase === "received") {
+        const action = text ? "none" : advance(state, { kind: "stop" });
+        if (action === "read") {
             text = "Read the pending advisor result before finishing.";
         }
-        else if (!text && state.phase === "planning" && state.required && !state.notice) {
-            if (state.reminders >= 2) {
-                state.phase = "failed";
-                publish(state, "missed");
-                throw Error("Advisor Mode: required review missing after two reminders. No review was completed for this stage.");
-            }
-            state.reminders++;
+        else if (action === "missed") {
+            throw Error("Advisor Mode: required review missing after two reminders. No review was completed for this stage.");
+        }
+        else if (action === "remind") {
             text = "Required review missing. Call request_advice alone now with a sanitized plan for this stage. Do not finish yet. " +
                 (state.stage === "plan" ? instructions : prompt(state.stage));
         }
@@ -401,13 +398,14 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
         },
         async execute(args, exec) {
             const state = exec.agent && turns.get(exec.agent);
-            if (state && state.phase === "planning") {
-                state.trace = { exposed: !!exec.agent && (state.trace?.exposed || exposed.delete(exec.agent.session)),
-                    mode: exec.parent ? "PTC" : "Native", step: "entered" };
-                live?.observe(state.trace);
-            }
-            if (!state || state.phase !== "planning")
+            if (!state || toolAction(state.flow, toolName, !!exec.parent, state.manual) !== "start")
                 return "No review pending. End this step.";
+            state.trace = {
+                exposed: !!exec.agent && (state.trace?.exposed || exposed.delete(exec.agent.session)),
+                mode: exec.parent ? "PTC" : "Native",
+                step: "entered",
+            };
+            live?.observe(state.trace);
             if (!args ||
                 typeof args !== "object" ||
                 !("plan" in args) ||
@@ -420,8 +418,7 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
             const digest = createHash("sha256").update(plan).digest("hex");
             if (state.budget.plans.has(digest))
                 return "This plan was already submitted. Revise it before requesting a second review.";
-            state.phase = "waiting";
-            state.required = true;
+            advance(state, { kind: "start" });
             publish(state, "reviewing");
             const started = performance.now();
             const result = { elapsed: 0, success: false };
@@ -473,6 +470,7 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
                                 secReason = "UNAVAILABLE";
                             }
                             else {
+                                state.secondaryScope = secChoice.scope;
                                 secKey = state.secondary.model;
                                 secPreset = state.secondary.preset ?? state.preset;
                                 const secAdmission = prefs.reserveReview(id, state, state.budget.used, reservedAt, {
@@ -564,7 +562,7 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
                     }
                     catch (error) {
                         recordDiagnostic("advisor.finish", error);
-                        state.phase = "failed";
+                        advance(state, { kind: "storageFailure" });
                         state.notice =
                             "Could not save advisor usage. Stop and check local storage.";
                     }
@@ -579,12 +577,16 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
                     }
                 }
             }
-            if (state.phase === "failed") {
+            if (!exec.agent || turns.get(exec.agent) !== state) {
+                exec.signal.throwIfAborted();
+                return "Review route changed. Discard the previous result.";
+            }
+            if (state.flow.phase === "failed") {
                 publish(state, "failed");
                 exec.signal.throwIfAborted();
                 return state.notice ?? failed;
             }
-            state.phase = "received";
+            advance(state, { kind: "result", success: result.success || !!secResult?.success, solo: allowSolo, retry });
             const primaryKey = formatAdvisorKey(state.model, state.provider);
             const feedback = [];
             if (result.success && primaryFeedback)
@@ -652,7 +654,6 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
                 return "Review received from secondary advisor. End this step to read the feedback.";
             }
             state.feedback = undefined;
-            state.next = allowSolo ? "reviewed" : retry ? "planning" : "failed";
             state.notice =
                 reason +
                     " " +
@@ -747,9 +748,14 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
             state.main !== modelSelection.model ||
             (state.provider ?? provider) !== (choice.provider ?? provider) ||
             state.model !== choice.model ||
-            state.scope !== choice.scope) {
+            state.scope !== choice.scope ||
+            state.secondary?.model !== policy.secondary?.model ||
+            (state.secondaryScope && state.secondary &&
+                !(await validScope({ ...parseAdvisorKey(state.secondary.model), scope: state.secondaryScope }, catalog, llm, signal)))) {
+            if (state && sessionId)
+                live?.clear(sessionId);
             const route = state?.turn === turn && state.manual
-                ? { manual: true, preset: state.preset }
+                ? { manual: true, preset: state.preset, dual: state.dualRequested }
                 : routeReview(decision.messages, policy.trigger ?? "always", policy.preset ?? "balanced");
             if (!route) {
                 waiting.delete(agent.session);
@@ -780,38 +786,36 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
                 turn,
                 main: modelSelection.model,
                 mainProvider: modelSelection.provider,
-                phase: "planning",
                 sessionId,
-                required: route.manual || needsReview(decision.messages),
-                reminders: 0,
+                flow: planning(route.manual || needsReview(decision.messages)),
             };
             turns.set(agent, state);
             if (state.trace)
                 waiting.set(agent.session, state.trace);
-            if (state.required)
+            if (state.flow.required)
                 publish(state, "pending");
             if (sessionId && live) {
                 const current = state;
                 signal.addEventListener("abort", () => {
                     if (turns.get(agent) === current && live.read(sessionId)?.turn === turn &&
-                        (current.phase === "waiting" || current.phase === "planning"))
+                        (current.flow.phase === "waiting" || current.flow.phase === "planning"))
                         publish(current, "failed");
                 }, { once: true });
             }
             text = route.manual
                 ? "Advisor Mode: This is a read-only /advise request. Use the conversation and the user's question to prepare a sanitized summary for request_advice. Call it alone even for a question, then report your assessment and the advisor's feedback to the user. Never implement changes in this turn. Never send credentials, personal data, raw files or logs."
                 : instructions;
-            if (state.required)
+            if (state.flow.required)
                 text += " This task requires review before your final answer.";
             text += " Review focus: " + route.preset + ".";
             if (shouldUseSecondary(state))
                 text += " Dual advisor mode is active.";
         }
-        else if (state.phase === "planning" && !state.required && needsReview(decision.messages)) {
-            requireReview(state);
+        else if (state.flow.phase === "planning" && !state.flow.required && needsReview(decision.messages)) {
+            advance(state, { kind: "require" });
             text = instructions;
         }
-        else if (state.phase === "received") {
+        else if (advance(state, { kind: "step" }) === "deliver") {
             // Only a later step may act. A PTC program can ignore a return value
             // or request another tool in the same batch.
             const reports = state.pendingReports;
@@ -844,15 +848,13 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
             if (state.manual)
                 text +=
                     "\nThis is a read-only consultation. Report the outcome to the user without making changes.";
-            state.phase = state.next ?? "reviewed";
-            state.next = undefined;
-            if (state.phase !== "failed")
+            if (state.flow.phase !== "failed")
                 state.notice = undefined;
             if (state.feedback && reports?.length && state.trace?.step === "received")
                 state.trace.step = "delivered";
             state.feedback = undefined;
         }
-        else if (state.phase === "failed")
+        else if (state.flow.phase === "failed")
             text = state.notice ?? failed;
         else
             text = followUp(state, false) ?? "";
@@ -867,31 +869,24 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
     ctx.on("tools/pre-execute", async (exec, next) => {
         // run_code is the PTC transport. Each nested SDK tool is gated separately.
         const state = exec.agent && turns.get(exec.agent);
-        if (exec.name === reportTool.name ||
-            isInspectionTool(exec.name, state?.toolPatterns?.readOnly) ||
-            (!exec.parent && exec.name === "run_code"))
-            return next();
-        if (exec.agent && consultations.has(exec.agent) && exec.name !== toolName)
+        const action = toolAction(state?.flow, exec.name, !!exec.parent, !!exec.agent && consultations.has(exec.agent), state?.toolPatterns?.readOnly);
+        if (action === "readonly")
             return {
                 kind: "deny",
                 reason: "Read-only /advise consultation. Report feedback without changing files or executing commands.",
             };
-        if (!state)
+        if (!state || action === "allow")
             return next();
-        if (state.phase === "planning")
-            requireReview(state);
-        if (exec.name === toolName
-            ? state.phase === "planning"
-            : state.phase === "reviewed")
+        if (action === "require" || action === "start")
+            advance(state, { kind: "require" });
+        if (action === "start")
             return next();
         return {
             kind: "deny",
-            reason: state.phase === "failed"
-                ? (state.notice ?? failed)
-                : state.phase === "planning"
-                    ? state.stage === "plan"
-                        ? instructions
-                        : prompt(state.stage)
+            reason: action === "blocked"
+                ? state.notice ?? failed
+                : action === "require"
+                    ? state.stage === "plan" ? instructions : prompt(state.stage)
                     : "End this step. Do not repeat the review request.",
         };
     });

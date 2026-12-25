@@ -1,3 +1,4 @@
+import { planning, transition, toolAction } from "../src/plugin/advisor-state.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -147,4 +148,23 @@ test("generalized edit/shell tools and custom MCP wildcard toolPatterns trigger 
   assert.equal(flow.take(false), "diagnosis");
   flow.observe("mcp__fs__write_patch", {}, success);
   assert.equal(flow.take(true), "implementation");
+});
+
+
+test("delivery opens edits only on the next step, never in a consultation", () => {
+  const start = Object.freeze(planning(true));
+  const waiting = transition(start, { kind: "start" }).flow;
+  const received = transition(waiting, { kind: "result", success: true, solo: false, retry: false }).flow;
+  for (const state of [waiting, received]) {
+    assert.equal(toolAction(state, "write", true, false), "wait");
+    assert.equal(toolAction(state, "request_advice", false, false), "wait");
+    assert.equal(toolAction(state, "run_code", false, false), "allow");
+  }
+  assert.equal(transition(received, { kind: "stop" }).action, "read");
+  const delivered = transition(received, { kind: "step" });
+  assert.equal(delivered.action, "deliver");
+  assert.equal(toolAction(delivered.flow, "write", true, false), "allow");
+  assert.equal(toolAction(delivered.flow, "write", true, true), "readonly");
+  assert.equal(transition(delivered.flow, { kind: "follow" }).flow.phase, "planning");
+  assert.equal(start.phase, "planning");
 });
