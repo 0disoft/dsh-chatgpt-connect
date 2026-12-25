@@ -1,3 +1,4 @@
+import { reserveAttempt, type Attempt } from "./advisor-attempt.ts";
 import { planning, transition, toolAction, type ReviewFlow, type ReviewEvent } from "./advisor-state.ts";
 import type { AdvisorLive, LiveReview, ReviewTrace } from "./advisor-live.ts";
 import {
@@ -645,14 +646,10 @@ export function registerAdvisor(
         return "This plan was already submitted. Revise it before requesting a second review.";
       advance(state, { kind: "start" });
       publish(state, "reviewing");
-      const started = performance.now();
-      const result: Result = { elapsed: 0, success: false };
-      let ticket: Ticket | undefined;
-      let secTicket: Ticket | undefined;
+      let primary: Attempt | undefined;
+      let secondary: Attempt | undefined;
       let secKey: string | undefined;
       let secPreset: Preset | undefined;
-      let secResult: Result | undefined;
-      let secStarted = started;
       let secReason: string | undefined;
       // Seed failure policy from the last loaded state so pre-reserve aborts
       // or transient storage errors honor continueOnFailure and turn retries.
@@ -670,7 +667,8 @@ export function registerAdvisor(
         : baseWords;
       try {
         exec.signal.throwIfAborted();
-        const admission = prefs.reserveReview(
+        const admission = reserveAttempt(
+          prefs,
           id,
           state,
           state.budget.used,
@@ -685,7 +683,7 @@ export function registerAdvisor(
               ? "Advisor token usage is pending for another request."
               : "Advisor limit reached: " + admission.reason + ".";
         } else {
-          ticket = admission.ticket;
+          primary = admission.attempt;
           state.budget.used++;
           state.budget.plans.add(digest);
           retry = state.budget.used < admission.limits.turn;
@@ -707,10 +705,10 @@ export function registerAdvisor(
               if (!secChoice) {
                 secReason = "UNAVAILABLE";
               } else {
-                state.secondaryScope = secChoice.scope;
                 secKey = state.secondary.model;
                 secPreset = state.secondary.preset ?? state.preset;
-                const secAdmission = prefs.reserveReview(
+                const secAdmission = reserveAttempt(
+                  prefs,
                   id,
                   state,
                   state.budget.used,
@@ -726,9 +724,8 @@ export function registerAdvisor(
                 if (secAdmission.reason) {
                   secReason = "limit: " + secAdmission.reason;
                 } else {
-                  secTicket = secAdmission.ticket;
-                  secResult = { elapsed: 0, success: false };
-                  secStarted = performance.now();
+                  secondary = secAdmission.attempt;
+                  state.secondaryScope = secChoice.scope;
                 }
               }
             } catch (error) {
@@ -736,103 +733,46 @@ export function registerAdvisor(
               secReason = recordDiagnostic("advisor.secondary", error, "UNAVAILABLE");
             }
           }
-          const primaryTask = (async () => {
-            const text = await review(
-              catalog,
-              { ...state, maxWords: dualWords },
-              plan,
-              signal,
-              result,
-              llm,
-              reservedAt,
+          const run = (attempt: Attempt, target: Review) =>
+            attempt.run(signal, (result) =>
+              review(catalog, target, plan, signal, result, llm, reservedAt),
             );
-            signal.throwIfAborted();
-            return text;
-          })();
-          if (secTicket && secChoice && secResult && secPreset) {
-            const secReviewState: Review = {
+          const tasks = [run(primary, { ...state, maxWords: dualWords })];
+          if (secondary && secChoice && secPreset) {
+            tasks.push(run(secondary, {
               ...state,
               ...secChoice,
+              provider: secChoice.provider,
               preset: secPreset,
               effort: state.secondary?.effort,
               maxWords: dualWords,
-            };
-            const secTask = (async () => {
-              const text = await review(
-                catalog,
-                secReviewState,
-                plan,
-                signal,
-                secResult!,
-                llm,
-                reservedAt,
-              );
-              signal.throwIfAborted();
-              return text;
-            })();
-            const [pOut, sOut] = await Promise.allSettled([primaryTask, secTask]);
-            if (pOut.status === "fulfilled") {
-              primaryFeedback = pOut.value;
-              result.success = true;
-            } else if (!exec.signal.aborted) {
-              const code = recordDiagnostic(
-                "advisor.review",
-                pOut.reason,
-                "INVALID_RESPONSE",
-              );
-              const wait = retrySeconds(pOut.reason);
-              reason =
-                "Advisor review unavailable (" +
-                code +
-                ")." +
-                (wait ? " Retry after " + wait + "s." : "");
-            }
-            if (sOut.status === "fulfilled") {
-              secFeedback = sOut.value;
-              secResult.success = true;
-            } else if (!exec.signal.aborted) {
-              const code = recordDiagnostic(
-                "advisor.secondary",
-                sOut.reason,
-                "INVALID_RESPONSE",
-              );
-              const wait = retrySeconds(sOut.reason);
-              secReason = code + (wait ? " (retry after " + wait + "s)" : "");
-            }
-          } else {
-            primaryFeedback = await primaryTask;
-            result.success = true;
+            }));
           }
+          const [first, second] = await Promise.allSettled(tasks);
+          if (second?.status === "fulfilled") secFeedback = second.value;
+          else if (second && !exec.signal.aborted) {
+            const code = recordDiagnostic("advisor.secondary", second.reason, "INVALID_RESPONSE");
+            const wait = retrySeconds(second.reason);
+            secReason = code + (wait ? " (retry after " + wait + "s)" : "");
+          }
+          if (first.status === "rejected") throw first.reason;
+          primaryFeedback = first.value;
         }
       } catch (error) {
-        primaryFeedback = undefined;
         if (!exec.signal.aborted) {
           const code = recordDiagnostic("advisor.review", error, "INVALID_RESPONSE");
           const wait = retrySeconds(error);
-          reason =
-            "Advisor review unavailable (" +
-            code +
-            ")." +
+          reason = "Advisor review unavailable (" + code + ")." +
             (wait ? " Retry after " + wait + "s." : "");
         }
       } finally {
-        if (ticket) {
-          result.elapsed = Math.round(performance.now() - started);
+        for (const attempt of [primary, secondary]) {
           try {
-            prefs.finishReview(id, ticket, result);
+            attempt?.settle();
           } catch (error) {
             recordDiagnostic("advisor.finish", error);
             advance(state, { kind: "storageFailure" });
-            state.notice =
-              "Could not save advisor usage. Stop and check local storage.";
-          }
-        }
-        if (secTicket && secResult) {
-          secResult.elapsed = Math.round(performance.now() - secStarted);
-          try {
-            prefs.finishReview(id, secTicket, secResult);
-          } catch (error) {
-            recordDiagnostic("advisor.finish", error);
+            state.notice = "Could not save advisor usage. Stop and check local storage.";
           }
         }
       }
@@ -845,15 +785,21 @@ export function registerAdvisor(
         exec.signal.throwIfAborted();
         return state.notice ?? failed;
       }
-      advance(state, { kind: "result", success: result.success || !!secResult?.success, solo: allowSolo, retry });
+      const ticket = primary?.ticket;
+      const secTicket = secondary?.ticket;
+      if (exec.signal.aborted) {
+        primaryFeedback = undefined;
+        secFeedback = undefined;
+      }
+      advance(state, { kind: "result", success: !!(primaryFeedback || secFeedback), solo: allowSolo, retry });
       const primaryKey = formatAdvisorKey(state.model, state.provider);
       const feedback: {model: string; text: string}[] = [];
-      if (result.success && primaryFeedback) feedback.push({ model: primaryKey, text: primaryFeedback });
-      if (secResult?.success && secFeedback && secKey) feedback.push({ model: secKey, text: secFeedback });
+      if (primaryFeedback) feedback.push({ model: primaryKey, text: primaryFeedback });
+      if (secFeedback && secKey) feedback.push({ model: secKey, text: secFeedback });
       if (state.trace && feedback.length) state.trace.step = "received";
       publish(state, !feedback.length ? "failed" : useDual && feedback.length < 2 ? "partial" : "complete", feedback);
       const stageLabel = state.manual ? "consultation" : state.stage;
-      if (result.success && ticket && secResult?.success && secTicket && secKey) {
+      if (primaryFeedback && ticket && secFeedback && secTicket && secKey) {
         state.pendingReports = [
           { ticket, modelKey: primaryKey, slot: "A" },
           { ticket: secTicket, modelKey: secKey, slot: "B" },
@@ -880,7 +826,7 @@ export function registerAdvisor(
           secTicket.request;
         return "Dual review received. End this step to read both pieces of feedback.";
       }
-      if (result.success && ticket) {
+      if (primaryFeedback && ticket) {
         state.pendingReports = [{ ticket, modelKey: primaryKey }];
         const secNote =
           useDual && secReason
@@ -895,7 +841,7 @@ export function registerAdvisor(
         state.feedback = primaryFeedback + secNote;
         return "Review received. End this step to read the feedback.";
       }
-      if (secResult?.success && secTicket && secKey) {
+      if (secFeedback && secTicket && secKey) {
         state.pendingReports = [{ ticket: secTicket, modelKey: secKey }];
         state.feedback =
           "[Advisor A — " +

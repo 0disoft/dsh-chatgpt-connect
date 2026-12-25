@@ -3,6 +3,7 @@
 ## 0.48.0
 
 - Keep review permissions and reminders consistent across Native and PTC. Discard pending feedback when the main provider or reviewer selection changes.
+- Share reservation, execution and settlement logic across single and dual reviews. Preserve the successful response when one reviewer fails.
 
 ## 0.47.0
 

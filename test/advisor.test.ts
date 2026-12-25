@@ -1604,6 +1604,20 @@ test("dual advisor runs primary and secondary in parallel, scores each independe
   assert.match(changed, /Dual advisor mode/);
   assert.doesNotMatch(changed, /Primary architecture note|Review ID/);
 
+  // A bare secondary key must reset the external primary provider.
+  prefs.setAdvisor("work", { provider: "google", model: "gemini-2.5-pro", scope: "host:google" });
+  prefs.advisorPolicy("work", "google::gemini-2.5-pro", JSON.stringify({
+    ...limits, tokens: 0, calls: 0, secondary: { model: "astra", mode: "always" },
+  }));
+  const priorCalls = secondaryCalls;
+  await enter(11, "Review the design");
+  assert.match(await submit("External primary and ChatGPT secondary"), /Dual review received/);
+  assert.equal(secondaryCalls, priorCalls + 1);
+  assert.deepEqual(live.read("dual")?.feedback.map(f => [f.model, f.text]), [
+    ["google::gemini-2.5-pro", "Secondary devil counterexample."],
+    ["astra", "Primary architecture note."],
+  ]);
+
 });
 
 test("design research is allowed but the turn cannot silently finish without a review", async (t) => {
@@ -1668,3 +1682,111 @@ test("temporary storage check removes its probe and reports unavailable roots", 
   assert.equal(await checkTemporaryStorage(join(dir, "missing")), false);
   assert.deepEqual(readdirSync(dir), []);
 });
+
+for (const scenario of [
+  "secondary denied",
+  "primary timeout",
+  "secondary timeout",
+  "both fail",
+  "cancel",
+  "secondary finishes first",
+  "primary finishes first",
+] as const) {
+  test("dual review accounts for each dispatched slot once: " + scenario, async (t) => {
+    const { prefs, catalog } = fixture(t);
+    const live = new AdvisorLive();
+    t.after(() => live.close());
+    prefs.setAdvisor("work", { provider: "alpha", model: "a", scope: "host:alpha" });
+    prefs.advisorPolicy("work", "alpha::a", JSON.stringify({
+      turn: 1, tokens: 0, calls: scenario === "secondary denied" ? 1 : 0,
+      continueOnFailure: false, secondary: { model: "beta::b", mode: "always" },
+    }));
+    const ac = new AbortController();
+    const sent: string[] = [];
+    const settled: string[] = [];
+    const finish = prefs.finishReview;
+    t.mock.method(prefs, "finishReview", (...args: Parameters<typeof finish>) => {
+      settled.push(args[1].request);
+      return finish(...args);
+    });
+    const first = scenario === "secondary finishes first" ? "beta" : "alpha";
+    const done = Promise.withResolvers<void>();
+    const order: string[] = [];
+    const llm: AdvisorLlm = {
+      listProviders: () => [{ id: "alpha", name: "A" }, { id: "beta", name: "B" }],
+      stream: async function* ({ provider }) {
+        sent.push(provider);
+        if (scenario === "cancel" && sent.length === 2) ac.abort(Error("user cancelled"));
+        if (provider !== first) await done.promise;
+        try {
+          if (scenario === "both fail") throw Error("SERVER");
+          if ((scenario === "primary timeout" && provider === "alpha") ||
+              (scenario === "secondary timeout" && provider === "beta"))
+            throw Error("TIMEOUT");
+          yield { type: "usage", usage: { inputTokens: provider === "alpha" ? 10 : 20, outputTokens: 1 } };
+          yield { type: "text-delta", index: 0, text: provider + " advice" };
+          yield { type: "finish", reason: { kind: "stop" } };
+        } finally {
+          order.push(provider);
+          done.resolve();
+        }
+      },
+    };
+    let advice: Parameters<AdvisorHost["tools"]["register"]>[0] | undefined;
+    let enter: Listener<"agent/pre-step"> | undefined;
+    registerAdvisor({
+      tools: { register(tool) { if (tool.name === "request_advice") advice = tool; } },
+      on(...[event, listener]: Registration) {
+        if (event === "agent/pre-step") enter = listener;
+      },
+    }, prefs, "work", catalog, undefined, llm, live);
+    assert.ok(advice && enter);
+    const agent = { session: { id: "pair", header: {} } };
+    const selection = { agent, signal: ac.signal, turn: 1,
+      modelSelection: { provider: "deepseek-account", model: "flash" } };
+    await enter({ ...selection, step: 1 }, async () => ({
+      kind: "enter", messages: [createUserMessage({
+        source: { kind: "user" }, content: [{ type: "text", text: "Implement a change" }],
+      })],
+    }));
+    const pending = advice.execute({ plan: "Plan" }, { agent, signal: ac.signal, name: advice.name });
+    if (scenario === "cancel") await assert.rejects(pending, /user cancelled/);
+    else await pending;
+    const denied = scenario === "secondary denied";
+    assert.deepEqual(sent, denied ? ["alpha"] : ["alpha", "beta"]);
+    if (scenario.endsWith("finishes first")) assert.equal(order[0], first);
+    const { today, history } = prefs.advisorReport("work");
+    assert.equal(today.pending, 0);
+    assert.equal(today.calls, sent.length);
+    assert.equal(history.recent.length, sent.length);
+    assert.deepEqual(settled.sort(), history.recent.map(row => row.request).sort());
+    const failed = scenario === "cancel" || scenario === "both fail";
+    const a = !failed && scenario !== "primary timeout";
+    const b = !failed && !denied && scenario !== "secondary timeout";
+    const entries = live.read("pair");
+    assert.equal(entries?.status, failed ? "failed" : a && b ? "complete" : "partial");
+    assert.deepEqual(entries?.feedback.map(f => f.text), [
+      ...(a ? ["alpha advice"] : []), ...(b ? ["beta advice"] : []),
+    ]);
+    assert.equal(today.success, Number(a) + Number(b));
+    for (const [model, success, tokens] of [["alpha::a", a, 11], ["beta::b", b, 21]] as const) {
+      const row = history.recent.find(r => r.model === model);
+      if (denied && model === "beta::b") assert.equal(row, undefined);
+      else {
+        assert.equal(row?.success, success);
+        if (success) assert.equal(row?.tokens, tokens);
+      }
+    }
+    if (scenario === "cancel") return;
+    const next = await enter({ ...selection, step: 2 }, async () => ({ kind: "enter", messages: [] }));
+    const body = JSON.stringify(next);
+    assert.equal(body.includes("alpha advice"), a);
+    assert.equal(body.includes("beta advice"), b);
+    if (denied) assert.match(body, /limit: calls/);
+    if (a && b) {
+      for (const row of history.recent)
+        assert.ok(body.includes("Review ID " + (row.model === "alpha::a" ? "A" : "B") + ": " + row.request));
+    }
+    assert.equal(sent.length, today.calls);
+  });
+}
