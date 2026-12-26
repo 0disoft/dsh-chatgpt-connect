@@ -31,6 +31,11 @@ export function Account({
           <i />
           {status}
         </span>
+        {state?.accountId && (
+          <span className="cg-muted cg-account-id">
+            {t("account.id")} · <b>{state.accountId}</b>
+          </span>
+        )}
         <button
           className="cg-link"
           disabled={disabled}
@@ -39,11 +44,6 @@ export function Account({
           {t("account.refresh")}
         </button>
       </div>
-      {state?.accountId && (
-        <div className="cg-muted">
-          {t("account.id")} · <b>{state.accountId}</b>
-        </div>
-      )}
       {active && state ? (
         <div className="cg-account-block">
           <div className="cg-account">

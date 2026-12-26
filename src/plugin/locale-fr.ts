@@ -421,6 +421,7 @@ export default {
   "usage.clear": "Effacer l’historique",
   "ui.collapse": "Réduire",
   "ui.manage": "Gérer le compte",
+  "ui.language": "Langue d’affichage",
   "ui.auto": "Automatique",
   "ui.confirm": "Confirmer",
   "ui.tabAccount": "Compte",

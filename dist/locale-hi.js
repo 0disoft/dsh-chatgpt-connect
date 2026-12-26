@@ -379,6 +379,7 @@ export default {
     "usage.clear": "इतिहास मिटाएँ",
     "ui.collapse": "समेटें",
     "ui.manage": "खाता प्रबंधन",
+    "ui.language": "प्रदर्शन भाषा",
     "ui.auto": "स्वचालित",
     "ui.confirm": "पुष्टि करें",
     "ui.tabAccount": "खाता",

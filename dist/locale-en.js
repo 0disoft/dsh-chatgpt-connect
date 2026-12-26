@@ -379,6 +379,7 @@ export default {
     "usage.clear": "Clear history",
     "ui.collapse": "Collapse",
     "ui.manage": "Manage account",
+    "ui.language": "Display language",
     "ui.auto": "Auto",
     "ui.confirm": "Confirm",
     "ui.tabAccount": "Account",

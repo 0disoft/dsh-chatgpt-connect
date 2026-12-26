@@ -1,6 +1,6 @@
 import { useExternalAdvisors } from "./useExternalAdvisors.ts";
 import { DockPreference } from "./AdvisorDock.tsx";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Policy } from "../plugin/advisor-budget.ts";
 import {
   advisorLimits,
@@ -228,9 +228,8 @@ export function AdvisorLimits({
     (policy.calls > 0 && today.calls >= policy.calls) ||
     (policy.tokens > 0 && today.input + today.output >= policy.tokens);
   if (!model && !week.calls && !report.history?.recent.length) return null;
-  return (
-    <section className="cg-tune cg-advisor">
-      <h3>
+  const budgetHeading = (
+      <h3 className="cg-budget-heading">
         <b>{t("advisor.limits")}</b>{" "}
         <span className="cg-review-today">
           {t("usage.today")} {t("usage.requests")} {format(today.calls)}
@@ -241,9 +240,14 @@ export function AdvisorLimits({
         </span>
         {reached && " · " + t("usage.reached")}
       </h3>
+  );
+  return (
+    <section className="cg-tune cg-advisor">
+      {!model && budgetHeading}
       {model && (
         <ReviewForm key={JSON.stringify([state.accountId, model])}
           {...{
+            budgetHeading,
             accountId: state.accountId,
             model,
             policy,
@@ -325,6 +329,7 @@ export function AdvisorLimits({
 }
 
 function ReviewForm({
+  budgetHeading,
   accountId,
   report,
   policy,
@@ -338,6 +343,7 @@ function ReviewForm({
   disabled,
 }: Pick<ConnectionState, "t" | "run" | "disabled"> & {
   ask?: ConnectionState["ask"];
+  budgetHeading: ReactNode;
   accountId?: string;
   policy: Policy;
   report: AdvisorReport;
@@ -713,6 +719,7 @@ function ReviewForm({
         </div>
       )}
       <div className="cg-review-budget">
+        {budgetHeading}
         <div className="cg-review-fields">
           <label>
             {t("advisor.turn")}
@@ -757,9 +764,22 @@ function ReviewForm({
           </p>
         )}
         <p className="cg-muted">{t("advisor.daily")}</p>
+        <label className="cg-inline-label cg-plan-length">
+          {t("preview.length")}
+          <input type="text" size={5} inputMode="numeric" maxLength={4}
+            disabled={disabled} value={length}
+            aria-invalid={!!length && !planLength}
+            onChange={event => {
+              event.stopPropagation();
+              setLength(event.currentTarget.value);
+            }} />
+        </label>
         <div className="cg-review-preview" role="status">
-          <strong>{t("preview.remaining")}</strong>{" · "}
-          {t("usage.requests")} {amount(preview.remainingCalls)} · {t("statistics.tokens")} {amount(preview.remainingTokens)}
+          <div className="cg-remaining">
+            <strong>{t("preview.remaining")}</strong>
+            <span>{t("usage.requests")} <b>{amount(preview.remainingCalls)}</b></span>
+            <span>{t("statistics.tokens")} <b>{amount(preview.remainingTokens)}</b></span>
+          </div>
           {single && <p>{t("preview.single")}
             {single.estimate !== undefined && <> · {t("preview.estimate", single.estimate)}</>}
             {single.blocked && <> · {t("preview.blocked")}</>}
@@ -774,16 +794,6 @@ function ReviewForm({
             {t("advisor.failure")} · {t(active.continueOnFailure ? "advisor.solo" : "advisor.block")}
           </p>
         </div>
-        <label className="cg-row">
-          {t("preview.length")}
-          <input type="text" size={5} inputMode="numeric" maxLength={4}
-            disabled={disabled} value={length}
-            aria-invalid={!!length && !planLength}
-            onChange={event => {
-              event.stopPropagation();
-              setLength(event.currentTarget.value);
-            }} />
-        </label>
       </div>
       <div className="cg-review-save">
         <label>

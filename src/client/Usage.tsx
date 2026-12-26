@@ -120,8 +120,8 @@ export function Usage({
           </p>
         ))}
       <section className="cg-usage">
-        <h3>{t("usage.title")}</h3>
-        <div className="cg-row">
+        <div className="cg-row cg-usage-heading">
+          <h3>{t("usage.title")}</h3>
           <div className="cg-lang">
             {usagePeriods.map((n) => (
               <button
@@ -248,23 +248,31 @@ export function Usage({
                         t("usage.duration"),
                         (v.elapsed / v.requests / 1000).toFixed(2) + " s",
                       ],
-                      ...(
-                        [
-                          ["firstMs", t("usage.firstEvent")],
-                          ["textMs", t("usage.firstText")],
-                          ["generationMs", t("usage.generation")],
-                        ] as const
-                      ).flatMap(([key, label]) =>
-                        data.timing[key] === null
-                          ? []
-                          : [[label, format(data.timing[key]) + " ms"]],
-                      ),
                     ].map(([label, value]) => (
                       <div key={label}>
                         <small>{label}</small>
                         <b>{value}</b>
                       </div>
                     ))}
+                  </div>
+                  <div className="cg-timings">
+                    {(
+                      [
+                        ["firstMs", t("usage.firstEvent")],
+                        ["textMs", t("usage.firstText")],
+                        ["generationMs", t("usage.generation")],
+                      ] as const
+                    )
+                      .flatMap(([key, label]) =>
+                        data.timing[key] === null
+                          ? []
+                          : [[label, format(data.timing[key]) + " ms"]],
+                      )
+                      .map(([label, value]) => (
+                        <span key={label}>
+                          <small>{label}</small> <b>{value}</b>
+                        </span>
+                      ))}
                   </div>
                   {v.reported < v.requests && (
                     <p role="status">

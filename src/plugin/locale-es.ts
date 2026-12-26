@@ -419,6 +419,7 @@ export default {
   "usage.clear": "Borrar historial",
   "ui.collapse": "Contraer",
   "ui.manage": "Gestionar cuenta",
+  "ui.language": "Idioma de la interfaz",
   "ui.auto": "Automático",
   "ui.confirm": "Confirmar",
   "ui.tabAccount": "Cuenta",

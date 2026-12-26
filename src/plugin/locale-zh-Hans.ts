@@ -406,6 +406,7 @@ export default {
   "usage.clear": "清除记录",
   "ui.collapse": "收起",
   "ui.manage": "管理账号",
+  "ui.language": "显示语言",
   "ui.auto": "自动",
   "ui.confirm": "确认",
   "ui.tabAccount": "账号",

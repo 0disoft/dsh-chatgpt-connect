@@ -33,10 +33,10 @@ export function Transfer(props: Props) {
       <button
         type="button"
         className="cg-disclosure"
+        aria-label={props.t("transfer.title")}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <span aria-hidden="true">{open ? "▾" : "▸"}</span>
         {props.t("transfer.title")}
       </button>
       {open && <Form {...props} />}

@@ -126,7 +126,9 @@ function Panel({
                   ? [
                       state.prefs?.alias || state.accountId,
                       `★ ${state.prefs?.favorites.length ?? 0}`,
-                      state.advisor ? `${t("advisor.title")}: ${state.advisor}` : null,
+                      state.advisor
+                        ? `${t("advisor.title")}: ${state.advisor}`
+                        : null,
                     ]
                       .filter(Boolean)
                       .join(" · ")
@@ -143,24 +145,27 @@ function Panel({
             </button>
           </div>
         ) : (
-          <div className="cg-lang">
-            <button
-              aria-pressed={!preference}
-              onClick={() => language(undefined)}
-            >
-              {t("ui.auto")}
-            </button>
-            {Object.entries(languages).map(([id, v]) => (
-              <button
-                key={v}
-                lang={id}
-                aria-pressed={preference === id}
-                onClick={() => language(resolveLocale(id))}
-              >
-                {v}
-              </button>
+          <select
+            className="cg-locale"
+            aria-label={t("ui.language")}
+            value={preference ?? ""}
+            onChange={({ currentTarget }) =>
+              language(
+                currentTarget.value
+                  ? resolveLocale(currentTarget.value)
+                  : undefined,
+              )
+            }
+          >
+            <option value="">
+              {t("ui.auto")} · {languages[t.locale]}
+            </option>
+            {Object.entries(languages).map(([id, label]) => (
+              <option key={id} value={id} lang={id}>
+                {label}
+              </option>
             ))}
-          </div>
+          </select>
         )}
       </div>
       {expanded && compact && (
@@ -172,13 +177,6 @@ function Panel({
       )}
       {expanded && !compact && (
         <>
-          <Feedback {...connection} />
-          {tab !== "usage" && !!usage?.alerts.length && (
-            <p className="cg-alert" role="status">
-              {t("usage.reached")} ·{" "}
-              {usage.alerts.map((k) => budgetLabels(t)[k]).join(", ")}
-            </p>
-          )}
           <div className="cg-tabs" role="tablist" aria-label="ChatGPT Connect">
             {tabs.map(([id, label]) => (
               <button
@@ -218,6 +216,13 @@ function Panel({
               </button>
             ))}
           </div>
+          <Feedback {...connection} />
+          {tab !== "usage" && !!usage?.alerts.length && (
+            <p className="cg-alert" role="status">
+              {t("usage.reached")} ·{" "}
+              {usage.alerts.map((k) => budgetLabels(t)[k]).join(", ")}
+            </p>
+          )}
           {tab === "account" && (
             <div role="tabpanel" className="cg-tabpanel">
               <Account {...connection} />

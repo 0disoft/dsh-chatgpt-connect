@@ -262,7 +262,6 @@ function Menu({
                   : "")
               : t("advisor.off"))}
         </span>
-        <span aria-hidden="true">{open ? "▴" : "▾"}</span>
       </button>
       <div className="cg-advisor-hint" role="status">
         {summary}

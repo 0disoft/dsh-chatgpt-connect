@@ -43,6 +43,12 @@ export function Models({
           <h3>
             {t("models.title")} · {state.models.length}
           </h3>
+          {state.updated && (
+            <div className="cg-muted">
+              {t("models.updated")}{" "}
+              {new Date(state.updated).toLocaleString(t.locale)}
+            </div>
+          )}
           <button
             disabled={disabled}
             data-step="sync"
@@ -51,12 +57,6 @@ export function Models({
             {t("models.sync")}
           </button>
         </div>
-        {state.updated && (
-          <div className="cg-muted">
-            {t("models.updated")}{" "}
-            {new Date(state.updated).toLocaleString(t.locale)}
-          </div>
-        )}
       </div>
       <CatalogChanges changes={state.changes} t={t} />
       <Impact state={state} run={run} t={t} ask={ask} disabled={disabled} />
@@ -70,7 +70,7 @@ export function Models({
               placeholder={t("models.search")}
               onChange={(e) => filter(e.target.value)}
             />
-            <section className="cg-tune">
+            <section className="cg-tune cg-model-filters">
               <div className="cg-row cg-row-start">
                 <h3>
                   {t("models.filters")} · {list.length}/{state.models.length}
@@ -96,7 +96,10 @@ export function Models({
                 </label>
                 <label>
                   {t("models.observed")} {usage && t("usage.days", usage.days)}
-                  <select value={mode} onChange={(e) => setMode(e.target.value)}>
+                  <select
+                    value={mode}
+                    onChange={(e) => setMode(e.target.value)}
+                  >
                     <option value="">{t("models.all")}</option>
                     <option value="errors">{t("models.errors")}</option>
                     <option value="clean">{t("models.clean")}</option>

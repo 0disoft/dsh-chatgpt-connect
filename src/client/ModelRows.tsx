@@ -1,7 +1,7 @@
 import type { ConnectionState } from "./useConnection.ts";
 import { CheckSummary } from "./ModelTools.tsx";
 import { RequirementsEditor, requirements } from "./Requirements.tsx";
-import { useState, memo, type ReactNode } from "react";
+import { useState, memo, type ReactNode, useId } from "react";
 import { presetLimits } from "../plugin/contract.ts";
 export const ModelRows = memo(function ModelRows({
   list,
@@ -53,16 +53,14 @@ export const ModelRows = memo(function ModelRows({
               {state.prefs?.favorites.includes(m.id) ? "★" : "☆"}
             </button>
           </div>
-          <div className="cg-muted">
-            {[
-              m.id,
-              m.image ? t("models.images") : t("models.text"),
-              m.context ? t("models.tokens", m.context) : null,
-              m.efforts.join(" / "),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+          <div className="cg-model-spec">
+            <span>{m.id}</span>
+            <span>{m.image ? t("models.images") : t("models.text")}</span>
+            <span>{m.context ? t("models.tokens", m.context) : "—"}</span>
           </div>
+          {m.efforts.length > 0 && (
+            <small className="cg-efforts">{m.efforts.join(" / ")}</small>
+          )}
           <CheckSummary model={m} t={t} />
           <ModelSettings
             label={
@@ -230,20 +228,22 @@ function ModelSettings({
   label: string;
   children: () => ReactNode;
 }) {
-  const [mounted, mount] = useState(false);
+  const id = useId();
+  const [expanded, setExpanded] = useState<boolean>();
   return (
-    <details
-      className="cg-tune"
-      onToggle={
-        mounted
-          ? undefined
-          : (e) => {
-              if (e.currentTarget.open) mount(true);
-            }
-      }
-    >
-      <summary>{label}</summary>
-      {mounted && children()}
-    </details>
+    <>
+      <button
+        type="button"
+        className="cg-edit-model"
+        aria-expanded={!!expanded}
+        aria-controls={id}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {label}
+      </button>
+      <div className="cg-tune" id={id} hidden={!expanded}>
+        {expanded !== undefined && children()}
+      </div>
+    </>
   );
 }

@@ -149,6 +149,7 @@ try {
     page.getByRole("button", { name, exact: true }).last().click();
   const visible = (text) =>
     page.getByText(text, { exact: true }).last().waitFor({ state: "visible" });
+  const language = page.locator(".cgpc .cg-locale").first();
   const openTab = (index) =>
     page.locator('.cg-tabs [role="tab"]').nth(index).click();
   async function confirmModal(accept = true) {
@@ -261,7 +262,7 @@ try {
     ["Français", "fr", "Déconnecté", "Lancer le diagnostic"],
   ]) {
     await openTab(0);
-    await click(name);
+    await language.selectOption({ label: name });
     await visible(status);
     await openTab(3);
     await page
@@ -285,7 +286,8 @@ try {
   }
   await page.setViewportSize({ width: 1280, height: 1200 });
   await openTab(0);
-  await click("Automatique");
+  assert.equal(await language.locator('option[value=""]').innerText().then(text => text.split(" · ")[0]), "Automatique");
+  await language.selectOption("");
   await visible("연결 안 됨");
   assert.equal(
     await page.evaluate(() =>
@@ -294,7 +296,7 @@ try {
     null,
   );
   console.log("Six languages and automatic selection verified");
-  await click("EN");
+  await language.selectOption({ label: "EN" });
   await visible("Disconnected");
   await store.write({
     client: "test",
@@ -504,7 +506,7 @@ try {
   await limits.locator('select[name="failure"]').selectOption("solo");
   assert.match(await preview.innerText(), /Continue with the main model only/);
   await limits.getByRole("button", { name: "Save" }).click();
-  await limits.locator(":scope > h3").filter({ hasText: "/ 5" }).waitFor();
+  await limits.locator("h3.cg-budget-heading").filter({ hasText: "/ 5" }).waitFor();
   assert.deepEqual(preferences(dir).advisorReport("work").policy, {
     turn: 3,
     postReview: true,
@@ -599,12 +601,18 @@ try {
   await openTab(1);
   const row = page.locator(".cg-list > div").first();
   await row.getByText(/Images/).waitFor();
+  assert.equal(await row.locator("summary").count(), 0);
+  assert.ok(await row.locator(".cg-model-spec").isVisible());
+  assert.ok(await row.locator(".cg-probe-line").isVisible());
   assert.equal(await page.locator(".cg-list form").count(), 0);
-  await row.locator("summary").click();
+  const editModel = row.getByRole("button", { name: "Model settings" });
+  await editModel.click();
+  assert.equal(await editModel.getAttribute("aria-expanded"), "true");
   await row.getByLabel("Context limit").fill("64000");
   assert.equal(await page.locator(".cg-list form").count(), 1);
-  await row.locator("summary").click();
-  await row.locator("summary").click();
+  await editModel.click();
+  assert.ok(await row.locator("form").isHidden());
+  await editModel.click();
   assert.equal(await row.getByLabel("Context limit").inputValue(), "64000");
   await row.getByLabel("Reasoning effort").selectOption("low");
   await row.getByLabel("Preset name").fill("분석");
@@ -652,7 +660,7 @@ try {
   assert.equal(await row.getByText(/Custom/).count(), 0);
   await click("Apply preset");
   await row.getByText(/Custom/).waitFor();
-  assert.match(await row.locator(".cg-muted").innerText(), /64,?000/);
+  assert.match(await row.locator(".cg-model-spec").innerText(), /64,?000/);
   await row.getByRole("button", { name: "Reset", exact: true }).click();
   await row.getByText(/Custom/).waitFor({ state: "hidden" });
   assert.equal(await row.getByLabel("Context limit").inputValue(), "");
@@ -851,13 +859,13 @@ try {
   await openTab(0);
   await primary.write(old);
   if (process.env.ACCOUNTS_PREVIEW) {
-    await click("한국어");
+    await language.selectOption({ label: "한국어" });
     await visible("프로필 계정");
     await page
       .locator(".cg-dashboard")
       .first()
       .screenshot({ path: resolve(process.env.ACCOUNTS_PREVIEW) });
-    await click("EN");
+    await language.selectOption({ label: "EN" });
   }
   await click("Hide accounts");
   console.log(
@@ -1014,7 +1022,7 @@ try {
     .locator(".cg-metrics")
     .getByText("1,350", { exact: true })
     .waitFor();
-  await click("한국어");
+  await language.selectOption({ label: "한국어" });
   await visible("응답 테스트 통과");
   await visible("총 토큰");
   if (process.env.USAGE_PREVIEW) {

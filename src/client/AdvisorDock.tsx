@@ -81,7 +81,7 @@ function LiveDock({ sessionId, host, useSession }: Props) {
       return null;
     }
   });
-  const [expandedTurn, setExpandedTurn] = useState<number>();
+  const [display, setDisplay] = useState<{ turn: number; expanded: boolean }>();
   const [hideTurn, setHideTurn] = useState<number>();
   useStylesheet("advisor-dock", css);
   const { t } = useLanguage(host);
@@ -137,7 +137,8 @@ function LiveDock({ sessionId, host, useSession }: Props) {
     !running && (review.status === "pending" || review.status === "reviewing")
       ? "missed"
       : reviewStatus(review);
-  const expanded = expandedTurn === review.turn;
+  const compare = review.feedback.length > 1;
+  const expanded = display?.turn === review.turn ? display.expanded : compare;
   return (
     <div className="cg-dock-seat">
       <section className="cg-review-dock" lang={t.locale} data-state={status}>
@@ -154,10 +155,9 @@ function LiveDock({ sessionId, host, useSession }: Props) {
               className="cg-feedback-toggle"
               aria-expanded={expanded}
               onClick={() =>
-                setExpandedTurn(expanded ? undefined : review.turn)
+                setDisplay({ turn: review.turn, expanded: !expanded })
               }
             >
-              <span aria-hidden="true">{expanded ? "▾" : "▸"}</span>
               {expanded ? t("live.collapse") : t("live.feedback")} (
               {review.feedback.length})
             </button>
@@ -194,12 +194,21 @@ function LiveDock({ sessionId, host, useSession }: Props) {
         </div>
         {review.scope && (
           <small className="cg-review-scope">
-            {t(({ edited: "live.scope.edited", unknown: "live.scope.unknown", mixed: "live.scope.mixed", submitted: "live.scope.submitted" } as const)[review.scope])}{" "}
+            {t(
+              (
+                {
+                  edited: "live.scope.edited",
+                  unknown: "live.scope.unknown",
+                  mixed: "live.scope.mixed",
+                  submitted: "live.scope.submitted",
+                } as const
+              )[review.scope],
+            )}{" "}
             {review.scope !== "submitted" && t("live.scope.help")}
           </small>
         )}
         {expanded && !!review.feedback.length && (
-          <div className="cg-feedback" key={review.turn}>
+          <div className="cg-feedback" data-compare={compare} key={review.turn}>
             {review.feedback.map(({ model, text, stage }, index) => (
               <article key={index}>
                 {(review.feedback.length > 1 ||

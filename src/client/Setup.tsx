@@ -68,14 +68,6 @@ export function Setup({
         </p>
       )}
       <ul>
-        <li data-tone={envTone}>
-          {t("setup.providers")} —{" "}
-          {failed
-            ? t("setup.failures")
-            : environment?.every((x) => x === "ok")
-              ? t("setup.passed")
-              : t("setup.run")}
-        </li>
         <li data-tone={loginTone}>
           {t("diagnostics.signIn")} —{" "}
           {verifying
@@ -92,6 +84,14 @@ export function Setup({
                 errorCode === "PLAN_NOT_GRANTED"
               ? t("setup.denied")
               : t("setup.unknown")}
+        </li>
+        <li data-tone={envTone}>
+          {t("setup.providers")} —{" "}
+          {failed
+            ? t("setup.failures")
+            : environment?.every((x) => x === "ok")
+              ? t("setup.passed")
+              : t("setup.run")}
         </li>
         <li data-tone={discoveryTone}>
           {t("setup.discovery")} — {state?.models.length ?? 0}

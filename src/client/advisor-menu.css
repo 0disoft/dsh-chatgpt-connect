@@ -101,10 +101,10 @@
   background: color-mix(in srgb, currentColor 6%, transparent);
 }
 .cg-advisor-menu button.cg-advisor-confirm-accept {
-  background: var(--dsw-alias-button-primary-fill, #1d4ed8);
-  color: var(--dsw-alias-label-primary-inverted, #fff);
+  background: #155fa4;
+  color: #fff;
   font-weight: 600;
 }
 .cg-advisor-menu button.cg-advisor-confirm-accept:enabled:is(:hover, :focus-visible) {
-  background: var(--dsw-alias-button-primary-hover, #1e40af);
+  background: #114f88;
 }
