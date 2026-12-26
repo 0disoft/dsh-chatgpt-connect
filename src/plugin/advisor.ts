@@ -159,6 +159,12 @@ type Review = Choice & {
   notice?: string;
 };
 const toolName = "request_advice";
+function containsCredential(plan: string) {
+  return (
+    /\bauthorization["']?[ \t]*:[ \t]*["']?(?:bearer|basic)[ \t]+[a-z0-9._~+/-]+=*/i.test(plan) ||
+    /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----\s+[A-Za-z0-9+/]{16}/.test(plan)
+  );
+}
 const instructions =
   "Advisor Mode: You own the design, implementation and final decisions. For design, planning and implementation tasks, research first (read, read_image, glob, grep, web_search, web_fetch, context7_search or context7_get_docs), then call request_advice alone with a sanitized summary of the goal and your concrete plan. A design-only answer also requires feedback before your final response. Never include credentials, personal data, raw files or logs. Wait for the next step and consider the feedback before making changes. Answer simple questions directly.";
 const failed =
@@ -606,6 +612,8 @@ export function registerAdvisor(
       )
         return "Provide only a nonempty plan of up to 8000 characters.";
       const plan = args.plan.trim();
+      if (containsCredential(plan))
+        return "Review not sent. Remove credentials from the summary and submit it again.";
       const digest = createHash("sha256").update(plan).digest("hex");
       if (state.budget.plans.has(digest))
         return "This plan was already submitted. Revise it before requesting a second review.";

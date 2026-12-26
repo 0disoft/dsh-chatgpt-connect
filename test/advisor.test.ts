@@ -1452,6 +1452,18 @@ test("dual advisor runs primary and secondary in parallel, scores each independe
   assert.match(startText, /Dual advisor mode is active/);
   assert.equal(live.read("dual")?.status, "pending");
   assert.deepEqual(live.diagnostics(), { exposed: false, step: "unknown" });
+  for (const plan of [
+    "Inspect the headers\nAuthorization: Bearer fixture.token.only",
+    '{"authorization":"Basic Zml4dHVyZTpvbmx5"}',
+    "-----BEGIN RSA PRIVATE KEY-----\nAAAAAAAAAAAAAAAAAAAA\n-----END RSA PRIVATE KEY-----",
+  ]) {
+    const reply: string = await advice.execute({ plan }, { agent, signal, name: advice.name });
+    assert.equal(reply, "Review not sent. Remove credentials from the summary and submit it again.");
+    assert.equal(nativeCalls, 0);
+    assert.equal(secondaryCalls, 0);
+    assert.equal(prefs.advisorReport("work").today.calls, 0);
+    assert.equal(live.read("dual")?.status, "pending");
+  }
   const reviewPromise = advice.execute(
     { plan: "Dual plan A" },
     { agent, signal, name: advice.name },
