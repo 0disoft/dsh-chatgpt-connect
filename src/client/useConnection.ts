@@ -85,7 +85,7 @@ export function useConnection(
     : undefined;
   useEffect(() => {
     if (compact || !expanded || !active || !accountId || usageTabActive) return;
-    if (summaryKey && stats?.key === summaryKey && stats.data) return;
+    if (summaryKey && stats?.key === summaryKey && stats.data && !stats.data.recordingIssue) return;
     const controller = new AbortController();
     void send(
       "usage-summary",
@@ -95,7 +95,7 @@ export function useConnection(
     )
       .then((data) => {
         if (!controller.signal.aborted)
-          setStats({ account: accountId, data, key: summaryKey });
+          setStats({ account: accountId, data, key: data.recordingIssue ? undefined : summaryKey });
       })
       .catch(() => {});
     return () => controller.abort();

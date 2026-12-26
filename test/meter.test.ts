@@ -362,3 +362,33 @@ test("a busy writer retries once, records elapsed time and deduplicates committe
     writer.close();
   }
 });
+
+test("summary reuse is isolated by account, days, UTC date and both local and external writes", t => {
+  const { dir, p: other } = store(t);
+  const p = preferences(dir, true);
+  t.after(() => p.close());
+  p.record("work", "m", ok, now);
+  p.record("work", "m", ok, now - day);
+  const summary = () => p.usage("work", 1, now, false);
+  summary();
+  assert.equal(p.usage("other", 1, now).totals.requests, 0);
+  summary();
+  assert.equal(p.usage("work", 7, now).totals.requests, 2);
+  summary();
+  assert.equal(p.usage("work", 1, now + day).totals.requests, 0);
+  const failed = { outcome: "failed", elapsedMs: 5 } as const;
+  const revision = p.revision("work");
+  summary();
+  p.record("work", "m", failed, now);
+  assert.equal(p.usage("work", 1, now).totals.requests, 2);
+  summary();
+  other.record("work", "m", failed, now);
+  assert.equal(p.revision("work"), revision);
+  assert.equal(p.usage("work", 1, now).totals.requests, 3);
+  summary();
+  other.budget("work", { dayRequests: 2 });
+  assert.deepEqual(p.usage("work", 1, now).alerts, ["dayRequests"]);
+  summary();
+  p.clearUsage("work");
+  assert.equal(p.usage("work", 1, now).totals.requests, 0);
+});

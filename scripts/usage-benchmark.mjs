@@ -5,7 +5,77 @@ import { record, report } from "../dist/meter.js";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const baseline =
+  process.argv[2] === "--baseline"
+    ? (await import(pathToFileURL(resolve(process.argv[3])).href)).report
+    : undefined;
+
+function compare(db, previous) {
+  const read = (fn, detail) =>
+    transaction(db, () => fn(db, "sample", 30, now, detail));
+  const pair = (fn) => {
+    read(fn, false);
+    return read(fn, true);
+  };
+  const expected = pair(previous);
+  assert.deepEqual(pair(report), expected);
+  const percentile = (values, fraction) =>
+    +values
+      .toSorted((a, b) => a - b)
+      [Math.ceil(values.length * fraction) - 1].toFixed(3);
+  const countQueries = (fn) => {
+    const prepare = db.prepare;
+    let count = 0;
+    db.prepare = function (sql) {
+      count++;
+      return prepare.call(this, sql);
+    };
+    try {
+      pair(fn);
+    } finally {
+      delete db.prepare;
+    }
+    return count;
+  };
+  const variants = [previous, report].map((fn) => ({
+    fn,
+    queries: countQueries(fn),
+    pair: [],
+    detail: [],
+  }));
+  for (let round = 0; round < 5; round++) {
+    for (let i = 0; i < 23; i++) {
+      const order = (i + round) % 2 ? variants.toReversed() : variants;
+      for (const v of order) {
+        const start = performance.now();
+        const result = pair(v.fn);
+        const middle = performance.now();
+        const detail = read(v.fn, true);
+        const end = performance.now();
+        if (i >= 2) {
+          v.pair.push(middle - start);
+          v.detail.push(end - middle);
+        }
+        if (i === 0) {
+          assert.deepEqual(result, expected);
+          assert.deepEqual(detail, expected);
+        }
+      }
+    }
+  }
+  console.table(
+    variants.map((v, i) => ({
+      version: i ? "current" : "baseline",
+      samples: v.detail.length,
+      pairQueries: v.queries,
+      pairMedianMs: percentile(v.pair, 0.5),
+      detailP95Ms: percentile(v.detail, 0.95),
+    })),
+  );
+}
 
 const dir = mkdtempSync(join(tmpdir(), "connect-benchmark-"));
 const now = Date.UTC(2026, 11, 12, 12);
@@ -54,6 +124,7 @@ try {
         }
       }
     });
+    if (baseline) return compare(db, baseline);
     for (const detail of [false, true]) {
       const samples = [];
       for (let i = 0; i < 36; i++) {

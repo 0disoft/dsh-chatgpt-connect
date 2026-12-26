@@ -56,3 +56,15 @@ For a local rehearsal, run `node scripts/delivery-test.mjs` after generating SHA
 ### Usage baseline for 0.47.0
 
 On Ubuntu 26.04.1 x64 and Node 26.15.1, the local run of `node scripts/usage-benchmark.mjs` measured 35.09 ms for summary and 67.83 ms for detail (median of 31 samples after five warmups). The fixture uses an isolated migrated SQLite database, 15,000 attempts over 30 days, 100 models and two advisor slots. A concurrent build caused substantial variation in an earlier run. Treat these figures as a local reference and repeat on an idle machine before drawing performance conclusions.
+
+### Usage comparison for 0.50.0
+
+Run `node scripts/usage-benchmark.mjs --baseline /absolute/path/to/previous/dist/meter.js` with a trusted 0.49.0 build (commit `3b1d0a1`) and its dependencies. Five alternating rounds on the same fixture yielded 105 samples per version on Ubuntu 26.04.1 x64 with Node 26.15.1.
+
+| Local metric | 0.49.0 | 0.50.0 |
+| --- | ---: | ---: |
+| SQL prepares for summary followed by detail | 18 | 11 |
+| Median time for the pair | 68.844 ms | 42.007 ms |
+| Standalone detail p95 | 76.442 ms | 79.655 ms |
+
+The pair took 39% less time at the median. Standalone detail p95 rose 4.2%, close to the 5% limit. System load can affect these local timings.

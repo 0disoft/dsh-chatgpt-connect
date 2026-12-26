@@ -1,3 +1,4 @@
+import { utcDay } from "../plugin/usage-period.ts";
 import type { Action, View } from "../plugin/contract.ts";
 
 export function isDesktop() {
@@ -145,5 +146,5 @@ export function usageCacheKey(
   days: number,
   state?: Pick<View, "revision" | "checkedAt">,
 ) {
-  return `${account}:${days}:${state?.revision ?? ""}:${state?.checkedAt ?? ""}`;
+  return `${account}:${days}:${utcDay(Date.now())}:${state?.revision ?? ""}:${state?.checkedAt ?? ""}`;
 }

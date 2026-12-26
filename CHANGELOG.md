@@ -3,6 +3,7 @@
 ## 0.50.0
 
 - Load external model lists only for advisor selection and share concurrent reads within a profile. Revalidate the selected provider on save.
+- Reuse usage totals when opening details immediately after a matching summary. Refresh after database changes, recording issues or a new UTC day.
 
 ## 0.49.0
 

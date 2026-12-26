@@ -276,3 +276,27 @@ test("same main model on two providers and legacy reviews stay separate", (t) =>
   }
   assert.equal(history.recent.filter(r => r.mainProvider === "commandcode").length, 2);
 });
+
+test("summary followed by detail preserves daily totals, timestamps, workloads and exports after restore", t => {
+  const p = fixture(t);
+  const at = Date.now();
+  for (let i=0; i<8; i++)
+    p.record("work", "a", { ...ok, mode: i === 0 ? "advisor" : "text", stage: "idle" }, at - i*day);
+  p.budget("work", {dayRequests: 3});
+  const backup = p.backup("work", true);
+  const full = p.usage("work", 7, at);
+  const summary = p.usage("work", 7, at, false);
+  assert.deepEqual(summary.daily, full.daily);
+  assert.equal(summary.advisorUsage.requests, 1);
+  summary.totals.requests = 1000;
+  summary.daily[0].requests = 1000;
+  summary.workloads[0].n = 1000;
+  summary.limits.dayRequests = 1000;
+  const reused = p.usage("work", 7, at);
+  assert.deepEqual(reused, full);
+  assert.equal(csv(reused), csv(full));
+  assert.equal(JSON.stringify(reused), JSON.stringify(full));
+  p.usage("dest", 7, at, false);
+  p.restore("dest", backup, true, true);
+  assert.deepEqual(p.usage("dest", 7, at).daily, full.daily);
+});

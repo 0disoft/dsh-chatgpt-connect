@@ -1,5 +1,5 @@
 import { utcDay, historyStart, retentionDays, weekDays, usagePeriods, } from "./usage-period.js";
-import { recordWorkload, speedSample, workloads } from "./workload.js";
+import { recordWorkload, speedSample, workloads, } from "./workload.js";
 import { latencySchema, sample, latency, distribution } from "./latency.js";
 import { progress } from "./budgets.js";
 import { accountingStatement, budget, fields } from "./operations.js";
@@ -100,14 +100,8 @@ function aggregate(db, id, from, through) {
     }
     return { models, totals };
 }
-export function report(db, id, days, now, detail = true, recordingIssue) {
-    if (!usagePeriods.includes(days))
-        throw Error("INVALID_REQUEST");
-    const through = utcDay(now), from = utcDay(now, days - 1);
+function commonUsage(db, id, days, now, from, through) {
     const { totals, models } = aggregate(db, id, from, through);
-    const previous = detail && days * 2 <= retentionDays
-        ? aggregate(db, id, utcDay(now, days * 2 - 1), utcDay(now, days))
-        : undefined;
     const limits = budget(db, id);
     const window = Math.max(days, weekDays + 1);
     const daily = new Map();
@@ -153,28 +147,10 @@ export function report(db, id, days, now, detail = true, recordingIssue) {
         textMs: textN ? Math.round(text / textN) : null,
         generationMs: textN ? Math.round(generation / textN) : null,
     };
-    const hist = detail
-        ? latency(db, id, from, through, days === retentionDays)
-        : undefined;
-    const interruptions = !detail
-        ? []
-        : db
-            .prepare(`SELECT stage,SUM(n) AS count FROM stream_daily
-    WHERE id=? AND day BETWEEN ? AND ? AND outcome='failed' GROUP BY stage ORDER BY stage`)
-            .all(id, from, through);
     const speeds = new Map(db
         .prepare(`SELECT model,SUM(n) AS samples, ROUND(1000.0*SUM(output)/SUM(ms),2) AS tps FROM speed_daily WHERE id=? AND day BETWEEN ? AND ? GROUP BY model`)
         .all(id, from, through)
         .map((r) => [String(r.model), r]));
-    const contributors = detail && Object.keys(limits).length
-        ? db
-            .prepare(`
-      SELECT model,SUM(CASE WHEN day=? THEN input+cached+output ELSE 0 END) AS dayTokens,
-        SUM(CASE WHEN day=? THEN requests ELSE 0 END) AS dayRequests,
-        SUM(input+cached+output) AS weekTokens,SUM(requests) AS weekRequests
-      FROM usage_daily WHERE id=? AND day BETWEEN ? AND ? GROUP BY model`)
-            .all(through, through, id, utcDay(now, weekDays - 1), through)
-        : [];
     const alerts = fields.filter((k) => limits[k] !== undefined && used[k] >= limits[k]);
     const advisorAttempt = db
         .prepare(`SELECT COUNT(*) AS calls, COALESCE(SUM(a.ok),0) AS completed,
@@ -185,11 +161,8 @@ export function report(db, id, days, now, detail = true, recordingIssue) {
        LEFT JOIN advisor_history h USING(id,day,request)
        WHERE a.id=? AND a.day BETWEEN ? AND ?`)
         .get(id, from, through);
-    const advisorWorkload = db
-        .prepare(`SELECT COALESCE(SUM(n),0) AS requests
-       FROM workload_daily WHERE id=? AND day BETWEEN ? AND ? AND mode='advisor'`)
-        .get(id, from, through);
-    const advisorRequests = Number(advisorWorkload.requests);
+    const workloadRows = workloads(db, id, from, through);
+    const advisorRequests = workloadRows.reduce((count, row) => (row.mode === "advisor" ? count + row.n : count), 0);
     const advisorInput = Number(advisorAttempt.input);
     const advisorOutput = Number(advisorAttempt.output);
     const advisorTokens = advisorInput + advisorOutput;
@@ -206,9 +179,97 @@ export function report(db, id, days, now, detail = true, recordingIssue) {
         mainTokens: Math.max(0, totals.total - connectTokens),
     };
     return {
+        totals,
+        models,
+        limits,
+        daily,
+        history,
+        used,
+        texts,
+        timing,
+        speeds,
+        alerts,
+        advisorUsage,
+        workloads: workloadRows,
+    };
+}
+const summaries = new WeakMap();
+// settings_revision alone misses usage-only writes. Pin the same SQLite
+// snapshot as the report and cover writes by this connection and other profiles.
+function stamp(db, id) {
+    const row = db
+        .prepare(`SELECT total_changes() AS writes, data_version AS external,
+    (SELECT revision FROM settings_revision WHERE id=?) AS revision
+    FROM pragma_data_version`)
+        .get(id);
+    return [row.writes, row.external, row.revision].join("/");
+}
+function readCommon(db, id, days, now, from, through, detail, issue) {
+    const prior = summaries.get(db);
+    if (prior)
+        summaries.delete(db);
+    if (db.isTransaction &&
+        !issue &&
+        detail &&
+        prior &&
+        prior.id === id &&
+        prior.days === days &&
+        prior.through === through &&
+        prior.stamp === stamp(db, id))
+        return prior.data;
+    const data = commonUsage(db, id, days, now, from, through);
+    if (db.isTransaction && !detail && !issue) {
+        // One summary per live connection, consumed by the next read only.
+        // Keep caller-owned mutable fields out of the saved snapshot.
+        summaries.set(db, {
+            id,
+            days,
+            through,
+            stamp: stamp(db, id),
+            data: {
+                ...data,
+                totals: { ...data.totals },
+                limits: { ...data.limits },
+                used: { ...data.used },
+                alerts: [...data.alerts],
+                timing: { ...data.timing },
+                advisorUsage: { ...data.advisorUsage },
+                workloads: data.workloads.map((row) => Object.setPrototypeOf({ ...row }, Object.getPrototypeOf(row))),
+            },
+        });
+    }
+    return data;
+}
+export function report(db, id, days, now, detail = true, recordingIssue) {
+    if (!usagePeriods.includes(days))
+        throw Error("INVALID_REQUEST");
+    const through = utcDay(now), from = utcDay(now, days - 1);
+    const { totals, models, limits, daily, history, used, texts, timing, speeds, alerts, advisorUsage, workloads: workloadRows, } = readCommon(db, id, days, now, from, through, detail, recordingIssue);
+    const previous = detail && days * 2 <= retentionDays
+        ? aggregate(db, id, utcDay(now, days * 2 - 1), utcDay(now, days))
+        : undefined;
+    const hist = detail
+        ? latency(db, id, from, through, days === retentionDays)
+        : undefined;
+    const interruptions = !detail
+        ? []
+        : db
+            .prepare(`SELECT stage,SUM(n) AS count FROM stream_daily
+    WHERE id=? AND day BETWEEN ? AND ? AND outcome='failed' GROUP BY stage ORDER BY stage`)
+            .all(id, from, through);
+    const contributors = detail && Object.keys(limits).length
+        ? db
+            .prepare(`
+      SELECT model,SUM(CASE WHEN day=? THEN input+cached+output ELSE 0 END) AS dayTokens,
+        SUM(CASE WHEN day=? THEN requests ELSE 0 END) AS dayRequests,
+        SUM(input+cached+output) AS weekTokens,SUM(requests) AS weekRequests
+      FROM usage_daily WHERE id=? AND day BETWEEN ? AND ? GROUP BY model`)
+            .all(through, through, id, utcDay(now, weekDays - 1), through)
+        : [];
+    return {
         ...(recordingIssue ? { recordingIssue } : {}),
         advisorUsage,
-        workloads: workloads(db, id, from, through),
+        workloads: workloadRows,
         detail,
         latency: hist?.overall,
         previous: previous

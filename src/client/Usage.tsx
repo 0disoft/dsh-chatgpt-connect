@@ -57,7 +57,7 @@ export function Usage({
         limits ? JSON.stringify(limits) : "",
       );
       if (!controller.signal.aborted) {
-        show(result, reqKey);
+        show(result, result.recordingIssue ? undefined : reqKey);
         return true;
       }
       return false;
