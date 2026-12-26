@@ -807,8 +807,7 @@
   border-radius: var(--cg-radius-sm);
   background: var(--cg-tint);
 }
-.cgpc .cg-split-bar,
-.cgpc .cg-roi-bar {
+.cgpc .cg-split-bar {
   display: flex;
   height: 6px;
   border-radius: 999px;
@@ -822,12 +821,6 @@
 .cgpc .cg-split-advisor {
   background: var(--cg-success);
   height: 100%;
-}
-.cgpc .cg-roi-fill {
-  background: var(--cg-success);
-  height: 100%;
-  border-radius: 999px;
-  transition: width 0.25s ease;
 }
 
 /* Styled flat progress bars (budget & daily tokens) */
@@ -1328,4 +1321,27 @@
 .cgpc .cg-review-budget input[inputmode="numeric"] {
   width: 7ch;
   box-sizing: content-box;
+}
+
+.cgpc .cg-pair-scroll {
+  overflow-x: auto;
+  font-variant-numeric: tabular-nums;
+}
+.cgpc .cg-pair-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  line-height: 1.55;
+}
+.cgpc .cg-pair-scroll :is(th, td) {
+  text-align: start;
+  vertical-align: top;
+  padding: 6px 8px 6px 0;
+  overflow-wrap: anywhere;
+  min-width: 6ch;
+}
+.cgpc .cg-pair-scroll tbody tr:nth-child(odd) {
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.cgpc .cg-pair-scroll :is(small, button) {
+  display: block;
 }

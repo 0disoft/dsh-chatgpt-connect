@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { preferences } from "../src/plugin/preferences.ts";
-import { evidence, recommend, fits } from "../src/client/recommend.ts";
+import { evidence, recommend, fits, reviewEvidence } from "../src/client/recommend.ts";
 import { inputSize } from "../src/plugin/workload.ts";
 import type { View } from "../src/plugin/contract.ts";
 import type { Preset } from "../src/plugin/operations.ts";
@@ -380,4 +380,14 @@ test("recommend excludes advisor and all-cancelled rows and honors check, measur
     }).map((r) => r.m.id),
     ["b", "a"],
   );
+});
+
+test("review selection requires ten explicit ratings and a known main provider", () => {
+  const pair = { mainProvider: "commandcode", applied: 0, partial: 0, declined: 0 };
+  assert.deepEqual(reviewEvidence(pair), { adopted: 0, rated: 0, comparable: false });
+  const nine = { ...pair, applied: 5, partial: 3, declined: 1, unknown: 80, unchanged: 4 };
+  assert.deepEqual(reviewEvidence(nine), { adopted: 8, rated: 9, comparable: false });
+  const ten = { ...nine, partial: 4 };
+  assert.deepEqual(reviewEvidence(ten), { adopted: 9, rated: 10, comparable: true });
+  assert.equal(reviewEvidence({ ...ten, mainProvider: undefined }).comparable, false);
 });

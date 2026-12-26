@@ -3,6 +3,7 @@
 ## 0.51.0
 
 - Show observed edits and uncertain changes in the review dock without collecting files or requesting extra reviews.
+- Compare advisors by main provider, model and stage over 7 or 30 days. Confirm eligible choices before switching.
 
 ## 0.50.0
 

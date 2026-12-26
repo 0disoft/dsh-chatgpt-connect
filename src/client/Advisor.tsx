@@ -129,6 +129,13 @@ export function AdvisorSection({
     state.models.find((m) => m.id === state.advisor)?.efforts ??
     externalChoices.find((m) => m.key === state.advisor)?.efforts ??
     [];
+  const chooseAdvisor = async (next: string) => {
+    if (!next && state.advisor) return run("advisor-off", false, state.advisor);
+    const ext = externalChoices.find(m => m.key === next);
+    if (!ext && !chatgptChoices.some(m => m.id === next)) return;
+    const prompt = ext ? t("advisor.confirmExternal", ext.providerName) : t("advisor.confirm");
+    if (await ask(prompt)) await run("advise", false, next);
+  };
   return (
     <section className="cg-section">
       <label className="cg-row">
@@ -137,18 +144,7 @@ export function AdvisorSection({
           aria-label={t("advisor.title")}
           disabled={disabled || (!state.advisor && !hasAnyChoice)}
           value={state.advisor ?? ""}
-          onChange={async (event) => {
-            const next = event.currentTarget.value;
-            if (!next && state.advisor)
-              void run("advisor-off", false, state.advisor);
-            else if (next) {
-              const ext = externalChoices.find((m) => m.key === next);
-              const prompt = ext
-                ? t("advisor.confirmExternal", ext.providerName)
-                : t("advisor.confirm");
-              if (await ask(prompt)) void run("advise", false, next);
-            }
-          }}
+          onChange={(event) => void chooseAdvisor(event.currentTarget.value)}
         >
           <option value="">{t("advisor.off")}</option>
           {state.advisor && !advisorListed && (
@@ -192,6 +188,7 @@ export function AdvisorSection({
       )}
       <DockPreference label={t("live.show")} />
       <AdvisorLimits
+        chooseAdvisor={chooseAdvisor}
         t={t}
         ask={ask}
         state={state}
@@ -206,6 +203,7 @@ export function AdvisorSection({
 }
 
 export function AdvisorLimits({
+  chooseAdvisor,
   t,
   ask,
   state,
@@ -215,6 +213,7 @@ export function AdvisorLimits({
   chatgptChoices = [],
   externalChoices = [],
 }: Pick<ConnectionState, "t" | "state" | "run" | "disabled"> & {
+  chooseAdvisor: (key: string) => void;
   ask?: ConnectionState["ask"];
   efforts?: string[];
   chatgptChoices?: NonNullable<ConnectionState["state"]>["models"];
@@ -311,6 +310,11 @@ export function AdvisorLimits({
         <AdvisorHistory
           key={state.accountId}
           history={report.history}
+          chooseAdvisor={chooseAdvisor}
+          available={new Set([
+            ...chatgptChoices.map(m => m.id),
+            ...externalChoices.map(m => m.key),
+          ].filter(key => key !== model && key !== policy.secondary?.model))}
           run={run}
           t={t}
           disabled={disabled}

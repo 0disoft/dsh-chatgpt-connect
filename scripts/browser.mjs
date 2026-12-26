@@ -573,11 +573,28 @@ try {
     null,
   );
   assert.equal(await history.locator("summary").count(), 0);
+  const comparisons = history.locator(".cg-pair-scroll");
+  await comparisons.getByText("Insufficient data").waitFor();
+  assert.equal(await comparisons.locator("button").count(), 0);
+  for (let i = 0; i < 9; i++) {
+    const at = Date.now() - (1 + Math.floor(i / 4)) * 86400000;
+    const extra = reviews.reserveReview("work", choice, 0, at, {
+      main: "deepseek-flash", mainProvider: "commandcode", stage: "plan",
+      manual: false, preset: "architect",
+    }).ticket;
+    assert.ok(extra);
+    reviews.finishReview("work", extra, { success: true, elapsed: 27 });
+    reviews.assessReview("work", choice.model, extra, "partial", "agent");
+  }
   await advisor.selectOption("");
   await page.waitForFunction(
     () =>
       document.querySelector('select[aria-label="Advisor Mode"]')?.value === "",
   );
+  assert.equal(preferences(dir).advisor("work"), undefined);
+  await comparisons.getByText(/10\/10/).waitFor();
+  await comparisons.getByRole("button", { name: "Choose advisor" }).click();
+  await confirmModal(false);
   assert.equal(preferences(dir).advisor("work"), undefined);
   await openTab(1);
   const row = page.locator(".cg-list > div").first();

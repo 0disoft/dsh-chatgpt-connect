@@ -300,3 +300,49 @@ test("summary followed by detail preserves daily totals, timestamps, workloads a
   p.restore("dest", backup, true, true);
   assert.deepEqual(p.usage("dest", 7, at).daily, full.daily);
 });
+
+test("stage comparisons use the full ledger, separate dual tickets and prefer corrected ratings", t => {
+  const store = fixture(t);
+  const choice = { model: "astra", scope: "login" };
+  store.favorite("work", choice.model, true);
+  store.setAdvisor("work", choice);
+  const context = {
+    main: "flash", mainProvider: "commandcode", stage: "plan", manual: false, preset: "balanced",
+  } as const;
+  for (let i = 0; i < 35; i++) {
+    const { ticket } = store.reserveReview("work", choice, 0, now - i, context);
+    assert.ok(ticket);
+    store.finishReview("work", ticket, { success: true, elapsed: 10, tokens: i < 2 ? ok.tokens : undefined });
+    if (i < 9) store.assessReview("work", choice.model, ticket, "partial", "agent");
+    if (i === 34) {
+      store.assessReview("work", choice.model, ticket, "applied", "agent");
+      store.assessReview("work", choice.model, ticket, "declined", "user");
+    }
+  }
+  const second = store.reserveReview("work", choice, 0, now, context, "other::second").ticket;
+  assert.ok(second);
+  store.finishReview("work", second, { success: true, elapsed: 2 });
+  const impl = store.reserveReview("work", choice, 0, now, { ...context, stage: "implementation" }).ticket;
+  assert.ok(impl);
+  store.finishReview("work", impl, { success: true, elapsed: 370 });
+  const old = store.reserveReview("work", choice, 0, now - 8 * day, context).ticket;
+  assert.ok(old);
+  store.finishReview("work", old, { success: true, elapsed: 10 });
+  const h = store.advisorReport("work", now).history;
+  assert.equal(h.recent.length, 30);
+  const [plan] = h.stagePairs;
+  assert.equal(plan.stage, "plan");
+  assert.equal(plan.calls, 35);
+  assert.equal(plan.unknown, 25);
+  assert.equal(plan.applied, 0);
+  assert.equal(plan.partial, 9);
+  assert.equal(plan.declined, 1);
+  assert.equal(plan.adoptionPct, 90);
+  assert.equal(plan.tokenSamples, 2);
+  assert.equal(plan.avgTokens, 10);
+  assert.equal(plan.avgElapsedMs, 10);
+  assert.equal(h.stagePairs30d[0].calls, 36);
+  assert.equal(h.stagePairs.find(r => r.advisor === "other::second")?.tokenSamples, 0);
+  assert.equal(h.stagePairs.find(r => r.stage === "implementation")?.avgElapsedMs, 370);
+  assert.equal(h.byPair[0].avgElapsedMs, 20);
+});

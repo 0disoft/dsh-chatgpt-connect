@@ -138,3 +138,20 @@ export function recommend(
       [...groups].some((g) => g.endsWith("/unknown")),
   }));
 }
+
+export const minimumAssessments = 10;
+
+export function reviewEvidence(pair: {
+  mainProvider?: string;
+  applied: number;
+  partial: number;
+  declined: number;
+}) {
+  const adopted = pair.applied + pair.partial;
+  const rated = adopted + pair.declined;
+  return {
+    adopted,
+    rated,
+    comparable: !!pair.mainProvider && rated >= minimumAssessments,
+  };
+}

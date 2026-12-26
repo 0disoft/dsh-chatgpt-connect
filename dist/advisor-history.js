@@ -47,15 +47,19 @@ function toPairRoi(mainProvider, main, advisor, calls, success, applied, partial
         declined,
         unchanged,
         unknown,
-        adoptionPct: rated ? Math.round((1000 * (applied + partial)) / rated) / 10 : null,
-        avgElapsedMs: elapsedSamples ? Math.round(elapsedSum / elapsedSamples) : null,
+        adoptionPct: rated
+            ? Math.round((1000 * (applied + partial)) / rated) / 10
+            : null,
+        avgElapsedMs: elapsedSamples
+            ? Math.round(elapsedSum / elapsedSamples)
+            : null,
         totalTokens,
         avgTokens: tokenSamples ? Math.round(totalTokens / tokenSamples) : null,
     };
 }
 function pairStatsBoth(db, id, from30, from7, today) {
     const rows = db
-        .prepare(`SELECT h.main_provider, h.main AS main, h.model AS advisor,
+        .prepare(`SELECT h.stage, h.main_provider, h.main AS main, h.model AS advisor,
        COUNT(*) AS calls30,
        COALESCE(SUM(CASE WHEN a.ok=1 THEN 1 ELSE 0 END),0) AS success30,
        COALESCE(SUM(CASE WHEN a.ok=1 AND coalesce(h.correction,h.reported)='applied' THEN 1 ELSE 0 END),0) AS applied30,
@@ -81,27 +85,50 @@ function pairStatsBoth(db, id, from30, from7, today) {
        FROM advisor_attempt a
        JOIN advisor_history h USING(id,day,request)
        WHERE a.id=@id AND a.day BETWEEN @from30 AND @today
-       GROUP BY h.main_provider, h.main, h.model`)
+       GROUP BY h.main_provider, h.main, h.model, h.stage`)
         .all({ id, from30, from7, today });
     const compare = (x, y) => y.calls - x.calls ||
         (x.advisor < y.advisor ? -1 : x.advisor > y.advisor ? 1 : 0) ||
         (x.main < y.main ? -1 : x.main > y.main ? 1 : 0) ||
         (x.mainProvider ?? "").localeCompare(y.mainProvider ?? "");
-    const byPair = [];
-    const byPair30d = [];
+    // Keep the original all-stage exports. Sum raw samples before rounding averages.
+    const totals = new Map();
     for (const row of rows) {
-        const main = String(row.main);
-        const mainProvider = typeof row.main_provider === "string" ? row.main_provider : undefined;
-        const advisor = String(row.advisor);
-        byPair30d.push(toPairRoi(mainProvider, main, advisor, Number(row.calls30), Number(row.success30), Number(row.applied30), Number(row.partial30), Number(row.declined30), Number(row.unchanged30), Number(row.unknown30), Number(row.elapsedSum30), Number(row.elapsedSamples30), Number(row.totalTokens30), Number(row.tokenSamples30)));
-        const calls7 = Number(row.calls7);
-        if (calls7 > 0) {
-            byPair.push(toPairRoi(mainProvider, main, advisor, calls7, Number(row.success7), Number(row.applied7), Number(row.partial7), Number(row.declined7), Number(row.unchanged7), Number(row.unknown7), Number(row.elapsedSum7), Number(row.elapsedSamples7), Number(row.totalTokens7), Number(row.tokenSamples7)));
-        }
+        const key = JSON.stringify([row.main_provider, row.main, row.advisor]);
+        const total = totals.get(key);
+        if (!total)
+            totals.set(key, { ...row });
+        else
+            for (const [field, value] of Object.entries(row)) {
+                if (typeof value === "number")
+                    total[field] = Number(total[field]) + value;
+            }
     }
-    byPair.sort(compare);
-    byPair30d.sort(compare);
-    return { byPair, byPair30d };
+    function pair(row, days) {
+        const n = (field) => Number(row[field + days]);
+        return toPairRoi(typeof row.main_provider === "string" ? row.main_provider : undefined, String(row.main), String(row.advisor), n("calls"), n("success"), n("applied"), n("partial"), n("declined"), n("unchanged"), n("unknown"), n("elapsedSum"), n("elapsedSamples"), n("totalTokens"), n("tokenSamples"));
+    }
+    function allStages(days) {
+        return Array.from(totals.values(), (row) => pair(row, days))
+            .filter((r) => r.calls)
+            .sort(compare);
+    }
+    function byStage(days) {
+        return rows
+            .map((row) => ({
+            ...pair(row, days),
+            stage: String(row.stage),
+            tokenSamples: Number(row["tokenSamples" + days]),
+        }))
+            .filter((r) => r.calls)
+            .sort(compare);
+    }
+    return {
+        byPair: allStages(7),
+        byPair30d: allStages(30),
+        stagePairs: byStage(7),
+        stagePairs30d: byStage(30),
+    };
 }
 export function history(db, id, now) {
     const today = utcDay(now);
@@ -122,7 +149,9 @@ export function history(db, id, now) {
         tokens: row.input === null ? null : Number(row.input) + Number(row.output),
         model: String(row.model),
         main: String(row.main),
-        ...(typeof row.main_provider === "string" ? { mainProvider: row.main_provider } : {}),
+        ...(typeof row.main_provider === "string"
+            ? { mainProvider: row.main_provider }
+            : {}),
         stage: String(row.stage),
         preset: String(row.preset),
         reported: isAssessment(row.reported) ? row.reported : null,
@@ -152,12 +181,10 @@ export function history(db, id, now) {
         if (Object.hasOwn(byStage, stage))
             byStage[stage][key] += Number(row.n);
     }
-    const { byPair, byPair30d } = pairStatsBoth(db, id, from30, from7, today);
     return {
         recent,
         counts,
         byStage,
-        byPair,
-        byPair30d,
+        ...pairStatsBoth(db, id, from30, from7, today),
     };
 }

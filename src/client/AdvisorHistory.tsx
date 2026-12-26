@@ -1,12 +1,13 @@
 import { useState } from "react";
 import type { ConnectionState } from "./useConnection.ts";
 import type { View } from "../plugin/contract.ts";
-import type { PairRoi } from "../plugin/advisor-history.ts";
+import { reviewEvidence, minimumAssessments } from "./recommend.ts";
+import type { StagePair } from "../plugin/advisor-history.ts";
 import { retentionDays, weekDays } from "../plugin/usage-period.ts";
 import { csvCell } from "../plugin/export.ts";
 import { downloadBlob } from "./requests.ts";
 
-function roiCsv(rows: PairRoi[]) {
+function roiCsv(rows: StagePair[]) {
   const header = [
     "main",
     "advisor",
@@ -21,6 +22,8 @@ function roiCsv(rows: PairRoi[]) {
     "avg_elapsed_ms",
     "total_tokens",
     "avg_tokens",
+    "stage",
+    "token_samples",
     "main_provider",
   ];
   return (
@@ -41,6 +44,8 @@ function roiCsv(rows: PairRoi[]) {
           r.avgElapsedMs,
           r.totalTokens,
           r.avgTokens,
+          r.stage,
+          r.tokenSamples,
           r.mainProvider ?? "",
         ]
           .map((v) => csvCell(v, false))
@@ -51,9 +56,18 @@ function roiCsv(rows: PairRoi[]) {
 }
 
 type Props = Pick<ConnectionState, "t" | "disabled" | "run"> & {
+  available: Set<string>;
+  chooseAdvisor: (key: string) => void;
   history: NonNullable<View["advisorReport"]>["history"];
 };
-export function AdvisorHistory({ t, disabled, run, history }: Props) {
+export function AdvisorHistory({
+  t,
+  disabled,
+  run,
+  history,
+  available,
+  chooseAdvisor,
+}: Props) {
   const [filter, setFilter] = useState("");
   const [roiDays, setRoiDays] = useState<7 | 30>(() =>
     history.byPair.length > 0 ? 7 : 30,
@@ -62,9 +76,14 @@ export function AdvisorHistory({ t, disabled, run, history }: Props) {
   const source = (row: { main: string; mainProvider?: string }) =>
     (row.mainProvider ?? t("history.unknownProvider")) + " / " + row.main;
   const counts = history.byStage[filter] ?? history.counts;
-  const hasAnyPairs =
-    history.byPair.length > 0 || history.byPair30d.length > 0;
-  const pairs = roiDays === 30 ? history.byPair30d : history.byPair;
+  const hasAnyPairs = history.byPair.length > 0 || history.byPair30d.length > 0;
+  const [selection, select] = useState("");
+  const all = roiDays === 30 ? history.stagePairs30d : history.stagePairs;
+  const groupKey = (row: StagePair) =>
+    JSON.stringify([row.mainProvider, row.main, row.stage]);
+  const groups = new Map(all.map((row) => [groupKey(row), row]));
+  const group = groups.has(selection) ? selection : groups.keys().next().value;
+  const pairs = all.filter((row) => groupKey(row) === group);
   if (!recent.length) return null;
   const stages: Record<string, string> = {
     plan: t("history.plan"),
@@ -163,44 +182,93 @@ export function AdvisorHistory({ t, disabled, run, history }: Props) {
             </div>
           </div>
           {!pairs.length && <p>{t("usage.empty")}</p>}
-          {pairs.map((pair) => (
-            <div key={JSON.stringify([pair.mainProvider, pair.main, pair.advisor])} className="cg-compare">
-              <div className="cg-row">
-                <strong>
-                  {source(pair)} → {pair.advisor}
-                </strong>
-                <span>
-                  {t("usage.requests")} {pair.calls.toLocaleString(t.locale)} ·{" "}
-                  {t("history.rate")}{" "}
-                  {pair.adoptionPct === null ? "—" : `${pair.adoptionPct}%`}
-                </span>
+          {pairs.length > 0 && (
+            <>
+              <label className="cg-history-filter">
+                {t("history.group")}
+                <select
+                  value={group}
+                  onChange={(e) => select(e.currentTarget.value)}
+                >
+                  {Array.from(groups, ([key, row]) => (
+                    <option key={key} value={key}>
+                      {source(row)} · {stages[row.stage]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="cg-secondary">
+                {t("history.threshold", minimumAssessments)}
+              </p>
+              <div className="cg-pair-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{t("advisor.title")}</th>
+                      <th>{t("history.samples")}</th>
+                      <th>{t("history.unknown")}</th>
+                      <th>{t("history.reports")}</th>
+                      <th>{t("history.avgTokens")}</th>
+                      <th>{t("usage.duration")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pairs.map((pair) => {
+                      const { adopted, rated, comparable } =
+                        reviewEvidence(pair);
+                      return (
+                        <tr key={pair.advisor}>
+                          <th scope="row">
+                            {pair.advisor}
+                            {comparable && available.has(pair.advisor) && (
+                              <button
+                                type="button"
+                                className="cg-link"
+                                disabled={disabled}
+                                onClick={() => chooseAdvisor(pair.advisor)}
+                              >
+                                {t("history.select")}
+                              </button>
+                            )}
+                          </th>
+                          <td>
+                            {adopted}/{rated}
+                            <small>
+                              {rated < minimumAssessments
+                                ? t("history.few")
+                                : comparable
+                                  ? pair.adoptionPct + "%"
+                                  : t("history.unknownProvider")}
+                            </small>
+                          </td>
+                          <td>{pair.unknown}</td>
+                          <td>
+                            {pair.tokenSamples}/{pair.calls}
+                          </td>
+                          <td>
+                            {pair.avgTokens?.toLocaleString(t.locale) ?? "—"}
+                            <small>
+                              {pair.tokenSamples
+                                ? pair.totalTokens.toLocaleString(t.locale) +
+                                  " " +
+                                  t("statistics.tokens")
+                                : "—"}
+                            </small>
+                          </td>
+                          <td>
+                            {pair.avgElapsedMs === null
+                              ? "—"
+                              : pair.avgElapsedMs.toLocaleString(t.locale) +
+                                " ms"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-              {pair.adoptionPct !== null && (
-                <div className="cg-roi-bar" aria-hidden="true">
-                  <span
-                    className="cg-roi-fill"
-                    style={{ width: `${Math.min(100, Math.max(0, pair.adoptionPct))}%` }}
-                  />
-                </div>
-              )}
-              <div className="cg-row">
-                <span>
-                  {t("usage.duration")}{" "}
-                  {pair.avgElapsedMs === null
-                    ? "—"
-                    : `${pair.avgElapsedMs.toLocaleString(t.locale)} ms`}
-                </span>
-                <span>
-                  {t("history.avgTokens")}{" "}
-                  {pair.avgTokens === null
-                    ? "—"
-                    : pair.avgTokens.toLocaleString(t.locale)}{" "}
-                  ({pair.totalTokens.toLocaleString(t.locale)}{" "}
-                  {t("statistics.tokens")})
-                </span>
-              </div>
-            </div>
-          ))}
+            </>
+          )}
         </section>
       )}
       <label className="cg-history-filter">
