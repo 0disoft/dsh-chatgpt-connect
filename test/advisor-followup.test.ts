@@ -122,6 +122,21 @@ test("matching failures ignore JSON field order but preserve array order and val
   assert.equal(flow.take(false), "diagnosis");
 });
 
+test("custom shell failures without a command field must match the actual arguments", () => {
+  const flow = new FollowUps({
+    onRepeat: true,
+    toolPatterns: { shell: ["mcp__runner__exec*"] },
+  });
+  const name = "mcp__runner__exec_script";
+  const failed = { isError: false, value: { exitCode: 1 } };
+  flow.observe(name, { script: "npm test", cwd: "app" }, failed);
+  flow.observe(name, { script: "npm run build", cwd: "app" }, failed);
+  assert.equal(flow.take(false), undefined);
+  flow.observe(name, { cwd: "app", script: "npm run build" }, failed);
+  assert.equal(flow.take(false), "diagnosis");
+  assert.equal(flow.take(true), undefined);
+});
+
 test("generalized edit/shell tools and custom MCP wildcard toolPatterns trigger follow-up stages", () => {
   assert.equal(matchesToolPattern("mcp__github__get_pr", "mcp__github__get_*"), true);
   assert.equal(matchesToolPattern("mcp__github__create_pr", "mcp__github__get_*"), false);

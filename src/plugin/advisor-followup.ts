@@ -116,7 +116,7 @@ function failure(
   // Keep a fingerprint only. Neither arguments nor tool output are copied into review requests.
   return createHash("sha256")
     .update(
-      JSON.stringify([name, isShell ? command : args, status], orderedFields),
+      JSON.stringify([name, isShell ? (command ?? args) : args, status], orderedFields),
     )
     .digest("hex");
 }
