@@ -1,5 +1,9 @@
 # Changes
 
+## 0.51.1
+
+- Close the usage test database before cleaning up its temporary directory on Windows. This is the first published build of the 0.51 series.
+
 ## 0.51.0
 
 - Show observed edits and uncertain changes in the review dock without collecting files or requesting extra reviews.

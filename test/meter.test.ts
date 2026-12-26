@@ -11,10 +11,14 @@ import { preferences, recorder } from "../src/plugin/preferences.ts";
 import type { Attempt } from "../src/plugin/meter.ts";
 import type { GenerateOptions } from "@deepseek-ai/dsh-llm";
 
-function store(t: TestContext) {
+function store(t: TestContext, persistent = false) {
   const dir = mkdtempSync(join(tmpdir(), "meter-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return { dir, p: preferences(dir) };
+  const p = preferences(dir, persistent);
+  t.after(() => {
+    p.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  return { dir, p };
 }
 const now = Date.UTC(2026, 0, 1),
   day = 86400000;
@@ -364,9 +368,8 @@ test("a busy writer retries once, records elapsed time and deduplicates committe
 });
 
 test("summary reuse is isolated by account, days, UTC date and both local and external writes", t => {
-  const { dir, p: other } = store(t);
-  const p = preferences(dir, true);
-  t.after(() => p.close());
+  const { dir, p } = store(t, true);
+  const other = preferences(dir);
   p.record("work", "m", ok, now);
   p.record("work", "m", ok, now - day);
   const summary = () => p.usage("work", 1, now, false);

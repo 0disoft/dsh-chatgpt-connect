@@ -4,7 +4,7 @@ Connect a ChatGPT account to [DeepSeek Harness](https://github.com/deepseek-ai/d
 
 [한국어](docs/ko.md) · [简体中文](docs/zh-Hans.md) · [हिन्दी](docs/hi.md) · [Español](docs/es.md) · [Français](docs/fr.md) · [Compatibility](docs/compatibility.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-Current release: `v0.51.0` (`@0disoft/dsh-chatgpt-connect`, MIT). Not affiliated with OpenAI or DeepSeek.
+Current release: `v0.51.1` (`@0disoft/dsh-chatgpt-connect`, MIT). Not affiliated with OpenAI or DeepSeek.
 
 ## Features
 
@@ -62,14 +62,14 @@ Linux:
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.51.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.51.1.tgz"
 ```
 
 Windows (PowerShell):
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.51.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.51.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.51.1.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.51.1.tgz"
 ```
 
 ### Quick start
@@ -263,7 +263,7 @@ For an isolated offline mock profile:
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.51.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.51.1.tgz"
 ```
 
 Add the override below to `$DSH_HOME/profiles/demo/cordis.patch.yml` to expose `chatgpt-connect-mock`:

@@ -4,7 +4,7 @@
 
 Conecta una cuenta de ChatGPT a [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) por perfil, con inicio de sesión OAuth en el navegador, descubrimiento de modelos, streaming, llamadas a herramientas, imágenes adjuntas y un modo Advisor opcional.
 
-Versión actual: `v0.51.0` (`@0disoft/dsh-chatgpt-connect`, MIT). Este proyecto no está afiliado con OpenAI ni con DeepSeek.
+Versión actual: `v0.51.1` (`@0disoft/dsh-chatgpt-connect`, MIT). Este proyecto no está afiliado con OpenAI ni con DeepSeek.
 
 ## Características
 
