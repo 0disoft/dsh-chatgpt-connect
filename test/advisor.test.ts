@@ -1736,6 +1736,7 @@ for (const scenario of [
   "secondary denied",
   "primary timeout",
   "secondary timeout",
+  "secondary ignores deadline",
   "both fail",
   "cancel",
   "secondary finishes first",
@@ -1758,6 +1759,12 @@ for (const scenario of [
       settled.push(args[1].request);
       return finish(...args);
     });
+    const deadline = new AbortController();
+    const stalled = Promise.withResolvers<void>();
+    if (scenario === "secondary ignores deadline") {
+      t.mock.method(AbortSignal, "timeout", () => deadline.signal);
+      t.after(() => stalled.resolve());
+    }
     const first = scenario === "secondary finishes first" ? "beta" : "alpha";
     const done = Promise.withResolvers<void>();
     const order: string[] = [];
@@ -1768,6 +1775,8 @@ for (const scenario of [
         if (scenario === "cancel" && sent.length === 2) ac.abort(Error("user cancelled"));
         if (provider !== first) await done.promise;
         try {
+          if (scenario === "secondary ignores deadline" && provider === "beta")
+            await stalled.promise;
           if (scenario === "both fail") throw Error("SERVER");
           if ((scenario === "primary timeout" && provider === "alpha") ||
               (scenario === "secondary timeout" && provider === "beta"))
@@ -1799,6 +1808,17 @@ for (const scenario of [
       })],
     }));
     const pending = advice.execute({ plan: "Plan" }, { agent, signal: ac.signal, name: advice.name });
+    if (scenario === "secondary ignores deadline") {
+      await done.promise;
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      deadline.abort(new DOMException("review deadline", "TimeoutError"));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.equal(prefs.advisorReport("work").today.pending, 0);
+      assert.equal(live.read("pair")?.status, "partial");
+      stalled.resolve();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.match(JSON.stringify(live.read("pair")), /alpha advice/);
+    }
     if (scenario === "cancel") await assert.rejects(pending, /user cancelled/);
     else await pending;
     const denied = scenario === "secondary denied";
@@ -1812,7 +1832,7 @@ for (const scenario of [
     assert.deepEqual(settled.sort(), history.recent.map(row => row.request).sort());
     const failed = scenario === "cancel" || scenario === "both fail";
     const a = !failed && scenario !== "primary timeout";
-    const b = !failed && !denied && scenario !== "secondary timeout";
+    const b = !failed && !denied && scenario !== "secondary timeout" && scenario !== "secondary ignores deadline";
     const entries = live.read("pair");
     assert.equal(entries?.status, failed ? "failed" : a && b ? "complete" : "partial");
     assert.deepEqual(entries?.feedback.map(f => f.text), [

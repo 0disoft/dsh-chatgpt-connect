@@ -1,3 +1,4 @@
+import { observe } from "./catalog-session.ts";
 import { reviewWords } from "./advisor-preview.ts";
 import { reserveAttempt, type Attempt } from "./advisor-attempt.ts";
 import { planning, transition, toolAction, type ReviewFlow, type ReviewEvent } from "./advisor-state.ts";
@@ -304,6 +305,7 @@ async function review(
         recordDiagnostic("advisor.resolve", error);
       }
     }
+    signal.throwIfAborted();
     const reasoningEffort = resolveEffort(efforts, choice.effort);
     const options: GenerateOptions = {
       provider: targetProvider,
@@ -323,6 +325,7 @@ async function review(
         },
         signal,
       );
+      signal.throwIfAborted();
       chunks = prepared.stream({
         ...options,
         ...prepared.config,
@@ -704,9 +707,11 @@ export function registerAdvisor(
             }
           }
           const run = (attempt: Attempt, target: Review) =>
-            attempt.run(signal, (result) =>
-              review(catalog, target, plan, signal, result, llm, reservedAt),
-            );
+            attempt.run(signal, (result) => {
+              const task = review(catalog, target, plan, signal, result, llm, reservedAt);
+              // Host providers may ignore cancellation during preparation or streaming.
+              return (target.provider ?? provider) === provider ? task : observe(task, signal);
+            });
           const tasks = [run(primary, { ...state, maxWords: dualWords })];
           if (secondary && secChoice && secPreset) {
             tasks.push(run(secondary, {

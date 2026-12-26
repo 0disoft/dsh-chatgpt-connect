@@ -1,3 +1,4 @@
+import { observe } from "./catalog-session.js";
 import { reviewWords } from "./advisor-preview.js";
 import { reserveAttempt } from "./advisor-attempt.js";
 import { planning, transition, toolAction } from "./advisor-state.js";
@@ -126,6 +127,7 @@ async function review(catalog, choice, plan, signal, result, llm, at) {
                 recordDiagnostic("advisor.resolve", error);
             }
         }
+        signal.throwIfAborted();
         const reasoningEffort = resolveEffort(efforts, choice.effort);
         const options = {
             provider: targetProvider,
@@ -142,6 +144,7 @@ async function review(catalog, choice, plan, signal, result, llm, at) {
                 model: choice.model,
                 ...(reasoningEffort ? { reasoningEffort } : {}),
             }, signal);
+            signal.throwIfAborted();
             chunks = prepared.stream({
                 ...options,
                 ...prepared.config,
@@ -463,7 +466,11 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
                             secReason = recordDiagnostic("advisor.secondary", error, "UNAVAILABLE");
                         }
                     }
-                    const run = (attempt, target) => attempt.run(signal, (result) => review(catalog, target, plan, signal, result, llm, reservedAt));
+                    const run = (attempt, target) => attempt.run(signal, (result) => {
+                        const task = review(catalog, target, plan, signal, result, llm, reservedAt);
+                        // Host providers may ignore cancellation during preparation or streaming.
+                        return (target.provider ?? provider) === provider ? task : observe(task, signal);
+                    });
                     const tasks = [run(primary, { ...state, maxWords: dualWords })];
                     if (secondary && secChoice && secPreset) {
                         tasks.push(run(secondary, {
