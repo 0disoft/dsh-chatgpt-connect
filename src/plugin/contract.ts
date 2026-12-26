@@ -81,6 +81,7 @@ export type ExternalAdvisor = {
   name: string;
   efforts: string[];
 };
+export type AdvisorReport = ReturnType<import("./preferences.ts").Store["advisorReport"]>;
 export interface View {
   incompatible?: { model: string; context?: number; effort?: string }[];
   revision?: number;
@@ -93,7 +94,7 @@ export interface View {
   advisor?: string;
   advisorReconnect?: boolean;
   externalAdvisors?: ExternalAdvisor[];
-  advisorReport?: ReturnType<import("./preferences.ts").Store["advisorReport"]>;
+  advisorReport?: AdvisorReport;
   prefs?: Preferences;
   accounts?: {
     id: string;

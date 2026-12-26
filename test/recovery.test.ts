@@ -1,3 +1,6 @@
+import { preferences } from "../src/plugin/preferences.ts";
+import { database } from "../src/plugin/database.ts";
+import { copyFileSync } from "node:fs";
 import { test } from "node:test";
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import type { Attempt } from "../src/plugin/meter.ts";
@@ -235,4 +238,44 @@ test("transient credential refresh failure preserves catalog cache and error cod
   const recovered = await c.snapshot(false);
   assert.equal(recovered.models.length, 1);
   assert.ok(calls >= 2);
+});
+
+test("a v5 copy recovers from interrupted provider migration with all ratings intact", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "upgrade-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const prefs = preferences(dir);
+  const now = Date.UTC(2026, 11, 1);
+  const choice = { model: "astra", scope: "fixture" };
+  prefs.favorite("work", choice.model, true);
+  prefs.setAdvisor("work", choice);
+  const { ticket } = prefs.reserveReview("work", choice, 0, now, {
+    main: "flash", stage: "plan", manual: false, preset: "architect",
+  });
+  assert.ok(ticket);
+  prefs.finishReview("work", ticket, { success: true, elapsed: 15, tokens: { inputTokens: 12, outputTokens: 7 } });
+  prefs.assessReview("work", choice.model, ticket, "partial", "agent");
+  prefs.assessReview("work", choice.model, ticket, "applied", "user");
+  const before = prefs.advisorReport("work", now);
+  const path = join(dir, "preferences.sqlite");
+  database(dir).use(db => db.exec(`
+    ALTER TABLE advisor_history DROP COLUMN main_provider;
+    DELETE FROM schema_migrations WHERE version=6;
+  `));
+  const copy = mkdtempSync(join(dir, "copy-"));
+  const target = join(copy, "preferences.sqlite");
+  copyFileSync(path, target);
+  const { DatabaseSync } = await import("node:sqlite");
+  const raw = new DatabaseSync(target);
+  try {
+    raw.exec(`CREATE TRIGGER interrupt BEFORE INSERT ON schema_migrations
+      WHEN NEW.version=6 BEGIN SELECT RAISE(ABORT,'interrupted'); END;`);
+    assert.throws(() => preferences(copy).advisorReport("work", now), /interrupted/);
+    assert.equal(raw.prepare("PRAGMA table_info(advisor_history)").all().some(r => r.name === "main_provider"), false);
+    raw.exec("DROP TRIGGER interrupt");
+  } finally {
+    raw.close();
+  }
+  assert.deepEqual(preferences(copy).advisorReport("work", now), before);
+  assert.deepEqual(preferences(copy).advisorReport("work", now), before);
+  assert.equal(before.history.recent[0].mainProvider, undefined);
 });

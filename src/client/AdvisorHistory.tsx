@@ -21,6 +21,7 @@ function roiCsv(rows: PairRoi[]) {
     "avg_elapsed_ms",
     "total_tokens",
     "avg_tokens",
+    "main_provider",
   ];
   return (
     [
@@ -40,6 +41,7 @@ function roiCsv(rows: PairRoi[]) {
           r.avgElapsedMs,
           r.totalTokens,
           r.avgTokens,
+          r.mainProvider ?? "",
         ]
           .map((v) => csvCell(v, false))
           .join(","),
@@ -57,6 +59,8 @@ export function AdvisorHistory({ t, disabled, run, history }: Props) {
     history.byPair.length > 0 ? 7 : 30,
   );
   const { recent } = history;
+  const source = (row: { main: string; mainProvider?: string }) =>
+    (row.mainProvider ?? t("history.unknownProvider")) + " / " + row.main;
   const counts = history.byStage[filter] ?? history.counts;
   const hasAnyPairs =
     history.byPair.length > 0 || history.byPair30d.length > 0;
@@ -160,10 +164,10 @@ export function AdvisorHistory({ t, disabled, run, history }: Props) {
           </div>
           {!pairs.length && <p>{t("usage.empty")}</p>}
           {pairs.map((pair) => (
-            <div key={pair.main + "->" + pair.advisor} className="cg-compare">
+            <div key={JSON.stringify([pair.mainProvider, pair.main, pair.advisor])} className="cg-compare">
               <div className="cg-row">
                 <strong>
-                  {pair.main} → {pair.advisor}
+                  {source(pair)} → {pair.advisor}
                 </strong>
                 <span>
                   {t("usage.requests")} {pair.calls.toLocaleString(t.locale)} ·{" "}
@@ -225,7 +229,7 @@ export function AdvisorHistory({ t, disabled, run, history }: Props) {
           </div>
           <div className="cg-row">
             <span className="cg-secondary">
-              {row.main} → {row.model}
+              {source(row)} → {row.model}
             </span>
             <span className="cg-muted">
               {row.tokens === null ? "—" : t("models.tokens", row.tokens)} ·{" "}
@@ -237,7 +241,7 @@ export function AdvisorHistory({ t, disabled, run, history }: Props) {
           {row.success ? (
             <div className="cg-row">
               <span className="cg-muted">
-                DeepSeek ·{" "}
+                {t("history.mainModel")} ·{" "}
                 {row.reported ? decisions[row.reported] : t("history.unknown")}
               </span>
               <label className="cg-history-override">

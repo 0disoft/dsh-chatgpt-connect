@@ -245,3 +245,34 @@ test("percentiles pool repeated buckets across UTC days and models only inside t
   });
   assert.equal(month.latency?.completion.n, 23);
 });
+
+test("same main model on two providers and legacy reviews stay separate", (t) => {
+  const store = fixture(t);
+  const choice = { model: "astra", scope: "login" };
+  store.favorite("work", choice.model, true);
+  store.setAdvisor("work", choice);
+  for (const [mainProvider, age, decision] of [
+    [undefined, 0, "declined"],
+    ["commandcode", 0, "applied"],
+    ["deepseek-official", 0, "partial"],
+    ["commandcode", 8, "unchanged"],
+  ] as const) {
+    const { ticket } = store.reserveReview("work", choice, 0, now - age * day, {
+      main: "flash", mainProvider, stage: "plan", manual: false, preset: "balanced",
+    });
+    assert.ok(ticket);
+    store.finishReview("work", ticket, { success: true, elapsed: 7, tokens: ok.tokens });
+    store.assessReview("work", choice.model, ticket, decision, "user");
+  }
+  const { history } = store.advisorReport("work", now);
+  for (const rows of [history.byPair, history.byPair30d]) {
+    assert.equal(rows.length, 3);
+    assert.equal(rows.find(r => !r.mainProvider)?.declined, 1);
+    assert.equal(rows.find(r => r.mainProvider === "deepseek-official")?.partial, 1);
+    const command = rows.find(r => r.mainProvider === "commandcode");
+    assert.equal(command?.applied, 1);
+    assert.equal(command?.calls, rows === history.byPair ? 1 : 2);
+    assert.equal(command.totalTokens, command.calls * 10);
+  }
+  assert.equal(history.recent.filter(r => r.mainProvider === "commandcode").length, 2);
+});

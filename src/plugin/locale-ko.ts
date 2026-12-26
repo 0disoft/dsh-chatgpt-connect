@@ -12,6 +12,8 @@ export default {
   "live.feedback": "피드백 보기",
   "history.title": "검토 이력",
   "history.rate": "반영률",
+  "history.unknownProvider": "공급자 미상",
+  "history.mainModel": "메인 모델",
   "history.plan": "설계",
   "history.consultation": "수동 자문",
   "history.implementation": "구현 후 검토",

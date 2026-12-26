@@ -17,6 +17,7 @@ END;
 CREATE INDEX IF NOT EXISTS advisor_started ON advisor_attempt(id,started DESC,request DESC);`;
 export type ReviewContext = {
   main: string;
+  mainProvider?: string;
   stage: Stage;
   manual: boolean;
   preset: Preset;
@@ -39,13 +40,14 @@ export function describe(
   context: ReviewContext,
 ) {
   db.prepare(
-    "INSERT INTO advisor_history(id,day,request,model,main,stage,preset) VALUES(?,?,?,?,?,?,?)",
+    "INSERT INTO advisor_history(id,day,request,model,main,main_provider,stage,preset) VALUES(?,?,?,?,?,?,?,?)",
   ).run(
     id,
     ticket.day,
     ticket.request,
     model,
     context.main,
+    context.mainProvider || null,
     context.manual ? "consultation" : context.stage,
     context.preset,
   );
@@ -72,6 +74,7 @@ export function assess(
 }
 export type PairRoi = {
   main: string;
+  mainProvider?: string;
   advisor: string;
   calls: number;
   success: number;
@@ -86,6 +89,7 @@ export type PairRoi = {
   avgTokens: number | null;
 };
 function toPairRoi(
+  mainProvider: string | undefined,
   main: string,
   advisor: string,
   calls: number,
@@ -103,6 +107,7 @@ function toPairRoi(
   const rated = applied + partial + declined;
   return {
     main,
+    ...(mainProvider ? { mainProvider } : {}),
     advisor,
     calls,
     success,
@@ -126,7 +131,7 @@ function pairStatsBoth(
 ) {
   const rows = db
     .prepare(
-      `SELECT h.main AS main, h.model AS advisor,
+      `SELECT h.main_provider, h.main AS main, h.model AS advisor,
        COUNT(*) AS calls30,
        COALESCE(SUM(CASE WHEN a.ok=1 THEN 1 ELSE 0 END),0) AS success30,
        COALESCE(SUM(CASE WHEN a.ok=1 AND coalesce(h.correction,h.reported)='applied' THEN 1 ELSE 0 END),0) AS applied30,
@@ -152,20 +157,23 @@ function pairStatsBoth(
        FROM advisor_attempt a
        JOIN advisor_history h USING(id,day,request)
        WHERE a.id=@id AND a.day BETWEEN @from30 AND @today
-       GROUP BY h.main, h.model`,
+       GROUP BY h.main_provider, h.main, h.model`,
     )
     .all({ id, from30, from7, today });
   const compare = (x: PairRoi, y: PairRoi) =>
     y.calls - x.calls ||
     (x.advisor < y.advisor ? -1 : x.advisor > y.advisor ? 1 : 0) ||
-    (x.main < y.main ? -1 : x.main > y.main ? 1 : 0);
+    (x.main < y.main ? -1 : x.main > y.main ? 1 : 0) ||
+    (x.mainProvider ?? "").localeCompare(y.mainProvider ?? "");
   const byPair: PairRoi[] = [];
   const byPair30d: PairRoi[] = [];
   for (const row of rows) {
     const main = String(row.main);
+    const mainProvider = typeof row.main_provider === "string" ? row.main_provider : undefined;
     const advisor = String(row.advisor);
     byPair30d.push(
       toPairRoi(
+        mainProvider,
         main,
         advisor,
         Number(row.calls30),
@@ -185,6 +193,7 @@ function pairStatsBoth(
     if (calls7 > 0) {
       byPair.push(
         toPairRoi(
+          mainProvider,
           main,
           advisor,
           calls7,
@@ -212,7 +221,7 @@ export function history(db: DatabaseSync, id: string, now: number) {
   const from7 = utcDay(now, weekDays - 1);
   const recent = db
     .prepare(
-      `SELECT a.day,a.request,a.started,a.ok,a.elapsed,a.input,a.output,h.model,h.main,h.stage,h.preset,h.reported,h.correction
+      `SELECT a.day,a.request,a.started,a.ok,a.elapsed,a.input,a.output,h.model,h.main,h.main_provider,h.stage,h.preset,h.reported,h.correction
  FROM advisor_attempt a INDEXED BY advisor_started
  CROSS JOIN advisor_history h USING(id,day,request)
  WHERE a.id=? AND a.day BETWEEN ? AND ? ORDER BY a.started DESC,a.request DESC LIMIT 30`,
@@ -228,6 +237,7 @@ export function history(db: DatabaseSync, id: string, now: number) {
         row.input === null ? null : Number(row.input) + Number(row.output),
       model: String(row.model),
       main: String(row.main),
+      ...(typeof row.main_provider === "string" ? { mainProvider: row.main_provider } : {}),
       stage: String(row.stage),
       preset: String(row.preset),
       reported: isAssessment(row.reported) ? row.reported : null,

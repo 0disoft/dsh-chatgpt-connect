@@ -1,3 +1,4 @@
+import { preferences } from "../src/plugin/preferences.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
@@ -272,4 +273,24 @@ test("retiring a profile while a tool block is buffered cannot finalize that too
   assert.equal((await stream.next()).value.type, "block-start");
   c.dispose();
   await assert.rejects(stream.next(), { code: "AUTH" });
+});
+
+test("provider history stays isolated by registration and excludes credential scope", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "provider-history-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const prefs = preferences(dir);
+  const choice = { model: "astra", scope: "private-login" };
+  for (const id of ["work", "home"]) {
+    prefs.favorite(id, choice.model, true);
+    prefs.setAdvisor(id, choice);
+  }
+  const { ticket } = prefs.reserveReview("work", choice, 0, Date.now(), {
+    main: "flash", mainProvider: "commandcode", manual: false, stage: "plan", preset: "balanced",
+  });
+  assert.ok(ticket);
+  prefs.finishReview("work", ticket, { success: true, elapsed: 8 });
+  const report = prefs.advisorReport("work");
+  assert.equal(report.history.recent[0].mainProvider, "commandcode");
+  assert.doesNotMatch(JSON.stringify(report), /private-login/);
+  assert.deepEqual(prefs.advisorReport("home").history.byPair30d, []);
 });

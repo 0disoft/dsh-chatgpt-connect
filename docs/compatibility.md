@@ -60,6 +60,8 @@ Run the Windows workflow on both supported hosts with Git Bash and Chrome instal
 
 ## Local settings database
 
+Version 0.49 adds the nullable main provider ID to review history in migration 6. Existing records retain their assessments and remain unattributed. Versions that reject schema 6 require a pre-upgrade database copy to roll back. Close all profiles before copying the database and its associated SQLite files. Do not overwrite newer history with a previous copy without saving it first.
+
 On first use v0.16 upgrades the unversioned preferences database in a transaction. Schema 1 adds account-specific revision counters and triggers. Older versions retain their existing tables, and their settings edits still increment revisions. A newer unknown schema raises DATABASE_VERSION on access. Upgrade the plugin instead of deleting the database. Use one OS home per trust boundary.
 
 The adapter and web routes share one lazy connection per profile. Successful attempts update usage and recent models together. A failed attempt updates usage only. If recording fails, the database transaction rolls back and inference is never replayed. Active settings panels check the registration revision every two seconds. Idle profiles back off to 15 seconds and check on cached model access if the last sample is at least two seconds old. A visible panel can send its last revision in the optional `x-connect-since` header on the revision action. It waits up to 15 seconds for a change. Hiding or unmounting the panel cancels the wait. Unversioned requests still return immediately. Server catalog expiry, account changes and explicit sync remain independent.

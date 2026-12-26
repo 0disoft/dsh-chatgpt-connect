@@ -20,7 +20,7 @@ export function isAssessment(value) {
     return decisions.some((d) => d === value);
 }
 export function describe(db, id, ticket, model, context) {
-    db.prepare("INSERT INTO advisor_history(id,day,request,model,main,stage,preset) VALUES(?,?,?,?,?,?,?)").run(id, ticket.day, ticket.request, model, context.main, context.manual ? "consultation" : context.stage, context.preset);
+    db.prepare("INSERT INTO advisor_history(id,day,request,model,main,main_provider,stage,preset) VALUES(?,?,?,?,?,?,?,?)").run(id, ticket.day, ticket.request, model, context.main, context.mainProvider || null, context.manual ? "consultation" : context.stage, context.preset);
 }
 export function assess(db, id, model, ticket, decision, source) {
     if (!isAssessment(decision) && !(source === "user" && decision === null))
@@ -34,10 +34,11 @@ export function assess(db, id, model, ticket, decision, source) {
         throw Error("SESSION_CHANGED");
     bump(db, id);
 }
-function toPairRoi(main, advisor, calls, success, applied, partial, declined, unchanged, unknown, elapsedSum, elapsedSamples, totalTokens, tokenSamples) {
+function toPairRoi(mainProvider, main, advisor, calls, success, applied, partial, declined, unchanged, unknown, elapsedSum, elapsedSamples, totalTokens, tokenSamples) {
     const rated = applied + partial + declined;
     return {
         main,
+        ...(mainProvider ? { mainProvider } : {}),
         advisor,
         calls,
         success,
@@ -54,7 +55,7 @@ function toPairRoi(main, advisor, calls, success, applied, partial, declined, un
 }
 function pairStatsBoth(db, id, from30, from7, today) {
     const rows = db
-        .prepare(`SELECT h.main AS main, h.model AS advisor,
+        .prepare(`SELECT h.main_provider, h.main AS main, h.model AS advisor,
        COUNT(*) AS calls30,
        COALESCE(SUM(CASE WHEN a.ok=1 THEN 1 ELSE 0 END),0) AS success30,
        COALESCE(SUM(CASE WHEN a.ok=1 AND coalesce(h.correction,h.reported)='applied' THEN 1 ELSE 0 END),0) AS applied30,
@@ -80,20 +81,22 @@ function pairStatsBoth(db, id, from30, from7, today) {
        FROM advisor_attempt a
        JOIN advisor_history h USING(id,day,request)
        WHERE a.id=@id AND a.day BETWEEN @from30 AND @today
-       GROUP BY h.main, h.model`)
+       GROUP BY h.main_provider, h.main, h.model`)
         .all({ id, from30, from7, today });
     const compare = (x, y) => y.calls - x.calls ||
         (x.advisor < y.advisor ? -1 : x.advisor > y.advisor ? 1 : 0) ||
-        (x.main < y.main ? -1 : x.main > y.main ? 1 : 0);
+        (x.main < y.main ? -1 : x.main > y.main ? 1 : 0) ||
+        (x.mainProvider ?? "").localeCompare(y.mainProvider ?? "");
     const byPair = [];
     const byPair30d = [];
     for (const row of rows) {
         const main = String(row.main);
+        const mainProvider = typeof row.main_provider === "string" ? row.main_provider : undefined;
         const advisor = String(row.advisor);
-        byPair30d.push(toPairRoi(main, advisor, Number(row.calls30), Number(row.success30), Number(row.applied30), Number(row.partial30), Number(row.declined30), Number(row.unchanged30), Number(row.unknown30), Number(row.elapsedSum30), Number(row.elapsedSamples30), Number(row.totalTokens30), Number(row.tokenSamples30)));
+        byPair30d.push(toPairRoi(mainProvider, main, advisor, Number(row.calls30), Number(row.success30), Number(row.applied30), Number(row.partial30), Number(row.declined30), Number(row.unchanged30), Number(row.unknown30), Number(row.elapsedSum30), Number(row.elapsedSamples30), Number(row.totalTokens30), Number(row.tokenSamples30)));
         const calls7 = Number(row.calls7);
         if (calls7 > 0) {
-            byPair.push(toPairRoi(main, advisor, calls7, Number(row.success7), Number(row.applied7), Number(row.partial7), Number(row.declined7), Number(row.unchanged7), Number(row.unknown7), Number(row.elapsedSum7), Number(row.elapsedSamples7), Number(row.totalTokens7), Number(row.tokenSamples7)));
+            byPair.push(toPairRoi(mainProvider, main, advisor, calls7, Number(row.success7), Number(row.applied7), Number(row.partial7), Number(row.declined7), Number(row.unchanged7), Number(row.unknown7), Number(row.elapsedSum7), Number(row.elapsedSamples7), Number(row.totalTokens7), Number(row.tokenSamples7)));
         }
     }
     byPair.sort(compare);
@@ -105,7 +108,7 @@ export function history(db, id, now) {
     const from30 = historyStart(now);
     const from7 = utcDay(now, weekDays - 1);
     const recent = db
-        .prepare(`SELECT a.day,a.request,a.started,a.ok,a.elapsed,a.input,a.output,h.model,h.main,h.stage,h.preset,h.reported,h.correction
+        .prepare(`SELECT a.day,a.request,a.started,a.ok,a.elapsed,a.input,a.output,h.model,h.main,h.main_provider,h.stage,h.preset,h.reported,h.correction
  FROM advisor_attempt a INDEXED BY advisor_started
  CROSS JOIN advisor_history h USING(id,day,request)
  WHERE a.id=? AND a.day BETWEEN ? AND ? ORDER BY a.started DESC,a.request DESC LIMIT 30`)
@@ -119,6 +122,7 @@ export function history(db, id, now) {
         tokens: row.input === null ? null : Number(row.input) + Number(row.output),
         model: String(row.model),
         main: String(row.main),
+        ...(typeof row.main_provider === "string" ? { mainProvider: row.main_provider } : {}),
         stage: String(row.stage),
         preset: String(row.preset),
         reported: isAssessment(row.reported) ? row.reported : null,

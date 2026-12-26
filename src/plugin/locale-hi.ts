@@ -12,6 +12,8 @@ export default {
   "live.feedback": "फ़ीडबैक देखें",
   "history.title": "समीक्षा इतिहास",
   "history.rate": "स्वीकृति दर",
+  "history.unknownProvider": "अज्ञात प्रदाता",
+  "history.mainModel": "मुख्य मॉडल",
   "history.plan": "योजना",
   "history.consultation": "परामर्श",
   "history.implementation": "कोड समीक्षा",

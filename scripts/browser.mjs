@@ -503,6 +503,7 @@ try {
   const choice = reviews.advisor("work");
   const { ticket } = reviews.reserveReview("work", choice, 0, Date.now(), {
     main: "deepseek-flash",
+    mainProvider: "commandcode",
     stage: "plan",
     manual: false,
     preset: "architect",
@@ -511,9 +512,20 @@ try {
   reviews.assessReview("work", choice.model, ticket, "partial", "agent");
   const history = limits.locator(".cg-history");
   await history.locator(":scope > h3").filter({ hasText: "1/1" }).waitFor();
+  await history.locator(".cg-history-item").getByText(/commandcode \/ deepseek-flash →/).waitFor();
   await history
-    .getByText("DeepSeek · Partly applied", { exact: true })
+    .getByText("Main model · Partly applied", { exact: true })
     .waitFor();
+  for (const format of ["CSV", "JSON"]) {
+    const download = page.waitForEvent("download");
+    await history.getByRole("button", { name: "Export " + format }).click();
+    const data = readFileSync(await (await download).path(), "utf8");
+    if (format === "JSON") assert.equal(JSON.parse(data)[0].mainProvider, "commandcode");
+    else {
+      assert.match(data, /,main_provider\n/);
+      assert.match(data, /,"?commandcode"?\n/);
+    }
+  }
   const assessment = history.getByLabel("Your assessment");
   await assessment.selectOption("declined");
   await history

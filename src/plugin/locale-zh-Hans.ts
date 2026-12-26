@@ -12,6 +12,8 @@ export default {
   "live.feedback": "查看反馈",
   "history.title": "审核历史",
   "history.rate": "采纳率",
+  "history.unknownProvider": "未知提供商",
+  "history.mainModel": "主模型",
   "history.plan": "方案",
   "history.consultation": "手动咨询",
   "history.implementation": "实施后审核",

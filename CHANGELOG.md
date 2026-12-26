@@ -1,5 +1,9 @@
 # Changes
 
+## 0.49.0
+
+- Separate review history and exports by main provider. Keep earlier records under an unknown provider.
+
 ## 0.48.0
 
 - Keep review permissions and reminders consistent across Native and PTC. Discard pending feedback when the main provider or reviewer selection changes.

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { secureDir } from "./vault.ts";
 import { schema, performanceSchema } from "./meter.ts";
 
-export const currentSchemaVersion = 5;
+export const currentSchemaVersion = 6;
 export const accountTables = [
   "account_meta",
   "advisor_policy",
@@ -226,6 +226,17 @@ INSERT INTO connect_schema(version) VALUES(2);`,
       db.prepare(
         "INSERT OR REPLACE INTO schema_migrations(version,applied_at) VALUES(?,?)",
       ).run(5, Date.now());
+    },
+  },
+  {
+    version: 6,
+    up(db) {
+      const columns = db.prepare("PRAGMA table_info(advisor_history)").all();
+      if (!columns.some((column) => column.name === "main_provider"))
+        db.exec("ALTER TABLE advisor_history ADD COLUMN main_provider TEXT");
+      db.prepare(
+        "INSERT OR REPLACE INTO schema_migrations(version,applied_at) VALUES(?,?)",
+      ).run(6, Date.now());
     },
   },
 ];

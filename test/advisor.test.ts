@@ -1759,6 +1759,7 @@ for (const scenario of [
     assert.equal(today.pending, 0);
     assert.equal(today.calls, sent.length);
     assert.equal(history.recent.length, sent.length);
+    assert.ok(history.recent.every(row => row.mainProvider === "deepseek-account"));
     assert.deepEqual(settled.sort(), history.recent.map(row => row.request).sort());
     const failed = scenario === "cancel" || scenario === "both fail";
     const a = !failed && scenario !== "primary timeout";

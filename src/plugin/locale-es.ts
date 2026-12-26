@@ -12,6 +12,8 @@ export default {
   "live.feedback": "Ver comentarios",
   "history.title": "Historial de revisiones",
   "history.rate": "Adopción",
+  "history.unknownProvider": "Proveedor desconocido",
+  "history.mainModel": "Modelo principal",
   "history.plan": "Plan",
   "history.consultation": "Consulta",
   "history.implementation": "Revisión de código",
