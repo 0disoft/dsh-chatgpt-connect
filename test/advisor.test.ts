@@ -871,6 +871,29 @@ test("backup and restore include advisor policy without auto-enabling advisor mo
   );
 });
 
+test("qualified ChatGPT secondary tokens count only toward advisor usage", (t) => {
+  const { prefs } = enabled(t);
+  prefs.record("work", "astra", {
+    mode: "text", outcome: "completed", elapsedMs: 200,
+    tokens: { inputTokens: 900, outputTokens: 100 },
+  }, now);
+  const tokens = { inputTokens: 120, cacheReadTokens: 30, outputTokens: 50 };
+  prefs.record("work", "other", {
+    mode: "advisor", outcome: "completed", elapsedMs: 150, tokens,
+  }, now);
+  for (const key of ["chatgpt-connect::other", "google::other"]) {
+    const { ticket } = prefs.reserveReview("work", selected, 1, now, {
+      main: "flash", stage: "plan", preset: "balanced", manual: false,
+    }, key);
+    assert.ok(ticket);
+    prefs.finishReview("work", ticket, { success: true, elapsed: 150, tokens });
+  }
+  const { totals, advisorUsage } = prefs.usage("work", 7, now);
+  assert.equal(totals.total, 1200);
+  assert.equal(advisorUsage.tokens, 400);
+  assert.equal(advisorUsage.mainTokens, 1000);
+});
+
 test("usage separates main chat from advisor reviews and advisor history aggregates per-pair ROI", (t) => {
   const { prefs } = enabled(t);
   prefs.record(

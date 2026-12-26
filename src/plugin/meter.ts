@@ -264,7 +264,9 @@ function commonUsage(
       `SELECT COUNT(*) AS calls, COALESCE(SUM(a.ok),0) AS completed,
        COALESCE(SUM(a.input),0) AS input, COALESCE(SUM(a.output),0) AS output,
        COALESCE(SUM(a.elapsed),0) AS elapsed,
-       COALESCE(SUM(CASE WHEN h.model IS NULL OR h.model NOT LIKE '%::%' THEN COALESCE(a.input,0)+COALESCE(a.output,0) ELSE 0 END),0) AS connectTokens
+       COALESCE(SUM(CASE WHEN h.model IS NULL OR h.model NOT LIKE '%::%'
+         OR h.model GLOB 'chatgpt-connect::*'
+         THEN COALESCE(a.input,0)+COALESCE(a.output,0) ELSE 0 END),0) AS connectTokens
        FROM advisor_attempt a
        LEFT JOIN advisor_history h USING(id,day,request)
        WHERE a.id=? AND a.day BETWEEN ? AND ?`,
