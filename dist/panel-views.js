@@ -1,6 +1,5 @@
 import { formatAdvisorKey } from "./contract.js";
 import { modelView } from "./settings.js";
-import { listExternalAdvisors } from "./advisor.js";
 import { provider as route } from "./catalog.js";
 import { inventory } from "./vault.js";
 import { canSwitch } from "./switch.js";
@@ -16,12 +15,6 @@ export function panelViews(auth, catalog, manager, registered, flow, prefs, pane
         const { pending, adding, error: lastError } = flow;
         const revision = panel ? prefs.revision(panel.id) : undefined;
         catalog.syncPreferences(revision);
-        const externalPromise = panel?.llm
-            ? listExternalAdvisors(panel.llm).catch((error) => {
-                recordDiagnostic("advisor.external", error);
-                return [];
-            })
-            : Promise.resolve([]);
         const base = {
             revision,
             checkHost: catalog.checks.store?.host,
@@ -30,11 +23,6 @@ export function panelViews(auth, catalog, manager, registered, flow, prefs, pane
             models: [],
             error: lastError,
             ...(adding ? { adding } : {}),
-        };
-        const attachExternal = async () => {
-            const external = await externalPromise;
-            if (external.length)
-                base.externalAdvisors = external;
         };
         const applyAdvisor = (authScope) => {
             if (!panel)
@@ -64,7 +52,6 @@ export function panelViews(auth, catalog, manager, registered, flow, prefs, pane
         };
         try {
             const result = await catalog.snapshot(force, signal, local);
-            await attachExternal();
             base.checkContext = catalog.checks.context;
             if (!result.auth) {
                 applyAdvisor();
@@ -92,7 +79,6 @@ export function panelViews(auth, catalog, manager, registered, flow, prefs, pane
         catch (error) {
             if (signal?.aborted)
                 throw error;
-            await attachExternal();
             applyAdvisor();
             const credCode = credentialErrorCode(error);
             if (credCode) {

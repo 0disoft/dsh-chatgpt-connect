@@ -24,7 +24,7 @@ const hooks = registerHooks({
   },
 });
 const { usePanelSync } = await import("../src/client/usePanelSync.ts");
-const { usePanelActions } = await import("../src/client/usePanelActions.ts");
+const { usePanelActions, send } = await import("../src/client/usePanelActions.ts");
 hooks.deregister();
 
 for (const pending of ["local", "status"] as const) {
@@ -436,4 +436,18 @@ test("usePanelActions validates OAuth redirect URLs, closes popups on failure, f
   assert.equal(midResult?.data?.verified, undefined);
   const batchFailed = batchEvents.find((e) => e.type === "failed");
   assert.equal(batchFailed?.retrySeconds, undefined);
+});
+
+test("the panel uses light status reads and explicitly requests lists only for selection", async t => {
+  const modes: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, options: RequestInit) => {
+    const headers = new Headers(options.headers);
+    modes.push(headers.get("x-connect-action") + "/" + headers.get("x-connect-view"));
+    return Response.json({accountId:"work",models:[],connected:true,pending:false});
+  });
+  const signal = new AbortController().signal;
+  await send("status", signal);
+  await send("local", signal, "work");
+  await send("local", signal, "work", "", "", false, undefined, undefined, "advisors");
+  assert.deepEqual(modes, ["status/summary","local/summary","local/advisors"]);
 });

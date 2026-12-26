@@ -114,12 +114,14 @@ try {
     trace.push([Date.now(), action, phase]);
     if (trace.length > 24) trace.shift();
   };
+  let advisorLists = 0;
   let watchedRevisions = 0;
   let summaries = 0,
     detailReads = 0;
   page.on("request", (req) => {
     record(req, "start");
     const headers = req.headers();
+    if (headers["x-connect-view"] === "advisors") advisorLists++;
     if (headers["x-connect-action"] === "usage-summary") summaries++;
     if (headers["x-connect-action"] === "usage") detailReads++;
     if (
@@ -422,7 +424,10 @@ try {
     .filter({ hasText: "업무용" })
     .getByText(/d•••@example.com/)
     .waitFor();
+  assert.equal(advisorLists, 0);
+  const advisorList = page.waitForResponse(r => r.request().headers()["x-connect-view"] === "advisors");
   await openTab(2);
+  assert.ok((await advisorList).ok());
   const dockToggle = page.getByRole("checkbox", { name: "Show review status in chat" });
   assert.ok(await dockToggle.isChecked());
   await dockToggle.uncheck();

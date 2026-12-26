@@ -11,40 +11,7 @@ import { createHash } from "node:crypto";
 import { decisions, isAssessment } from "./advisor-history.js";
 import { reviewTimeout, } from "./advisor-budget.js";
 import { recordDiagnostic, retrySeconds } from "./errors.js";
-export async function listExternalAdvisors(llm) {
-    if (typeof llm?.listProviders !== "function" ||
-        typeof llm.listModels !== "function")
-        return [];
-    let providers;
-    try {
-        providers = llm.listProviders().filter((p) => p.id !== provider);
-    }
-    catch (error) {
-        recordDiagnostic("advisor.providers", error);
-        return [];
-    }
-    const lists = await Promise.all(providers.map(async (p) => {
-        try {
-            const models = await llm.listModels(p.id);
-            return models.map((m) => {
-                const resolved = m;
-                return {
-                    key: formatAdvisorKey(m.id, p.id),
-                    provider: p.id,
-                    providerName: p.name,
-                    id: m.id,
-                    name: m.name,
-                    efforts: resolved.reasoning?.efforts?.map((e) => e.id) ?? [],
-                };
-            });
-        }
-        catch (error) {
-            recordDiagnostic("advisor.providers", error);
-            return [];
-        }
-    }));
-    return lists.flat();
-}
+export { listExternalAdvisors } from "./external-advisors.js";
 const toolName = "request_advice";
 const instructions = "Advisor Mode: You own the design, implementation and final decisions. For design, planning and implementation tasks, research first (read, read_image, glob, grep, web_search, web_fetch, context7_search or context7_get_docs), then call request_advice alone with a sanitized summary of the goal and your concrete plan. A design-only answer also requires feedback before your final response. Never include credentials, personal data, raw files or logs. Wait for the next step and consider the feedback before making changes. Answer simple questions directly.";
 const failed = "Advisor review unavailable. Stop implementation and tell the user to retry in a new turn or disable Advisor Mode.";

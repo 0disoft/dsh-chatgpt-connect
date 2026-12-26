@@ -1,3 +1,4 @@
+import { externalDirectory } from "./external-advisors.ts";
 import { panelViews, completeView } from "./panel-views.ts";
 import { publicCode, recordDiagnostic } from "./errors.ts";
 import type { RevisionFeed } from "./refresh.ts";
@@ -6,6 +7,7 @@ import {
   domainCommand,
   isAction,
   type PanelCommand,
+  type PanelView,
   type Command,
   type Reply,
   type Action,
@@ -40,6 +42,7 @@ export function controls(
   prefs = preferences(panel?.dir),
   onAuthChange?: () => void,
 ) {
+  const directory = externalDirectory(panel, catalog);
   const flow = signIn(auth, key, panel, () => {
     clearAccountMetaSafely(prefs, "panel.accountMeta");
     onAuthChange?.();
@@ -119,7 +122,19 @@ export function controls(
   function invalid(): never {
     throw new LlmError("Unexpected action", "INVALID_REQUEST");
   }
-  async function execute(
+  async function execute(command: PanelCommand, signal?: AbortSignal, mode: PanelView = "full"): Promise<View> {
+    if (mode === "advisors" && command.op === "local") {
+      const externalAdvisors = await directory.list(signal);
+      return { connected: false, pending: false, models: [], accountId: panel?.id, externalAdvisors };
+    }
+    const data = await run(command, signal);
+    if (mode === "full" && data.revision !== undefined) {
+      const external = await directory.list(signal);
+      if (external.length) data.externalAdvisors = external;
+    }
+    return data;
+  }
+  async function run(
     command: PanelCommand,
     signal?: AbortSignal,
   ): Promise<View> {
@@ -234,6 +249,7 @@ export function controls(
     execute,
     runSettings,
     dispose: () => {
+      directory.close();
       flow.cancel();
     },
   };
@@ -246,6 +262,7 @@ export async function dispatch(
   id: string,
   prefs: Store,
   revisions?: RevisionFeed,
+  mode: PanelView = "full",
 ): Promise<Reply<Action>> {
   const request = domainCommand(command);
   const { op } = request;
@@ -265,7 +282,8 @@ export async function dispatch(
     if (op === "budget") revisions?.changed();
     return result;
   }
-  const data = await ui.execute(request, signal);
+  const data = await ui.execute(request, signal, mode);
+  if (mode === "advisors" && op === "local") return data;
   if (op !== "status" && op !== "local" && op !== "accounts")
     revisions?.changed();
   const refreshAccounts = [

@@ -1,3 +1,9 @@
+import { Catalog } from "../src/plugin/catalog.ts";
+import { controls } from "../src/plugin/panel.ts";
+import { preferences } from "../src/plugin/preferences.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -171,4 +177,64 @@ test("readJsonReply rejects non-JSON/404 responses as UNAVAILABLE and maps empty
       "retrySeconds" in err &&
       err.retrySeconds === 12,
   );
+});
+
+test("summary, concurrent advisor lists, cancellation, fresh validation and account changes", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "advisor-lists-"));
+  const prefs = preferences(dir, true);
+  const catalog = new Catalog(async () => ({scope:"fixture", access:"fixture"}),
+    async () => Response.json({models:[{slug:"astra",visibility:"list"}]}));
+  const calls: string[] = [];
+  let providers = ["a","b","c","d","e"];
+  let release = Promise.withResolvers<void>();
+  const ui = controls(
+    { begin: async () => ({ status: "cancelled" as const }), cancel() {} },
+    catalog, undefined, undefined, undefined, {
+      id: "work", dir,
+      llm: {
+        listProviders: () => providers.map(id => ({ id, name:id })),
+        listModels: async provider => {
+          calls.push(provider);
+          await release.promise;
+          return [{ provider, id: "flash", name: "Flash" }];
+        },
+      },
+    }, prefs,
+  );
+  t.after(() => {
+    ui.dispose();
+    prefs.close();
+    catalog.dispose();
+    rmSync(dir, {recursive: true, force: true});
+  });
+  await ui.execute({domain:"account", op:"status"}, undefined, "summary");
+  await ui.execute({domain:"catalog", op:"local"}, undefined, "summary");
+  assert.equal(calls.length, 0);
+  const read = (signal?: AbortSignal) =>
+    ui.execute({domain:"catalog",op:"local"}, signal, "advisors");
+  const cancel = new AbortController();
+  const first = read(cancel.signal), second = read(), third = read();
+  cancel.abort();
+  await assert.rejects(first, { name:"AbortError" });
+  assert.deepEqual(calls, providers);
+  providers = providers.slice(0,4);
+  release.resolve();
+  for (const data of await Promise.all([second, third]))
+    assert.deepEqual(data.externalAdvisors?.map(m => m.provider), providers);
+  calls.length = 0;
+  await ui.execute({domain:"modelSettings", op:"advise", modelId:"b::flash"}, undefined, "summary");
+  assert.deepEqual(calls, ["b"]);
+  assert.equal(prefs.advisor("work")?.provider, "b");
+  calls.length = 0;
+  assert.equal((await ui.action("status")).externalAdvisors?.length, 4);
+  assert.deepEqual(calls, providers);
+  release = Promise.withResolvers<void>();
+  calls.length = 0;
+  const stale = read();
+  catalog.clear();
+  const fresh = read();
+  release.resolve();
+  await assert.rejects(stale, /SESSION_CHANGED/);
+  assert.equal((await fresh).externalAdvisors?.length, 4);
+  assert.equal(calls.length, 8);
 });

@@ -1,3 +1,4 @@
+import { useExternalAdvisors } from "./useExternalAdvisors.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { menuRoute } from "./advisor-route.ts";
 import type { View } from "../plugin/contract.ts";
@@ -151,7 +152,8 @@ function Menu({
   const chatgptChoices = (view?.models.filter((m) => favorites.has(m.id)) ?? []).map(
     (m) => ({ id: m.id, name: m.name, providerName: undefined as string | undefined }),
   );
-  const externalChoices = (view?.externalAdvisors ?? []).map((m) => ({
+  const external = useExternalAdvisors(view, open);
+  const externalChoices = (external ?? []).map((m) => ({
     id: m.key,
     name: `${m.name} · ${m.providerName}`,
     providerName: m.providerName as string | undefined,
@@ -159,6 +161,7 @@ function Menu({
   const choices = [...chatgptChoices, ...externalChoices];
   const current = view?.advisor;
   const reviewer = choices.find((m) => m.id === current);
+  const unresolved = current?.includes("::") && external === undefined;
   const secondaryKey = view?.advisorReport?.policy.secondary?.model;
   const secondaryReviewer = secondaryKey
     ? choices.find((m) => m.id === secondaryKey)
@@ -166,12 +169,12 @@ function Menu({
   const trigger = view?.advisorReport?.policy.trigger ?? "always";
   const allowAllMain = !!view?.advisorReport?.policy.allMainProviders;
   const { route, hint } = menuRoute(
-    { provider, model }, allowAllMain, current, !!reviewer, !!view?.advisorReconnect,
+    { provider, model }, allowAllMain, current, !!reviewer || !!unresolved, !!view?.advisorReconnect,
   );
   const problem =
     error || (view?.error && t(hints[publicCode(Error(view.error))]));
   const ready =
-    !!(view?.connected || choices.length || current) &&
+    !!(view?.connected || choices.length || current || !open) &&
     !!view?.accountId &&
     !view.pending &&
     !problem;
@@ -181,7 +184,8 @@ function Menu({
     (!view || saving
       ? t("usage.loading")
       : hint ? t(hint)
-      : !choices.length && !current
+      : open && !external ? t("usage.loading")
+      : open && !choices.length && !current
         ? t("advisor.setupMenu")
         : current && provider
             ? provider + " / " + model + " · " + t("advisor.sharedMenu") +
@@ -239,7 +243,7 @@ function Menu({
       <button
         type="button"
         role="menuitem"
-        disabled={disabled || (!current && !choices.length)}
+        disabled={locked || saving || !view?.accountId || view.pending || !!problem}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
@@ -251,7 +255,7 @@ function Menu({
           {view &&
             !problem &&
             (current
-              ? (reviewer?.name ?? t("account.unavailable")) +
+              ? (reviewer?.name ?? (unresolved ? current : t("account.unavailable"))) +
                 (secondaryKey
                   ? " + " +
                     (secondaryReviewer?.name ?? secondaryKey)

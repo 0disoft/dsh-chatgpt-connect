@@ -1,5 +1,9 @@
 # Changes
 
+## 0.50.0
+
+- Load external model lists only for advisor selection and share concurrent reads within a profile. Revalidate the selected provider on save.
+
 ## 0.49.0
 
 - Separate review history and exports by main provider. Keep earlier records under an unknown provider.

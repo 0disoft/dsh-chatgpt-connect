@@ -1,6 +1,7 @@
 import { usagePeriods } from "./usage-period.js";
 import { Catalog, provider as route } from "./catalog.js";
-import { listExternalAdvisors } from "./advisor.js";
+import { listExternalAdvisors } from "./external-advisors.js";
+import { parsePolicy } from "./advisor-budget.js";
 import { clearAccountMetaSafely } from "./preferences.js";
 import { registration } from "./registry.js";
 import { slotId } from "./vault.js";
@@ -97,7 +98,22 @@ export async function updateModel(command, panel, prefs, catalog, signal) {
         prefs.assessReview(panel.id, model, data, data.decision, "user");
         return;
     }
+    async function validateExternal(target, key) {
+        const generation = catalog.registrationGeneration;
+        const list = await listExternalAdvisors(panel.llm, target, signal);
+        signal?.throwIfAborted();
+        if (generation !== catalog.registrationGeneration)
+            throw Error("SESSION_CHANGED");
+        if (!list.some(item => item.key === key))
+            throw Error("UNKNOWN_MODEL");
+    }
     if (op === "advisor-policy") {
+        const secondary = parsePolicy(command.options).secondary?.model;
+        if (secondary && secondary !== prefs.reviewPolicy(panel.id).secondary?.model) {
+            const target = parseAdvisorKey(secondary);
+            if (target.provider !== route)
+                await validateExternal(target.provider, secondary);
+        }
         prefs.advisorPolicy(panel.id, model, command.options);
         return;
     }
@@ -112,9 +128,7 @@ export async function updateModel(command, panel, prefs, catalog, signal) {
             prefs.setAdvisor(panel.id, { model: targetModel, scope: auth.scope });
             return;
         }
-        const external = await listExternalAdvisors(panel.llm);
-        if (!external.some((item) => item.provider === targetProvider && item.id === targetModel))
-            throw Error("UNKNOWN_MODEL");
+        await validateExternal(targetProvider, model);
         prefs.setAdvisor(panel.id, {
             provider: targetProvider,
             model: targetModel,

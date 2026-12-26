@@ -161,8 +161,9 @@ export function requestPayload(op, account, target = "", label = "", list = fals
         ...(checkContext ? { checkContext } : {}),
     };
 }
-export function rpcHeaders(op, list = false, since) {
+export function rpcHeaders(op, list = false, since, view = "full") {
     return {
+        ...(view === "full" ? {} : { "x-connect-view": view }),
         "content-type": "application/json; charset=utf-8",
         "x-chatgpt-connect": "1",
         "x-connect-action": op,

@@ -4,7 +4,7 @@
 
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)(DSH)에 프로필별 ChatGPT 계정을 연결하는 플러그인입니다. 브라우저 OAuth 로그인, 모델 자동 탐색, 스트리밍 응답, 도구 호출, 이미지 첨부, 선택형 Advisor 모드를 제공합니다.
 
-현재 릴리스: `v0.49.0` (`@0disoft/dsh-chatgpt-connect`, MIT). OpenAI 및 DeepSeek과 무관한 독립 프로젝트입니다.
+현재 릴리스: `v0.50.0` (`@0disoft/dsh-chatgpt-connect`, MIT). OpenAI 및 DeepSeek과 무관한 독립 프로젝트입니다.
 
 ## 주요 기능
 
@@ -60,14 +60,14 @@ Linux:
 
 ```sh
 sha256sum -c SHA256SUMS
-dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.49.0.tgz"
+dsh plugin --profile web add "$PWD/0disoft-dsh-chatgpt-connect-0.50.0.tgz"
 ```
 
 Windows(PowerShell):
 
 ```powershell
-Get-FileHash .\0disoft-dsh-chatgpt-connect-0.49.0.tgz -Algorithm SHA256
-dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.49.0.tgz"
+Get-FileHash .\0disoft-dsh-chatgpt-connect-0.50.0.tgz -Algorithm SHA256
+dsh.cmd plugin --profile demo add "$PWD\0disoft-dsh-chatgpt-connect-0.50.0.tgz"
 ```
 
 ### 빠른 시작
@@ -257,7 +257,7 @@ npm run verify        # check + test + inspect:dsh + 임시 프로필 스모크 
 
 ```sh
 export DSH_HOME="$(mktemp -d)"
-dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.49.0.tgz"
+dsh plugin --profile demo add "$PWD/0disoft-dsh-chatgpt-connect-0.50.0.tgz"
 ```
 
 `$DSH_HOME/profiles/demo/cordis.patch.yml`에 아래 항목을 추가하면 `chatgpt-connect-mock` 모델이 활성화됩니다.

@@ -1,3 +1,4 @@
+import { externalDirectory } from "./external-advisors.js";
 import { panelViews, completeView } from "./panel-views.js";
 import { publicCode } from "./errors.js";
 import { isUsageAction, domainCommand, isAction, } from "./contract.js";
@@ -11,6 +12,7 @@ import { LlmError } from "@deepseek-ai/dsh-llm";
 const defaultBinding = registration("default");
 export const credential = defaultBinding.credential;
 export function controls(auth, catalog, manager = defaultBinding.manager, registered = () => true, key = credential, panel, prefs = preferences(panel?.dir), onAuthChange) {
+    const directory = externalDirectory(panel, catalog);
     const flow = signIn(auth, key, panel, () => {
         clearAccountMetaSafely(prefs, "panel.accountMeta");
         onAuthChange?.();
@@ -80,7 +82,20 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
     function invalid() {
         throw new LlmError("Unexpected action", "INVALID_REQUEST");
     }
-    async function execute(command, signal) {
+    async function execute(command, signal, mode = "full") {
+        if (mode === "advisors" && command.op === "local") {
+            const externalAdvisors = await directory.list(signal);
+            return { connected: false, pending: false, models: [], accountId: panel?.id, externalAdvisors };
+        }
+        const data = await run(command, signal);
+        if (mode === "full" && data.revision !== undefined) {
+            const external = await directory.list(signal);
+            if (external.length)
+                data.externalAdvisors = external;
+        }
+        return data;
+    }
+    async function run(command, signal) {
         const { op } = command;
         if (command.op === "local")
             return view(false, signal, true);
@@ -191,11 +206,12 @@ export function controls(auth, catalog, manager = defaultBinding.manager, regist
         execute,
         runSettings,
         dispose: () => {
+            directory.close();
             flow.cancel();
         },
     };
 }
-export async function dispatch(command, signal, ui, id, prefs, revisions) {
+export async function dispatch(command, signal, ui, id, prefs, revisions, mode = "full") {
     const request = domainCommand(command);
     const { op } = request;
     if (op === "revision") {
@@ -209,7 +225,9 @@ export async function dispatch(command, signal, ui, id, prefs, revisions) {
             revisions?.changed();
         return result;
     }
-    const data = await ui.execute(request, signal);
+    const data = await ui.execute(request, signal, mode);
+    if (mode === "advisors" && op === "local")
+        return data;
     if (op !== "status" && op !== "local" && op !== "accounts")
         revisions?.changed();
     const refreshAccounts = [

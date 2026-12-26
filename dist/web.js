@@ -35,7 +35,7 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences(), 
     }, prefs, () => revisions?.changed());
     async function handleTransfer(request, signal) {
         const id = binding.accountId;
-        const view = await ui.action("local", undefined, signal);
+        const view = await ui.execute({ domain: "catalog", op: "local" }, signal, "summary");
         if (!view.connected || view.pending)
             throw Error("SESSION_CHANGED");
         const sources = request.op === "copy" || request.op === "list"
@@ -186,7 +186,8 @@ export function mount(ctx, catalog, binding, registered, prefs = preferences(), 
                     const command = isJson
                         ? parseJsonRequest(await readJsonBody(req), binding.accountId, headerAction)
                         : parseRequest(req.headers, binding.accountId);
-                    const data = await dispatch(command, signal, ui, binding.accountId, prefs, revisions);
+                    const mode = req.headers["x-connect-view"];
+                    const data = await dispatch(command, signal, ui, binding.accountId, prefs, revisions, mode === "summary" || mode === "advisors" ? mode : "full");
                     if (live && data && typeof data === "object" && "report" in data && data.report)
                         data.report.reviewTrace = live.diagnostics();
                     if (!res.destroyed)

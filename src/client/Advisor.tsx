@@ -1,3 +1,4 @@
+import { useExternalAdvisors } from "./useExternalAdvisors.ts";
 import { DockPreference } from "./AdvisorDock.tsx";
 import { useEffect, useState } from "react";
 import type { Policy } from "../plugin/advisor-budget.ts";
@@ -104,12 +105,13 @@ export function AdvisorSection({
   ConnectionState,
   "t" | "ask" | "state" | "active" | "disabled" | "run"
 > & { onOpenModels?: () => void }) {
+  const external = useExternalAdvisors(state, true);
   if (!state) return null;
   const favorites = state.prefs?.favorites ?? [];
   const chatgptChoices = active
     ? state.models.filter((m) => favorites.includes(m.id))
     : [];
-  const externalChoices = state.externalAdvisors ?? [];
+  const externalChoices = external ?? [];
   const externalGroups = groupExternal(externalChoices);
   if (!active && !externalChoices.length && !state.advisor)
     return (

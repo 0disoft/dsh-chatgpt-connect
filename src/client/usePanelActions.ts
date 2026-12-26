@@ -35,12 +35,13 @@ export async function send<A extends Action>(
   showAccounts = false,
   since?: number,
   checkContext?: string,
+  view: "summary" | "advisors" = "summary",
 ): Promise<Reply<A>> {
   return withPanelDeadline(op, owner, async (signal) => {
     const r = await settingsFetch({
       method: "POST",
       signal,
-      headers: rpcHeaders(op, showAccounts, since),
+      headers: rpcHeaders(op, showAccounts, since, view),
       body: JSON.stringify(
         requestPayload(
           op,

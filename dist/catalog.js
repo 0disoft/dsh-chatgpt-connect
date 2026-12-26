@@ -21,6 +21,7 @@ export class Catalog {
     async registrationScope(signal) {
         return this.identity.scope ?? (await observe(this.identity.credentials(), signal))?.scope;
     }
+    get registrationGeneration() { return this.identity.generation; }
     get updated() {
         return this.cache.updated;
     }

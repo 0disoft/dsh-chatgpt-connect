@@ -1,6 +1,8 @@
 import { usagePeriods } from "./usage-period.ts";
 import { Catalog, provider as route } from "./catalog.ts";
-import { listExternalAdvisors, type AdvisorLlm } from "./advisor.ts";
+import type { AdvisorLlm } from "./advisor.ts";
+import { listExternalAdvisors } from "./external-advisors.ts";
+import { parsePolicy } from "./advisor-budget.ts";
 import { clearAccountMetaSafely, type Store } from "./preferences.ts";
 import { registration } from "./registry.ts";
 import { slotId } from "./vault.ts";
@@ -140,7 +142,19 @@ export async function updateModel(
     prefs.assessReview(panel.id, model, data, data.decision, "user");
     return;
   }
+  async function validateExternal(target: string, key: string) {
+    const generation = catalog.registrationGeneration;
+    const list = await listExternalAdvisors(panel.llm, target, signal);
+    signal?.throwIfAborted();
+    if (generation !== catalog.registrationGeneration) throw Error("SESSION_CHANGED");
+    if (!list.some(item => item.key === key)) throw Error("UNKNOWN_MODEL");
+  }
   if (op === "advisor-policy") {
+    const secondary = parsePolicy(command.options).secondary?.model;
+    if (secondary && secondary !== prefs.reviewPolicy(panel.id).secondary?.model) {
+      const target = parseAdvisorKey(secondary);
+      if (target.provider !== route) await validateExternal(target.provider, secondary);
+    }
     prefs.advisorPolicy(panel.id, model, command.options);
     return;
   }
@@ -156,13 +170,7 @@ export async function updateModel(
       prefs.setAdvisor(panel.id, { model: targetModel, scope: auth.scope });
       return;
     }
-    const external = await listExternalAdvisors(panel.llm);
-    if (
-      !external.some(
-        (item) => item.provider === targetProvider && item.id === targetModel,
-      )
-    )
-      throw Error("UNKNOWN_MODEL");
+    await validateExternal(targetProvider, model);
     prefs.setAdvisor(panel.id, {
       provider: targetProvider,
       model: targetModel,

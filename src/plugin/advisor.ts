@@ -7,7 +7,6 @@ import {
   advisorRoute,
   formatAdvisorKey,
   parseAdvisorKey,
-  type ExternalAdvisor,
 } from "./contract.ts";
 declare module "@deepseek-ai/dsh-llm" {
   interface MessageSourceMap {
@@ -21,7 +20,6 @@ import {
   createUserMessage,
   LlmError,
   type GenerateOptions,
-  type LlmResolvedModelInfo,
   type LlmRuntime,
   type ReasoningEffortId,
   type UserMessage,
@@ -64,44 +62,7 @@ export type AdvisorLlm = Partial<
   >
 >;
 
-export async function listExternalAdvisors(
-  llm?: AdvisorLlm,
-): Promise<ExternalAdvisor[]> {
-  if (
-    typeof llm?.listProviders !== "function" ||
-    typeof llm.listModels !== "function"
-  )
-    return [];
-  let providers;
-  try {
-    providers = llm.listProviders().filter((p) => p.id !== provider);
-  } catch (error) {
-    recordDiagnostic("advisor.providers", error);
-    return [];
-  }
-  const lists = await Promise.all(
-    providers.map(async (p) => {
-      try {
-        const models = await llm.listModels!(p.id);
-        return models.map((m) => {
-          const resolved = m as Partial<LlmResolvedModelInfo>;
-          return {
-            key: formatAdvisorKey(m.id, p.id),
-            provider: p.id,
-            providerName: p.name,
-            id: m.id,
-            name: m.name,
-            efforts: resolved.reasoning?.efforts?.map((e) => e.id) ?? [],
-          };
-        });
-      } catch (error) {
-        recordDiagnostic("advisor.providers", error);
-        return [];
-      }
-    }),
-  );
-  return lists.flat();
-}
+export { listExternalAdvisors } from "./external-advisors.ts";
 
 type Agent = { session: { id?: string; header: { delegationDepth?: number } } };
 type Selection = {

@@ -270,12 +270,15 @@ export function requestPayload(
     ...(checkContext ? { checkContext } : {}),
   };
 }
+export type PanelView = "full" | "summary" | "advisors";
 export function rpcHeaders(
   op: Action,
   list = false,
   since?: number,
+  view: PanelView = "full",
 ): Record<string, string> {
   return {
+    ...(view === "full" ? {} : { "x-connect-view": view }),
     "content-type": "application/json; charset=utf-8",
     "x-chatgpt-connect": "1",
     "x-connect-action": op,
