@@ -1322,10 +1322,12 @@ test("dual advisor runs primary and secondary in parallel, scores each independe
   const live = new AdvisorLive();
   t.after(() => live.close());
   let failPrimary = false;
+  let nativeCalls = 0;
   const catalog = new Catalog(
     async () => ({ scope: "login", access: "fixture" }),
     async (_, init) => {
       if (init?.method === "POST") {
+        nativeCalls++;
         if (failPrimary)
           return new Response("down", { status: 503 });
         return new Response(
@@ -1618,7 +1620,18 @@ test("dual advisor runs primary and secondary in parallel, scores each independe
     ["google::gemini-2.5-pro", "Secondary devil counterexample."],
     ["astra", "Primary architecture note."],
   ]);
-
+  prefs.setAdvisor("work", selected);
+  prefs.advisorPolicy("work", "astra", JSON.stringify({
+    ...limits, tokens: 0, calls: 0,
+    secondary: { model: "chatgpt-connect::astra", mode: "always" },
+  }));
+  const priorNative = nativeCalls;
+  const single = await enter(12, "Review the design");
+  const receipt = await submit("Same advisor under a qualified key");
+  assert.equal(nativeCalls - priorNative, 1);
+  assert.doesNotMatch(single, /Dual advisor mode/);
+  assert.match(receipt, /Review received/);
+  assert.deepEqual(live.read("dual")?.feedback.map(f => f.model), ["astra"]);
 });
 
 test("design research is allowed but the turn cannot silently finish without a review", async (t) => {

@@ -197,9 +197,9 @@ function hasExternalProvider(llm: AdvisorLlm | undefined, target: string) {
 function shouldUseSecondary(state: Review) {
   const sec = state.secondary;
   if (!sec) return false;
-  const primaryKey = formatAdvisorKey(state.model, state.provider);
-  if (sec.model === primaryKey) return false;
   const parsed = parseAdvisorKey(sec.model);
+  if (parsed.provider === (state.provider ?? provider) && parsed.model === state.model)
+    return false;
   if (parsed.provider === state.mainProvider && parsed.model === state.main)
     return false;
   const mode = sec.mode ?? "always";
