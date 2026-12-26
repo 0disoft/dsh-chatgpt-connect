@@ -122,6 +122,12 @@ function failure(
 }
 export class FollowUps {
   private changed = false;
+  private uncertain = false;
+
+  get scope() {
+    if (this.changed) return this.uncertain ? "mixed" : "edited";
+    return this.uncertain ? "unknown" : undefined;
+  }
   private previous?: string;
   private repeated = false;
   private diagnosed = false;
@@ -142,12 +148,12 @@ export class FollowUps {
       name === "record_advice"
     )
       return;
-    if (
-      this.options.postReview &&
-      !result.isError &&
-      isEditTool(name, args, this.options.toolPatterns?.edits)
-    )
-      this.changed = true;
+    if (isEditTool(name, args, this.options.toolPatterns?.edits)) {
+      if (result.isError) this.uncertain = true;
+      else this.changed = true;
+    } else if (!isInspectionTool(name, this.options.toolPatterns?.readOnly)) {
+      this.uncertain = true;
+    }
     if (!this.options.onRepeat || this.repeated) return;
     const key = failure(name, args, result, this.options.toolPatterns);
     this.repeated = !!key && key === this.previous;
@@ -158,7 +164,7 @@ export class FollowUps {
       this.diagnosed = true;
       return "diagnosis";
     }
-    if (stopping && this.changed && !this.checked) {
+    if (stopping && this.options.postReview && this.changed && !this.checked) {
       this.checked = true;
       return "implementation";
     }

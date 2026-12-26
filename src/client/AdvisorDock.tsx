@@ -192,6 +192,12 @@ function LiveDock({ sessionId, host, useSession }: Props) {
             </button>
           </div>
         </div>
+        {review.scope && (
+          <small className="cg-review-scope">
+            {t(({ edited: "live.scope.edited", unknown: "live.scope.unknown", mixed: "live.scope.mixed", submitted: "live.scope.submitted" } as const)[review.scope])}{" "}
+            {review.scope !== "submitted" && t("live.scope.help")}
+          </small>
+        )}
         {expanded && !!review.feedback.length && (
           <div className="cg-feedback" key={review.turn}>
             {review.feedback.map(({ model, text, stage }, index) => (

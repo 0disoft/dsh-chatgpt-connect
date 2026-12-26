@@ -168,3 +168,22 @@ test("delivery opens edits only on the next step, never in a consultation", () =
   assert.equal(transition(delivered.flow, { kind: "follow" }).flow.phase, "planning");
   assert.equal(start.phase, "planning");
 });
+
+test("uncertain results never trigger a post-review, including a read-only shell and delegation", () => {
+  for (const name of ["bash", "delegate", "write"]) {
+    const flow = new FollowUps({ ...defaults, postReview: true });
+    flow.observe("read", {}, success);
+    assert.equal(flow.scope, undefined);
+    flow.observe(name, { command: "pwd" }, name === "write" ? missing : success);
+    assert.equal(flow.scope, "unknown");
+    assert.equal(flow.take(true), undefined);
+    flow.observe("edit", {}, success);
+    assert.equal(flow.scope, "mixed");
+    assert.equal(flow.take(true), "implementation");
+    assert.equal(flow.take(true), undefined);
+  }
+  const flow = new FollowUps({ ...defaults, postReview: false });
+  flow.observe("write", {}, success);
+  assert.equal(flow.scope, "edited");
+  assert.equal(flow.take(true), undefined);
+});

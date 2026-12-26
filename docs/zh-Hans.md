@@ -4,7 +4,7 @@
 
 按配置（profile）将 ChatGPT 账号连接到 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH），支持浏览器 OAuth 登录、模型自动发现、流式响应、工具调用、图片附件以及可选的 Advisor 模式。
 
-当前版本：`v0.50.0`（`@0disoft/dsh-chatgpt-connect`，MIT）。本项目与 OpenAI 或 DeepSeek 无关。
+当前版本：`v0.51.0`（`@0disoft/dsh-chatgpt-connect`，MIT）。本项目与 OpenAI 或 DeepSeek 无关。
 
 ## 功能概览
 

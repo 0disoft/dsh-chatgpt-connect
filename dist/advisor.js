@@ -236,6 +236,7 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
         live.publish(state.sessionId, {
             turn: state.turn,
             model: state.secondary && shouldUseSecondary(state) ? primary + " + " + state.secondary.model : primary,
+            scope: state.manual ? "submitted" : state.follow?.scope,
             stage, status, feedback: feedback.map(entry => ({ ...entry, stage })),
         });
     }
@@ -278,8 +279,15 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
         if (!exec.agent || exec.signal.aborted)
             return;
         const state = turns.get(exec.agent);
-        if (state?.flow.phase === "reviewed")
-            state.follow?.observe(exec.name, exec.arguments, result);
+        if (state?.flow.phase !== "reviewed" || !state.follow)
+            return;
+        const before = state.follow.scope;
+        state.follow.observe(exec.name, exec.arguments, result);
+        if (!live || !state.sessionId || before === state.follow.scope)
+            return;
+        const prior = live.read(state.sessionId);
+        if (prior?.turn === state.turn)
+            live.publish(state.sessionId, { ...prior, scope: state.follow.scope, feedback: [] });
     });
     ctx.on("agent/turn-stopping", ({ agent, turn, signal }) => {
         const state = turns.get(agent);
@@ -707,7 +715,7 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
                 secondary: policy.secondary,
                 stage: "plan",
                 delivered: new Map(),
-                follow: !route.manual && (policy.postReview || policy.onRepeat)
+                follow: !route.manual
                     ? new FollowUps(policy)
                     : undefined,
                 budget,

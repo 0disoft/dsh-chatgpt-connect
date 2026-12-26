@@ -1,5 +1,9 @@
 # Changes
 
+## 0.51.0
+
+- Show observed edits and uncertain changes in the review dock without collecting files or requesting extra reviews.
+
 ## 0.50.0
 
 - Load external model lists only for advisor selection and share concurrent reads within a profile. Revalidate the selected provider on save.

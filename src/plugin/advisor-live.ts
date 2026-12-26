@@ -7,6 +7,7 @@ export type ReviewTrace = {
 };
 
 export type LiveReview = {
+  scope?: "unknown" | "edited" | "mixed" | "submitted";
   turn: number;
   stage: Stage | "consultation";
   status:
