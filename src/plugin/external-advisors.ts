@@ -1,10 +1,15 @@
-import type { LlmResolvedModelInfo } from "@deepseek-ai/dsh-llm";
-import type { AdvisorLlm } from "./advisor.ts";
+import type { LlmResolvedModelInfo, LlmRuntime } from "@deepseek-ai/dsh-llm";
 import { observe } from "./catalog-session.ts";
 import { provider, type Catalog } from "./catalog.ts";
 import { formatAdvisorKey, type ExternalAdvisor } from "./contract.ts";
 import { recordDiagnostic } from "./errors.ts";
-import type { Panel } from "./settings.ts";
+
+export type AdvisorLlm = Partial<
+  Pick<
+    LlmRuntime,
+    "listProviders" | "listModels" | "resolveModelInfo" | "prepareCall" | "stream"
+  >
+>;
 
 type Lookup = { readers: number; result: Promise<ExternalAdvisor[]> };
 function providers(llm: AdvisorLlm) {
@@ -14,6 +19,10 @@ function providers(llm: AdvisorLlm) {
     recordDiagnostic("advisor.providers", error);
     return [];
   }
+}
+
+export function hasExternalProvider(llm: AdvisorLlm | undefined, target: string) {
+  return !!llm && providers(llm).some((p) => p.id === target);
 }
 
 export async function listExternalAdvisors(
@@ -73,7 +82,7 @@ export async function listExternalAdvisors(
 }
 
 // One directory per mounted profile. Never reuse settled provider lists on save.
-export function externalDirectory(panel: Panel | undefined, catalog: Catalog) {
+export function externalDirectory(panel: { llm?: AdvisorLlm } | undefined, catalog: Catalog) {
   const pending = new Map<string, Lookup>();
   const lifetime = new AbortController();
   let generation = catalog.registrationGeneration;

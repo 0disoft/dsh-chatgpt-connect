@@ -8,7 +8,7 @@ import type { AuthorizationService } from "@deepseek-ai/dsh-authorization";
 import type { Editor, Agents } from "./switch.ts";
 import type { Binding } from "./registry.ts";
 import type { Catalog } from "./catalog.ts";
-import type { AdvisorLlm } from "./advisor.ts";
+import type { AdvisorLlm } from "./external-advisors.ts";
 import { preferences } from "./preferences.ts";
 import { publicCode, retrySeconds } from "./errors.ts";
 import {

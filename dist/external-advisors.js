@@ -11,6 +11,9 @@ function providers(llm) {
         return [];
     }
 }
+export function hasExternalProvider(llm, target) {
+    return !!llm && providers(llm).some((p) => p.id === target);
+}
 export async function listExternalAdvisors(llm, target, signal, pending = new Map()) {
     signal?.throwIfAborted();
     if (!llm?.listModels)

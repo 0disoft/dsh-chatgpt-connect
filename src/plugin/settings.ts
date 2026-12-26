@@ -1,6 +1,6 @@
 import { usagePeriods } from "./usage-period.ts";
 import { Catalog, provider as route } from "./catalog.ts";
-import type { AdvisorLlm } from "./advisor.ts";
+import type { AdvisorLlm } from "./external-advisors.ts";
 import { listExternalAdvisors } from "./external-advisors.ts";
 import { parsePolicy } from "./advisor-budget.ts";
 import { clearAccountMetaSafely, type Store } from "./preferences.ts";
