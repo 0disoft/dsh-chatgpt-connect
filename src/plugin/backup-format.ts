@@ -86,7 +86,8 @@ function text(
     typeof value === "string" &&
       (empty || value.trim()) &&
       value.length <= max &&
-      !/[\p{Cc}\p{Cf}]/u.test(value),
+      // SQLite replaces lone surrogates with U+FFFD while JSON preserves them.
+      !/[\p{Cc}\p{Cf}\p{Cs}]/u.test(value),
   );
 }
 function rows(
@@ -126,8 +127,6 @@ export function validate(
         text(row.description, presetLimits.descriptionLength);
       const key = kind === "models" ? row.model : row.name;
       text(key, kind === "models" ? 512 : presetLimits.nameLength);
-      // SQLite encodes lone surrogates as U+FFFD, collapsing distinct names.
-      if (kind === "presets") requireValid(!/\p{Cs}/u.test(key));
       requireValid(!seen.has(key) && key.trim() === key);
       seen.add(key);
       if (row.context !== undefined)

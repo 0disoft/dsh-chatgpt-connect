@@ -794,6 +794,35 @@ test("restore rejects unsafe retained sums before replacing readable history", (
   assert.equal(p.usage("dest").totals.total, Number.MAX_SAFE_INTEGER);
 });
 
+test("restore keeps model references identical across JSON and SQLite", (t) => {
+  const { p } = setup(t);
+  const before = p.backup("work");
+  for (const model of ["model\uD800", "model\uDC00"]) {
+    for (const section of [
+      { favorites: [model] },
+      { models: [{ model, context: 1024 }] },
+      { presets: [{ name: "task", model }] },
+    ]) {
+      const data = { ...before, ...section };
+      for (const apply of [false, true])
+        assert.throws(() => p.restore("work", data, apply), /INVALID_BACKUP/);
+      assert.deepEqual(p.backup("work"), before);
+    }
+  }
+  const model = "모델🚀";
+  const data = {
+    ...before,
+    favorites: [model],
+    models: [{ model, context: 1024 }],
+    presets: [{ name: "task", model }],
+  };
+  p.restore("work", data, true);
+  const restored = p.backup("work");
+  assert.deepEqual(restored.favorites, [model]);
+  assert.equal(restored.models[0].model, model);
+  assert.equal(restored.presets[0].model, model);
+});
+
 test("preset names cannot collide during SQLite UTF-8 conversion", (t) => {
   const { p } = setup(t);
   p.preset("dest", "task\uFFFD", "keep", {});
