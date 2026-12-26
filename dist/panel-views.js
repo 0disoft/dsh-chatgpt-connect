@@ -158,8 +158,8 @@ export function panelViews(auth, catalog, manager, registered, flow, prefs, pane
 const accountMetaTtlMs = 5 * 60 * 1000;
 export async function completeView(data, id, list, prefs, hasEvents = false, refreshAccounts = false, listInventory = inventory) {
     if (!data.switched && !data.report && !data.url) {
-        if (data.connected || data.advisor || data.externalAdvisors?.length)
-            data.advisorReport = prefs.advisorReport(id);
+        // External advisors and their history can be used without ChatGPT sign-in.
+        data.advisorReport = prefs.advisorReport(id);
         if (data.connected) {
             data.presets = prefs.presets(id);
             data.changes = prefs.changes(id);

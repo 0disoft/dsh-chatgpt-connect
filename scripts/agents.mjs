@@ -350,7 +350,10 @@ export async function advisorProbe(ctx, ptc, setLimits) {
     assert.deepEqual(live?.diagnostics(), {
       exposed: true, mode: ptc ? "PTC" : "Native", step: "delivered",
     });
-    assert.equal(live.read(handle.agent.session.id)?.scope, "edited");
+    const reviewed = live.read(handle.agent.session.id);
+    assert.equal(reviewed?.scope, "edited");
+    assert.equal(reviewed.status, "complete");
+    assert.equal(reviewed.feedback.length, 1);
     assert.equal(readFileSync(resolve(cwd, file_path), "utf8"), "reviewed");
     handle.agent.followup({
       id: randomUUID(),

@@ -281,13 +281,9 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
         const state = turns.get(exec.agent);
         if (state?.flow.phase !== "reviewed" || !state.follow)
             return;
-        const before = state.follow.scope;
         state.follow.observe(exec.name, exec.arguments, result);
-        if (!live || !state.sessionId || before === state.follow.scope)
-            return;
-        const prior = live.read(state.sessionId);
-        if (prior?.turn === state.turn)
-            live.publish(state.sessionId, { ...prior, scope: state.follow.scope, feedback: [] });
+        if (state.sessionId)
+            live?.updateScope(state.sessionId, state.turn, state.follow.scope);
     });
     ctx.on("agent/turn-stopping", ({ agent, turn, signal }) => {
         const state = turns.get(agent);

@@ -91,7 +91,7 @@ function pairStatsBoth(db, id, from30, from7, today) {
         (x.advisor < y.advisor ? -1 : x.advisor > y.advisor ? 1 : 0) ||
         (x.main < y.main ? -1 : x.main > y.main ? 1 : 0) ||
         (x.mainProvider ?? "").localeCompare(y.mainProvider ?? "");
-    // Keep the original all-stage exports. Sum raw samples before rounding averages.
+    // Keep the original all-stage API totals. Sum raw samples before rounding averages.
     const totals = new Map();
     for (const row of rows) {
         const key = JSON.stringify([row.main_provider, row.main, row.advisor]);

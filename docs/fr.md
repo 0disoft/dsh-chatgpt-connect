@@ -55,6 +55,7 @@ dsh plugin --profile demo remove @0disoft/dsh-chatgpt-connect
 - Après avoir choisi un modèle principal et mis un ou plusieurs réviseurs en favoris, activez **Advisor Mode** depuis le menu du compositeur ou **Settings → ChatGPT → Advisor Mode** (désactivé par défaut).
 - Avant la revue, seuls les outils d’inspection et de recherche en lecture seule sont autorisés. Les déclencheurs (`Design and implementation`, `Smart`, `Manual only`) se règlent dans **Advisor budget and usage**.
 - Utilisez `/advise [dual] [balanced|architect|reviewer|performance|devil] [question]` pour une consultation en lecture seule. Avec un second réviseur configuré, les deux s’exécutent en parallèle en mode Dual.
+- Seul le contenu transmis est examiné. Pour les modifications non confirmées, utilisez `/advise`. Comparez les avis par fournisseur principal, modèle et étape sur 7 ou 30 jours. Avec un fournisseur connu et 10 évaluations, vous pouvez confirmer un autre conseiller disponible. Les avis sans évaluation ne sont pas des refus.
 
 Le navigateur mémorise la langue choisie ; le mode automatique suit Harness et utilise la langue du navigateur si le module linguistique manque. La CLI applique l’ordre `--lang`, `LC_ALL`, `LC_MESSAGES`, `LANG`.
 

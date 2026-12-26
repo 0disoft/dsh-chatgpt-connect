@@ -19,7 +19,7 @@ A runner pass covers that runner only. Check the desktop session and keyring pro
 
 When moving to DSH 0.3.0-rc.1, upgrade ChatGPT Connect to 0.27.0 on the previous host first. To roll back to 0.25.0 or 0.26.0, return to a compatible host first. DSH 0.3.0-rc.1 rejects those older plugin manifests.
 
-## Advisor route checks for 0.47.0
+## Advisor route checks for 0.47.0 and 0.51.0
 
 Ubuntu 26.04.1 x64, Node 26.15.1, DSH 0.4.0-alpha.1. The installed host ran isolated profiles with simulated sign-in and inference. The release matrix still classifies this host as unverified.
 
@@ -27,6 +27,8 @@ Ubuntu 26.04.1 x64, Node 26.15.1, DSH 0.4.0-alpha.1. The installed host ran isol
 | --- | --- | --- | --- |
 | Native | Yes | Yes | Yes |
 | PTC via run_code | Yes | Yes | Yes |
+
+In 0.51.0 the same Native and PTC probes also check that a successful edit preserves the completed review and exactly one feedback item. Scope observations do not restart the feedback expiry timer.
 
 Reproduce with the test keyring enabled and the bundled plugin using `scripts/smoke.mjs`. The fixture checks the diagnostic trace and the actual messages in the next simulated request. Command Code eligibility is covered by synthetic selections. No live Command Code, ChatGPT plan, Windows or macOS session was tested here.
 

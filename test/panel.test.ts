@@ -1,3 +1,4 @@
+import { completeView } from "../src/plugin/panel-views.ts";
 import { Catalog } from "../src/plugin/catalog.ts";
 import { controls } from "../src/plugin/panel.ts";
 import { preferences } from "../src/plugin/preferences.ts";
@@ -237,4 +238,24 @@ test("summary, concurrent advisor lists, cancellation, fresh validation and acco
   await assert.rejects(stale, /SESSION_CHANGED/);
   assert.equal((await fresh).externalAdvisors?.length, 4);
   assert.equal(calls.length, 8);
+});
+
+test("external review history survives disabling the advisor without a ChatGPT login or model listing", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "external-history-"));
+  const prefs = preferences(dir, true);
+  t.after(() => {
+    prefs.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const choice = { model: "flash", provider: "other", scope: "host:other" };
+  prefs.setAdvisor("work", choice);
+  const { ticket } = prefs.reserveReview("work", choice, 0, Date.now(), {
+    main: "main", mainProvider: "commandcode", stage: "plan", manual: false, preset: "balanced",
+  });
+  assert.ok(ticket);
+  prefs.finishReview("work", ticket, { success: true, elapsed: 7 });
+  prefs.setAdvisor("work");
+  const view = await completeView({ connected: false, pending: false, models: [] }, "work", false, prefs);
+  assert.equal(view.externalAdvisors, undefined);
+  assert.equal(view.advisorReport?.history.stagePairs[0].advisor, "other::flash");
 });

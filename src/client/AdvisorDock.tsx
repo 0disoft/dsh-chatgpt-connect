@@ -69,7 +69,7 @@ export function DockPreference({ label }: { label: string }) {
 
 export function AdvisorDock(props: Props) {
   const show = useSyncExternalStore(subscribe, visible);
-  return show ? <LiveDock {...props} /> : null;
+  return show ? <LiveDock key={props.sessionId} {...props} /> : null;
 }
 
 function LiveDock({ sessionId, host, useSession }: Props) {

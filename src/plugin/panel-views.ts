@@ -198,8 +198,8 @@ export async function completeView(
   listInventory = inventory,
 ) {
   if (!data.switched && !data.report && !data.url) {
-    if (data.connected || data.advisor || data.externalAdvisors?.length)
-      data.advisorReport = prefs.advisorReport(id);
+    // External advisors and their history can be used without ChatGPT sign-in.
+    data.advisorReport = prefs.advisorReport(id);
     if (data.connected) {
       data.presets = prefs.presets(id);
       data.changes = prefs.changes(id);

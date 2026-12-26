@@ -39,6 +39,8 @@ Automated verification uses simulated OpenAI endpoints. Live Business sign-in an
 
 ## Install
 
+**Before upgrading from 0.46.4** — Close all Harness profiles and keep a separate copy of `preferences.sqlite` and any matching `-wal` and `-shm` files. Opening this release upgrades schema 5 to 6. Version 0.46.4 cannot open schema 6. For rollback, preserve newer data separately and use the pre-upgrade copy. Settings exports omit review history.
+
 The npm package name is **`@0disoft/dsh-chatgpt-connect`** (the unscoped package belongs to a different project). Start with a separate Harness profile if testing.
 
 ### Plugin market
@@ -176,6 +178,7 @@ The dock shows edit-tool success and unconfirmed changes for the current turn. O
 - **Dual Advisor Mode** — Configure a secondary reviewer with mode `always`, `conditional` (complex prompts, diagnosis, or `/advise dual`), or `manual` (`/advise dual` only). Both reviewers run in parallel with 70% of the configured reply word budget (minimum 100 words) and independent Review IDs.
 - **Limits and failure policy** — Set 1–3 attempts per turn, daily request limit, and daily token limit (0 = unlimited, reset at `00:00 UTC`, shared across profiles using the registration). The default is **Stop the task**. Choose **Continue with the main model only** to proceed without feedback if the review fails or a limit is reached.
 - **Review preview** — Check the remaining daily allowance before saving. Enter only the plan length for a local token estimate. A single review uses one request. A dual review uses up to two requests in one turn attempt. With one request left, only the primary can run. The runtime checks again when it reserves each request. General usage alerts are separate from these limits.
+  - For manual or conditional dual reviews, compare both estimates. Each dual reply uses a smaller word budget. A one-slot limit can leave only the primary reviewer on that budget. Neither estimate represents a bill or an account balance.
 - **Review history** — New records and exports separate identical main model names by provider. Earlier records appear under an unknown provider. Shows the latest 30 attempts in the last 30 UTC days with metadata (model IDs, stage, focus, timestamps, status, tokens, outcome categories) but no plans, replies, or code. The main agent may report outcomes with `record_advice`; **Your assessment** overrides it.
 - **Compare advisors** — Select a main provider, model and stage. The table and its exports use all matching reviews over 7 or 30 UTC days. Adoption includes full and partial acceptance, divided by accepted and declined reviews. Unreported decisions and missing token counts stay separate. With a known provider and at least 10 ratings, you can choose an available alternative and confirm the change. This threshold does not imply statistical significance.
 

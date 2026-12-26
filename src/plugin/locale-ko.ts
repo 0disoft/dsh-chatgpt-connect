@@ -35,7 +35,7 @@ export default {
   "history.unchanged": "변경 불필요",
   "history.unknown": "미보고",
   "history.override": "내 평가",
-  "history.original": "DeepSeek 보고 사용",
+  "history.original": "메인 모델 보고 사용",
   "history.unfinished": "미완료",
   "history.latest": "최근 30일 중 최신 30건",
   "history.roi": "모델 조합별 효율 (ROI)",
@@ -45,7 +45,7 @@ export default {
 
   "advisor.postReview": "구현 후 코드 검토",
   "advisor.onRepeat": "같은 오류가 두 번 연속 발생하면 검토",
-  "advisor.extraHelp": "자동 검토 시 코드 일부나 오류 요약이 OpenAI로 전송될 수 있습니다.",
+  "advisor.extraHelp": "자동 검토 시 코드 일부나 오류 요약이 선택한 조언자 공급자에게 전송될 수 있습니다.",
 
   "advisor.smartHint": "오타 수정처럼 간단한 작업은 검토를 건너뜁니다.",
   "advisor.manualHint": "채팅에서 /advise로 요청할 때만 검토합니다.",
@@ -55,7 +55,7 @@ export default {
   "preview.remaining": "오늘 남은 자문 한도",
   "preview.unlimited": "무제한",
   "preview.single": "단일 검토 1건",
-  "preview.dual": "단일 1건 · 듀얼 최대 2건",
+  "preview.dual": "듀얼 검토 · 최대 2건",
   "preview.estimate": "예상 토큰 약 {n}개",
   "preview.length": "계획 글자 수 (선택, 1~8000)",
   "preview.primaryOnly": "현재 한도로는 주 조언자만 호출할 수 있습니다.",
@@ -101,10 +101,10 @@ export default {
   "trace.received": "응답 수신 · 전달 미확인",
   "trace.delivered": "메인 모델의 다음 단계에 피드백 전달",
   "advisor.sharedMenu": "같은 계정의 모든 프로필",
-  "advisor.chooseMenu": "DeepSeek이 주도하고 선택한 GPT가 조언합니다.",
+  "advisor.chooseMenu": "메인 모델이 작업을 주도합니다. 조언자를 선택하세요.",
   "advisor.title": "어드바이저 모드",
   "advisor.off": "꺼짐",
-  "advisor.hint": "아래 모델 목록에서 ☆를 눌러 조언자를 추가하세요.",
+  "advisor.hint": "모델 탭에서 ☆를 눌러 조언자 후보를 추가하세요.",
   "advisor.effort": "검토 추론 수준",
   "advisor.maxWords": "최대 응답 단어 수",
   "advisor.allMain": "DeepSeek 외 메인 모델에서도 사용",
@@ -125,7 +125,7 @@ export default {
   "advisor.confirmExternal":
     "같은 계정을 쓰는 모든 프로필에서 메인 모델이 작성한 계획을 {n}로 전송할까요? 작업 내용이나 코드가 포함될 수 있으며 해당 공급자의 할당량을 사용합니다.",
   "advisor.confirm":
-    "같은 계정 등록을 쓰는 모든 프로필에서 DeepSeek이 작성한 계획을 OpenAI로 전송합니다. 작업 내용이나 코드가 포함될 수 있고 플랜 사용량이 차감됩니다. 켤까요?",
+    "같은 계정 등록을 쓰는 모든 프로필에서 메인 모델이 작성한 계획을 OpenAI로 전송합니다. 작업 내용이나 코드가 포함될 수 있고 플랜 사용량이 차감됩니다. 켤까요?",
 
   "transfer.reloadList": "계정 목록과 복원 이력 다시 불러오기",
   "transfer.title": "설정 백업 및 복원",

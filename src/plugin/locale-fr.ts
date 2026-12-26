@@ -35,7 +35,7 @@ export default {
   "history.unchanged": "Aucun changement requis",
   "history.unknown": "Non renseigné",
   "history.override": "Votre avis",
-  "history.original": "Utiliser le rapport DeepSeek",
+  "history.original": "Utiliser le rapport du modèle principal",
   "history.unfinished": "Inachevé",
   "history.latest": "30 derniers avis sur 30 jours",
   "history.roi": "Comparaison par paire de modèles",
@@ -45,7 +45,7 @@ export default {
 
   "advisor.postReview": "Vérifier le code avant de terminer",
   "advisor.onRepeat": "Consulter après deux échecs identiques consécutifs",
-  "advisor.extraHelp": "Les revues automatiques peuvent envoyer des extraits de code ou des résumés d’erreurs à OpenAI.",
+  "advisor.extraHelp": "Les examens automatiques peuvent envoyer des extraits de code ou des résumés d’erreurs aux fournisseurs des conseillers choisis.",
 
   "advisor.smartHint": "Ignore les modifications simples comme les corrections de fautes.",
   "advisor.manualHint": "Utilisez /advise dans le chat pour demander une revue.",
@@ -55,7 +55,7 @@ export default {
   "preview.remaining": "Solde quotidien des avis",
   "preview.unlimited": "Illimité",
   "preview.single": "Simple · 1 requête",
-  "preview.dual": "Simple · 1 requête · Double · jusqu’à 2 requêtes",
+  "preview.dual": "Double examen · jusqu’à 2 requêtes",
   "preview.estimate": "Jetons estimés · {n}",
   "preview.length": "Longueur du plan (facultatif, 1–8000 caractères)",
   "preview.primaryOnly": "Seul le premier avis est possible avec ces limites.",
@@ -101,10 +101,10 @@ export default {
   "trace.received": "Réponse reçue. Transmission non confirmée.",
   "trace.delivered": "Avis transmis à la prochaine étape du modèle principal",
   "advisor.sharedMenu": "Tous les profils de ce compte",
-  "advisor.chooseMenu": "DeepSeek mène la tâche. Choisissez un GPT pour le conseiller.",
+  "advisor.chooseMenu": "Le modèle principal mène la tâche. Choisissez un conseiller.",
   "advisor.title": "Mode conseiller",
   "advisor.off": "Désactivé",
-  "advisor.hint": "Cliquez sur ☆ pour ajouter un modèle comme conseiller.",
+  "advisor.hint": "Dans Modèles, cliquez sur ☆ pour ajouter un conseiller.",
   "advisor.effort": "Niveau de raisonnement",
   "advisor.maxWords": "Nombre max. de mots",
   "advisor.allMain": "Autoriser d’autres modèles principaux que DeepSeek",
@@ -125,7 +125,7 @@ export default {
   "advisor.confirmExternal":
     "Envoyer le plan du modèle principal à {n} dans tous les profils de ce compte ? Il peut contenir du code ou des détails de la tâche et consommer le quota de ce fournisseur.",
   "advisor.confirm":
-    "Envoyer le plan de DeepSeek à OpenAI dans tous les profils utilisant ce compte enregistré ? Il peut contenir du code ou des détails de la tâche et consomme votre quota.",
+    "Envoyer le plan du modèle principal à OpenAI dans tous les profils utilisant ce compte enregistré ? Il peut contenir du code ou des détails de la tâche et consomme votre quota.",
 
   "transfer.reloadList":
     "Recharger les comptes et l’historique des restaurations",

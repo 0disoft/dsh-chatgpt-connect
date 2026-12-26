@@ -55,6 +55,7 @@ dsh plugin --profile demo remove @0disoft/dsh-chatgpt-connect
 - 在对话中选择主模型，收藏审查模型后，通过输入框模型菜单或 **Settings → ChatGPT → Advisor Mode** 开启（默认关闭）。
 - 审查前允许只读检查与检索工具；`Design and implementation`、`Smart`、`Manual only` 三种触发模式可在 **Advisor budget and usage** 中切换。
 - 使用 `/advise [dual] [balanced|architect|reviewer|performance|devil] [问题]` 发起只读咨询；开启辅助审查模型后可并行运行 Dual Advisor 模式。
+- 仅审查提交的内容。对于未确认的更改，请使用 `/advise`。可按相同的主供应商、模型及阶段比较最近 7 天或 30 天的记录。主供应商已知且评价达到 10 条时，可选择其他可用顾问并确认。未报告的结果不计为拒绝。
 
 语言选择会保存在浏览器中；自动模式跟随 Harness，缺少语言包时回退到浏览器语言。CLI 按 `--lang`、`LC_ALL`、`LC_MESSAGES`、`LANG` 顺序选择语言。
 

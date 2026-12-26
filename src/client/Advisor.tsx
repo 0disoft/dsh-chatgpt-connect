@@ -113,10 +113,10 @@ export function AdvisorSection({
     : [];
   const externalChoices = external ?? [];
   const externalGroups = groupExternal(externalChoices);
-  if (!active && !externalChoices.length && !state.advisor)
+  if (!active && !externalChoices.length && !state.advisor && !state.advisorReport?.history.recent.length)
     return (
       <>
-        <p className="cg-muted">{t("account.disconnected")}</p>
+        <p className="cg-muted">{t(external === undefined && state.accountId && !state.pending ? "usage.loading" : "account.disconnected")}</p>
         <DockPreference label={t("live.show")} />
       </>
     );
@@ -242,7 +242,7 @@ export function AdvisorLimits({
         {reached && " · " + t("usage.reached")}
       </h3>
       {model && (
-        <ReviewForm
+        <ReviewForm key={JSON.stringify([state.accountId, model])}
           {...{
             accountId: state.accountId,
             model,
@@ -397,12 +397,14 @@ function ReviewForm({
   const active = dirty && draft ? draft : policy;
   const planLength = /^\d+$/.test(length) && Number(length) > 0 &&
     Number(length) <= advisorLimits.planLength ? Number(length) : undefined;
-  const preview = previewReview(
+  const estimate = (dual: boolean) => previewReview(
     { ...active, turn: policy.turn },
     { ...report.today, reserved: report.budgetWindow?.reserved ?? 0 },
-    !!secondaryModel,
+    dual,
     planLength,
   );
+  const preview = estimate(!!secondaryModel);
+  const single = secondaryModel && secondaryMode !== "always" ? estimate(false) : undefined;
   const minimum = minimumReviews(postReview, onRepeat);
   const effortChoices = [
     ...new Set([
@@ -758,13 +760,18 @@ function ReviewForm({
         <div className="cg-review-preview" role="status">
           <strong>{t("preview.remaining")}</strong>{" · "}
           {t("usage.requests")} {amount(preview.remainingCalls)} · {t("statistics.tokens")} {amount(preview.remainingTokens)}
+          {single && <p>{t("preview.single")}
+            {single.estimate !== undefined && <> · {t("preview.estimate", single.estimate)}</>}
+            {single.blocked && <> · {t("preview.blocked")}</>}
+          </p>}
           <p>{t(secondaryModel ? "preview.dual" : "preview.single")}
             {preview.estimate !== undefined && <> · {t("preview.estimate", preview.estimate)}</>}
+            {preview.blocked && <span className="cg-alert"> · {t("preview.blocked")}</span>}
           </p>
           {report.today.pending > 0 && <p>{t("preview.reserved", report.budgetWindow?.reserved ?? 0)}</p>}
           {preview.second && <p>{t("preview.primaryOnly")}</p>}
-          <p className={preview.blocked ? "cg-alert" : "cg-secondary"}>
-            {t(preview.blocked ? "preview.blocked" : "advisor.failure")} · {t(active.continueOnFailure ? "advisor.solo" : "advisor.block")}
+          <p className="cg-secondary">
+            {t("advisor.failure")} · {t(active.continueOnFailure ? "advisor.solo" : "advisor.block")}
           </p>
         </div>
         <label className="cg-row">

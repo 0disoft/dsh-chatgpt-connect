@@ -35,7 +35,7 @@ export default {
   "history.unchanged": "无需修改",
   "history.unknown": "未报告",
   "history.override": "我的评价",
-  "history.original": "使用 DeepSeek 报告",
+  "history.original": "使用主模型报告",
   "history.unfinished": "未完成",
   "history.latest": "近 30 天最新 30 条",
   "history.roi": "模型组合效果对比",
@@ -45,7 +45,7 @@ export default {
 
   "advisor.postReview": "完成前审核代码修改",
   "advisor.onRepeat": "连续两次出现相同错误时咨询",
-  "advisor.extraHelp": "自动审查时可能向 OpenAI 发送代码片段或错误摘要。",
+  "advisor.extraHelp": "自动审查可能向所选顾问的供应商发送代码片段或错误摘要。",
 
   "advisor.smartHint": "跳过修正错别字等简单任务。",
   "advisor.manualHint": "仅在聊天中使用 /advise 时审查。",
@@ -55,7 +55,7 @@ export default {
   "preview.remaining": "今日剩余审查额度",
   "preview.unlimited": "不限",
   "preview.single": "单次审查 · 1 个请求",
-  "preview.dual": "单顾问 1 个请求 · 双顾问最多 2 个请求",
+  "preview.dual": "双顾问审核 · 最多 2 个请求",
   "preview.estimate": "预计消耗 {n} 个令牌",
   "preview.length": "计划字数（可选，1–8000）",
   "preview.primaryOnly": "当前额度仅够主顾问使用。",
@@ -101,10 +101,10 @@ export default {
   "trace.received": "已收到响应，未确认传递。",
   "trace.delivered": "反馈已传给主模型的下一步",
   "advisor.sharedMenu": "共享此账户的所有配置",
-  "advisor.chooseMenu": "DeepSeek 主导，所选 GPT 提供建议。",
+  "advisor.chooseMenu": "主模型负责执行任务。请选择顾问。",
   "advisor.title": "顾问模式",
   "advisor.off": "关闭",
-  "advisor.hint": "点击下方模型旁的 ☆ 添加顾问。",
+  "advisor.hint": "在模型选项卡中点击 ☆ 添加顾问。",
   "advisor.effort": "审核推理强度",
   "advisor.maxWords": "回复最大词数",
   "advisor.allMain": "允许非 DeepSeek 主模型使用",
@@ -125,7 +125,7 @@ export default {
   "advisor.confirmExternal":
     "要在共享此账户的所有配置中将主模型的方案发送给 {n} 吗？方案可能包含任务详情或代码，并消耗该提供商的额度。",
   "advisor.confirm":
-    "要为使用此账号配置的所有配置文件启用吗？DeepSeek 编写的方案将发送给 OpenAI，可能包含任务详情或代码，并消耗套餐额度。",
+    "要为使用此账号配置的所有配置文件启用吗？主模型 编写的方案将发送给 OpenAI，可能包含任务详情或代码，并消耗套餐额度。",
 
   "transfer.reloadList": "重新加载账户和恢复历史",
   "transfer.title": "设置备份与恢复",

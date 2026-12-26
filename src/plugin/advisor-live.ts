@@ -88,6 +88,15 @@ export class AdvisorLive {
     this.watchers.get(session)?.forEach((done) => done());
   }
 
+  updateScope(session: string, turn: number, scope: LiveReview["scope"]) {
+    const entry = this.entries.get(session);
+    if (!entry || entry.value.turn !== turn || entry.value.scope === scope) return;
+    // A tool observation is not a new review result. Keep the original expiry.
+    entry.value = { ...entry.value, scope };
+    entry.revision = ++this.sequence;
+    this.watchers.get(session)?.forEach((done) => done());
+  }
+
   publish(session: string, update: LiveReview) {
     const previous = this.read(session);
     if (previous && previous.turn > update.turn) return;

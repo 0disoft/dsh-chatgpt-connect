@@ -1860,3 +1860,23 @@ test("preview matches concurrent reservations, partial success and a final overr
   assert.equal(preview().remainingTokens, 0);
   assert.equal(prefs.reserveReview("work", selected, 0, start, plan).reason, "tokens");
 });
+
+test("scope updates wake the dock without replacing, duplicating or reclassifying feedback", async t => {
+  const live = new AdvisorLive();
+  t.after(() => live.close());
+  const signal = new AbortController().signal;
+  for (const status of ["complete", "partial", "failed"] as const) {
+    const feedback = status === "failed" ? [] : [{ model: "a", stage: "plan" as const, text: "checked" }];
+    live.publish(status, { turn: 2, model: "a", stage: "plan", status, feedback });
+    const { revision } = await live.snapshot(status, undefined, signal);
+    live.updateScope(status, 1, "unknown");
+    assert.equal(live.read(status)?.scope, undefined);
+    const waiting = live.snapshot(status, String(revision), signal);
+    live.updateScope(status, 2, "edited");
+    const next = await waiting;
+    assert.ok(next.revision > revision);
+    assert.equal(next.review?.scope, "edited");
+    assert.equal(next.review?.status, status);
+    assert.deepEqual(next.review?.feedback, feedback);
+  }
+});

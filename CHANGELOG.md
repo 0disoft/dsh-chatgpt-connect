@@ -4,6 +4,7 @@
 
 - Show observed edits and uncertain changes in the review dock without collecting files or requesting extra reviews.
 - Compare advisors by main provider, model and stage over 7 or 30 days. Confirm eligible choices before switching.
+- Preserve completed feedback after edit observations. Separate single and dual estimates for conditional reviews, and keep external review history visible after disabling an advisor.
 
 ## 0.50.0
 
