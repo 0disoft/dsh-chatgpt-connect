@@ -1,3 +1,4 @@
+import { previewReview, reviewWords } from "../src/plugin/advisor-preview.ts";
 import { advisorRoute } from "../src/plugin/contract.ts";
 import { checkTemporaryStorage } from "../src/plugin/doctor.ts";
 import { AdvisorLive } from "../src/plugin/advisor-live.ts";
@@ -1791,3 +1792,71 @@ for (const scenario of [
     assert.equal(sent.length, today.calls);
   });
 }
+
+test("preview is read-only, ignores general warnings and resets at UTC midnight", (t) => {
+  const { prefs } = enabled(t);
+  prefs.budget("work", { dayRequests: 1 });
+  prefs.record("work", "astra", { outcome: "completed", elapsedMs: 9 }, now);
+  assert.equal(prefs.usage("work", 1, now).progress[0].stage, 100);
+  const view = (at: number, length?: number) => {
+    const { policy, today, budgetWindow } = prefs.advisorReport("work", at);
+    return previewReview(policy, { ...today, reserved: budgetWindow.reserved }, true, length);
+  };
+  const unlimited = view(now);
+  assert.equal(unlimited.remainingCalls, null);
+  assert.equal(unlimited.remainingTokens, null);
+  assert.equal(unlimited.maxCalls, 2);
+  assert.equal(unlimited.estimate, undefined);
+  assert.equal(view(now, 300).estimate, 1540);
+  prefs.advisorPolicy("work", "astra", JSON.stringify({ ...limits, calls: 1, tokens: 0 }));
+  const before = prefs.advisorReport("work", now);
+  const revision = prefs.revision("work");
+  assert.equal(view(now).maxCalls, 1);
+  assert.equal(view(now).second, "calls");
+  assert.equal(view(now, 300).estimate, 770);
+  assert.equal(prefs.revision("work"), revision);
+  assert.deepEqual(prefs.advisorReport("work", now), before);
+  const first = prefs.reserveReview("work", selected, 0, now, context);
+  assert.ok(first.ticket);
+  assert.equal(view(now).maxCalls, 0);
+  assert.equal(view(now).blocked, "calls");
+  assert.equal(prefs.reserveReview("work", selected, 1, now, context, "other::b").reason, "calls");
+  assert.equal(view(now + 1000).remainingCalls, 1);
+  assert.equal(view(now + 1000).maxCalls, 1);
+});
+
+test("preview matches concurrent reservations, partial success and a final overrun", (t) => {
+  const { prefs, dir } = enabled(t);
+  const other = preferences(dir);
+  const start = now - 180000;
+  const plan = { ...context, planLength: 300, wordLimit: reviewWords(400, true) };
+  const setTokens = (tokens: number) => prefs.advisorPolicy("work", "astra",
+    JSON.stringify({ ...limits, calls: 0, tokens }));
+  const preview = (at = start) => {
+    const { policy, today, budgetWindow } = other.advisorReport("work", at);
+    return previewReview(policy, { ...today, reserved: budgetWindow.reserved }, true, 300);
+  };
+  setTokens(1539);
+  assert.equal(preview().second, "pending");
+  const primary = prefs.reserveReview("work", selected, 0, start, plan);
+  assert.ok(primary.ticket);
+  assert.equal(preview().blocked, "pending");
+  assert.equal(preview(start + 90000).blocked, undefined);
+  assert.equal(other.reserveReview("work", selected, 1, start, plan, "other::b").reason, "pending");
+  setTokens(1540);
+  assert.equal(preview().maxCalls, 1);
+  const secondary = other.reserveReview("work", selected, 1, start, plan, "other::b");
+  assert.ok(secondary.ticket);
+  prefs.finishReview("work", primary.ticket, { success: true, elapsed: 20,
+    tokens: { inputTokens: 1400, outputTokens: 120 } });
+  other.finishReview("work", secondary.ticket, { success: false, elapsed: 5 });
+  assert.equal(preview().remainingTokens, 20);
+  assert.equal(preview().maxCalls, 1);
+  const last = other.reserveReview("work", selected, 0, start, plan);
+  assert.ok(last.ticket);
+  other.finishReview("work", last.ticket, { success: true, elapsed: 3,
+    tokens: { inputTokens: 20, outputTokens: 1 } });
+  assert.equal(preview().blocked, "tokens");
+  assert.equal(preview().remainingTokens, 0);
+  assert.equal(prefs.reserveReview("work", selected, 0, start, plan).reason, "tokens");
+});

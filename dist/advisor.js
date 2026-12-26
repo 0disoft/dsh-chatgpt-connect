@@ -1,3 +1,4 @@
+import { reviewWords } from "./advisor-preview.js";
 import { reserveAttempt } from "./advisor-attempt.js";
 import { planning, transition, toolAction } from "./advisor-state.js";
 import { advisorLimits, advisorRoute, formatAdvisorKey, parseAdvisorKey, } from "./contract.js";
@@ -412,7 +413,7 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
                 !("plan" in args) ||
                 typeof args.plan !== "string" ||
                 !args.plan.trim() ||
-                args.plan.length > 8000 ||
+                args.plan.length > advisorLimits.planLength ||
                 Object.keys(args).length !== 1)
                 return "Provide only a nonempty plan of up to 8000 characters.";
             const plan = args.plan.trim();
@@ -435,10 +436,7 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
             let secFeedback;
             const reservedAt = Date.now();
             const useDual = shouldUseSecondary(state);
-            const baseWords = state.maxWords ?? advisorLimits.words.default;
-            const dualWords = useDual
-                ? Math.max(advisorLimits.words.min, Math.round(baseWords * 0.7))
-                : baseWords;
+            const dualWords = reviewWords(state.maxWords, useDual);
             try {
                 exec.signal.throwIfAborted();
                 const admission = reserveAttempt(prefs, id, state, state.budget.used, reservedAt, { ...state, planLength: plan.length, wordLimit: dualWords });

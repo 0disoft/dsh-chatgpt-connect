@@ -46,6 +46,7 @@ export function advisorRoute(main, delegated, allowAll, advisorKey) {
 }
 export const advisorLimits = {
     maxPerTurn: 3,
+    planLength: 8000,
     calls: { min: 0, max: 10_000 },
     tokens: { min: 0, max: 1_000_000_000 },
     words: { min: 100, max: 1200, default: 400 },

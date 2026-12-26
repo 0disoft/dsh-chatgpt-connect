@@ -3,6 +3,7 @@
 ## 0.49.0
 
 - Separate review history and exports by main provider. Keep earlier records under an unknown provider.
+- Preview daily review limits, fallback behavior and estimated tokens for a supplied plan length before saving settings.
 
 ## 0.48.0
 

@@ -173,7 +173,8 @@ Examples:
   - **Ask after two matching failures** — Requests diagnosis once after consecutive matching tool or shell failures.
 - **Dual Advisor Mode** — Configure a secondary reviewer with mode `always`, `conditional` (complex prompts, diagnosis, or `/advise dual`), or `manual` (`/advise dual` only). Both reviewers run in parallel with 70% of the configured reply word budget (minimum 100 words) and independent Review IDs.
 - **Limits and failure policy** — Set 1–3 attempts per turn, daily request limit, and daily token limit (0 = unlimited, reset at `00:00 UTC`, shared across profiles using the registration). The default is **Stop the task**. Choose **Continue with the main model only** to proceed without feedback if the review fails or a limit is reached.
-- **Review history** — Shows the latest 30 attempts in the last 30 UTC days with metadata (model IDs, stage, focus, timestamps, status, tokens, outcome categories) but no plans, replies, or code. The main agent may report outcomes with `record_advice`; **Your assessment** overrides it.
+- **Review preview** — Check the remaining daily allowance before saving. Enter only the plan length for a local token estimate. A single review uses one request. A dual review uses up to two requests in one turn attempt. With one request left, only the primary can run. The runtime checks again when it reserves each request. General usage alerts are separate from these limits.
+- **Review history** — New records and exports separate identical main model names by provider. Earlier records appear under an unknown provider. Shows the latest 30 attempts in the last 30 UTC days with metadata (model IDs, stage, focus, timestamps, status, tokens, outcome categories) but no plans, replies, or code. The main agent may report outcomes with `record_advice`; **Your assessment** overrides it.
 
 ### Local usage and backups
 

@@ -1,5 +1,5 @@
 import { DockPreference } from "./AdvisorDock.tsx";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Policy } from "../plugin/advisor-budget.ts";
 import {
   advisorLimits,
@@ -8,7 +8,9 @@ import {
 } from "../plugin/contract.ts";
 import { AdvisorHistory } from "./AdvisorHistory.tsx";
 import type { ConnectionState } from "./useConnection.ts";
-import { weekDays } from "../plugin/usage-period.ts";
+import { previewReview } from "../plugin/advisor-preview.ts";
+import type { AdvisorReport } from "../plugin/contract.ts";
+import { dayMs, weekDays } from "../plugin/usage-period.ts";
 
 function groupExternal(list: ExternalAdvisor[]) {
   const groups = new Map<
@@ -244,6 +246,7 @@ export function AdvisorLimits({
             accountId: state.accountId,
             model,
             policy,
+            report,
             efforts,
             chatgptChoices,
             externalChoices,
@@ -317,6 +320,7 @@ export function AdvisorLimits({
 
 function ReviewForm({
   accountId,
+  report,
   policy,
   model,
   efforts,
@@ -330,12 +334,25 @@ function ReviewForm({
   ask?: ConnectionState["ask"];
   accountId?: string;
   policy: Policy;
+  report: AdvisorReport;
   model: string;
   efforts: string[];
   chatgptChoices: NonNullable<ConnectionState["state"]>["models"];
   externalChoices: ExternalAdvisor[];
 }) {
   const [dirty, setDirty] = useState(false);
+  const [draft, setDraft] = useState<Pick<Policy, "calls" | "tokens" | "maxWords" | "continueOnFailure">>();
+  const [length, setLength] = useState("");
+  const day = report.budgetWindow?.day;
+  const expiry = report.budgetWindow?.expires;
+  useEffect(() => {
+    if (!day) return;
+    const reset = Date.parse(day) + dayMs;
+    const delay = Math.min(expiry ?? reset, reset) - Date.now();
+    const timer = setTimeout(() => void run("status", true), Math.max(0, delay) + 100);
+    return () => clearTimeout(timer);
+  }, [day, expiry, run]);
+  const amount = (n: number | null) => n === null ? t("preview.unlimited") : n.toLocaleString(t.locale);
   const serverKey = JSON.stringify([accountId, model, policy]);
   const [lockedKey, setLockedKey] = useState(serverKey);
   const [trigger, setTrigger] = useState<string>(policy.trigger ?? "always");
@@ -371,6 +388,15 @@ function ReviewForm({
     setSecondaryMode(policy.secondary?.mode ?? "always");
     setSecondaryEffort(policy.secondary?.effort ?? "");
   }
+  const active = dirty && draft ? draft : policy;
+  const planLength = /^\d+$/.test(length) && Number(length) > 0 &&
+    Number(length) <= advisorLimits.planLength ? Number(length) : undefined;
+  const preview = previewReview(
+    { ...active, turn: policy.turn },
+    { ...report.today, reserved: report.budgetWindow?.reserved ?? 0 },
+    !!secondaryModel,
+    planLength,
+  );
   const minimum = minimumReviews(postReview, onRepeat);
   const effortChoices = [
     ...new Set([
@@ -403,7 +429,16 @@ function ReviewForm({
     <form
       key={lockedKey}
       className="cg-review-form"
-      onChange={() => setDirty(true)}
+      onChange={(event) => {
+        const data = new FormData(event.currentTarget);
+        setDraft({
+          calls: Number(data.get("calls")),
+          tokens: Number(data.get("tokens")),
+          maxWords: Number(data.get("maxWords")),
+          continueOnFailure: data.get("failure") === "solo",
+        });
+        setDirty(true);
+      }}
       onSubmit={async (e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
@@ -714,6 +749,28 @@ function ReviewForm({
           </p>
         )}
         <p className="cg-muted">{t("advisor.daily")}</p>
+        <div className="cg-review-preview" role="status">
+          <strong>{t("preview.remaining")}</strong>{" · "}
+          {t("usage.requests")} {amount(preview.remainingCalls)} · {t("statistics.tokens")} {amount(preview.remainingTokens)}
+          <p>{t(secondaryModel ? "preview.dual" : "preview.single")}
+            {preview.estimate !== undefined && <> · {t("preview.estimate", preview.estimate)}</>}
+          </p>
+          {report.today.pending > 0 && <p>{t("preview.reserved", report.budgetWindow?.reserved ?? 0)}</p>}
+          {preview.second && <p>{t("preview.primaryOnly")}</p>}
+          <p className={preview.blocked ? "cg-alert" : "cg-secondary"}>
+            {t(preview.blocked ? "preview.blocked" : "advisor.failure")} · {t(active.continueOnFailure ? "advisor.solo" : "advisor.block")}
+          </p>
+        </div>
+        <label className="cg-row">
+          {t("preview.length")}
+          <input type="text" size={5} inputMode="numeric" maxLength={4}
+            disabled={disabled} value={length}
+            aria-invalid={!!length && !planLength}
+            onChange={event => {
+              event.stopPropagation();
+              setLength(event.currentTarget.value);
+            }} />
+        </label>
       </div>
       <div className="cg-review-save">
         <label>

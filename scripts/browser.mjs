@@ -460,6 +460,15 @@ try {
   assert.equal(preferences(dir).advisor("work").model, "gpt-6.3-sol");
   const limits = page.locator(".cg-advisor");
   await limits.locator(".cg-review-stats table").waitFor();
+  const preview = limits.locator(".cg-review-preview");
+  await preview.getByText("Single review · 1 request").waitFor();
+  assert.doesNotMatch(await preview.innerText(), /Estimated tokens/);
+  const length = limits.getByLabel(/Plan length/);
+  const beforePreview = preferences(dir).revision("work");
+  await length.fill("300");
+  assert.match(await preview.innerText(), /Estimated tokens · 950/);
+  await length.fill("");
+  assert.equal(preferences(dir).revision("work"), beforePreview);
   const reviewHelp = limits.locator(".cg-review-help");
   await reviewHelp.getByRole("heading").waitFor();
   await reviewHelp.getByText(/advise architect/).waitFor();
@@ -475,6 +484,7 @@ try {
   await attempts.fill("3");
   await limits.getByLabel("Daily requests").fill("5");
   await limits.getByLabel("Daily tokens budget").fill("12000");
+  assert.match(await preview.innerText(), /Requests 5/);
   const trigger = limits.getByLabel("Review trigger");
   const preset = limits.getByLabel("Review focus");
   assert.equal(await trigger.inputValue(), "always");
@@ -487,6 +497,7 @@ try {
   await limits.getByText("Skip simple edits such as typo fixes.").waitFor();
   await preset.selectOption("architect");
   await limits.locator('select[name="failure"]').selectOption("solo");
+  assert.match(await preview.innerText(), /Continue with the main model only/);
   await limits.getByRole("button", { name: "Save" }).click();
   await limits.locator(":scope > h3").filter({ hasText: "/ 5" }).waitFor();
   assert.deepEqual(preferences(dir).advisorReport("work").policy, {
@@ -536,6 +547,10 @@ try {
     reviews.advisorReport("work").history.recent[0].correction,
     "declined",
   );
+  assert.match(await preview.innerText(), /Requests 4/);
+  await limits.getByLabel("Daily requests").fill("1");
+  assert.match(await preview.innerText(), /Review currently blocked/);
+  await limits.getByLabel("Daily requests").fill("5");
   const filter = history.getByLabel("Latest 30 in 30 days");
   await filter.selectOption("diagnosis");
   await history

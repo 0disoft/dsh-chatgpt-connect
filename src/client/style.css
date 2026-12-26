@@ -1316,3 +1316,16 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.cgpc .cg-review-preview {
+  margin-top: 6px;
+  line-height: 1.6;
+  max-width: 70ch;
+}
+.cgpc .cg-review-preview p {
+  margin: 2px 0;
+}
+.cgpc .cg-review-budget input[inputmode="numeric"] {
+  width: 7ch;
+  box-sizing: content-box;
+}

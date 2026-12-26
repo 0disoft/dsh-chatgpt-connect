@@ -1,3 +1,5 @@
+import { estimateReviewTokens, reviewLimit } from "./advisor-preview.ts";
+export { estimateReviewTokens } from "./advisor-preview.ts";
 import {
   advisorLimits,
   formatAdvisorKey,
@@ -207,31 +209,17 @@ export function setPolicy(
   ).run(id, JSON.stringify(settings));
   bump(db, id);
 }
-function pendingReserved(db: DatabaseSync, id: string, now: number) {
-  const row = db
-    .prepare(
-      `SELECT coalesce(sum(CASE WHEN ok IS NULL AND started>? THEN reserved ELSE 0 END),0) reserved
- FROM advisor_attempt WHERE id=? AND day=?`,
-    )
-    .get(now - reviewTimeout, id, utcDay(now))!;
-  return Number(row.reserved);
-}
-export function estimateReviewTokens(
-  planLength?: number,
-  maxWords: number = advisorLimits.words.default,
-) {
-  if (planLength === undefined) return 1500;
-  return Math.ceil(planLength / 3) + 250 + Math.ceil(maxWords * 1.5);
-}
 function totals(db: DatabaseSync, id: string, days: number, now: number) {
   const row = db
     .prepare(
       `SELECT count(*) calls,sum(ok) success,sum(input) input,sum(output) output,
  count(input) reported,avg(elapsed) duration,
- count(CASE WHEN ok IS NULL AND started>? THEN 1 END) pending
+ count(CASE WHEN ok IS NULL AND started>@cutoff THEN 1 END) pending,
+ sum(CASE WHEN ok IS NULL AND started>@cutoff THEN reserved ELSE 0 END) reserved,
+ min(CASE WHEN ok IS NULL AND started>@cutoff THEN started END) oldest
  FROM advisor_attempt WHERE id=? AND day BETWEEN ? AND ?`,
     )
-    .get(now - reviewTimeout, id, utcDay(now, days - 1), utcDay(now))!;
+    .get({ cutoff: now - reviewTimeout }, id, utcDay(now, days - 1), utcDay(now))!;
   return {
     calls: Number(row.calls),
     success: Number(row.success),
@@ -240,14 +228,18 @@ function totals(db: DatabaseSync, id: string, days: number, now: number) {
     missing: Number(row.calls) - Number(row.reported),
     duration: Math.round(Number(row.duration)),
     pending: Number(row.pending),
+    reserved: Number(row.reserved),
+    expires: row.oldest == null ? null : Number(row.oldest) + reviewTimeout,
   };
 }
 export function advisorReport(db: DatabaseSync, id: string, now: number) {
+  const { reserved, expires, ...today } = totals(db, id, 1, now);
+  const { reserved: weeklyReserved, expires: weeklyExpires, ...week } = totals(db, id, weekDays, now);
   return {
     history: history(db, id, now),
     policy: policy(db, id),
-    today: totals(db, id, 1, now),
-    week: totals(db, id, weekDays, now),
+    today, week,
+    budgetWindow: { day: utcDay(now), reserved, expires },
   };
 }
 export type Ticket = { request: string; day: string };
@@ -272,25 +264,11 @@ export function reserve(
     throw Error("SESSION_CHANGED");
   const limits = policy(db, id);
   const today = totals(db, id, 1, now);
-  const usedTokens = today.input + today.output;
   const estimate = estimateReviewTokens(
     context?.planLength,
     context?.wordLimit ?? limits.maxWords,
   );
-  const reserved = today.pending ? pendingReserved(db, id, now) : 0;
-  const checkTurn = slotModelKey === undefined;
-  const reason =
-    checkTurn && used >= limits.turn
-      ? "turn"
-      : limits.calls && today.calls >= limits.calls
-        ? "calls"
-        : limits.tokens && usedTokens >= limits.tokens
-          ? "tokens"
-          : limits.tokens &&
-              today.pending &&
-              usedTokens + reserved + estimate > limits.tokens
-            ? "pending"
-            : undefined;
+  const reason = reviewLimit(limits, today, slotModelKey === undefined ? used : undefined, estimate);
   if (reason) return { limits, reason } as const;
   const ticket = { request: randomUUID(), day: utcDay(now) };
   db.prepare("DELETE FROM advisor_attempt WHERE id=? AND day<?").run(
