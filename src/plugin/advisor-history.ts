@@ -267,22 +267,19 @@ export function history(db: DatabaseSync, id: string, now: number) {
     implementation: empty(),
     diagnosis: empty(),
   };
-  for (const row of db
-    .prepare(
-      `SELECT stage,coalesce(correction,reported) decision,count(*) n FROM advisor_attempt JOIN advisor_history USING(id,day,request)
- WHERE id=? AND day BETWEEN ? AND ? AND ok=1 GROUP BY stage,decision`,
-    )
-    .all(id, from7, today)) {
-    const key = isAssessment(row.decision) ? row.decision : "unknown";
-    counts[key] += Number(row.n);
-    const stage = String(row.stage);
-    if (Object.hasOwn(byStage, stage)) byStage[stage][key] += Number(row.n);
+  const stats = pairStatsBoth(db, id, from30, from7, today);
+  for (const row of stats.stagePairs) {
+    const stage = Object.hasOwn(byStage, row.stage) ? byStage[row.stage] : undefined;
+    let unknown = row.success;
+    for (const key of decisions) {
+      counts[key] += row[key];
+      if (stage) stage[key] += row[key];
+      unknown -= row[key];
+    }
+    // Include successful reviews without a recognized decision.
+    counts.unknown += unknown;
+    if (stage) stage.unknown += unknown;
   }
 
-  return {
-    recent,
-    counts,
-    byStage,
-    ...pairStatsBoth(db, id, from30, from7, today),
-  };
+  return { recent, counts, byStage, ...stats };
 }

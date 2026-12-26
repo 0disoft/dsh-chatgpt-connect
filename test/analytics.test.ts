@@ -342,6 +342,9 @@ test("stage comparisons use the full ledger, separate dual tickets and prefer co
   assert.equal(plan.avgTokens, 10);
   assert.equal(plan.avgElapsedMs, 10);
   assert.equal(h.stagePairs30d[0].calls, 36);
+  assert.deepEqual(h.counts, { applied: 0, partial: 9, declined: 1, unchanged: 0, unknown: 27 });
+  assert.deepEqual(h.byStage.plan, { ...h.counts, unknown: 26 });
+  assert.equal(h.byStage.implementation.unknown, 1);
   assert.equal(h.stagePairs.find(r => r.advisor === "other::second")?.tokenSamples, 0);
   assert.equal(h.stagePairs.find(r => r.stage === "implementation")?.avgElapsedMs, 370);
   assert.equal(h.byPair[0].avgElapsedMs, 20);
