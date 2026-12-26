@@ -2,7 +2,7 @@ import { previewReview, reviewWords } from "../src/plugin/advisor-preview.ts";
 import { advisorRoute } from "../src/plugin/contract.ts";
 import { checkTemporaryStorage } from "../src/plugin/doctor.ts";
 import { AdvisorLive } from "../src/plugin/advisor-live.ts";
-import { createUserMessage } from "@deepseek-ai/dsh-llm";
+import { createUserMessage, resolveRetryPolicy } from "@deepseek-ai/dsh-llm";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readdirSync } from "node:fs";
@@ -378,7 +378,7 @@ type Listener<E extends Registration[0]> = Extract<
   [E, unknown]
 >[1];
 
-function advisorHooks(t: import("node:test").TestContext) {
+function advisorHooks(t: import("node:test").TestContext, llm?: AdvisorLlm) {
   const { prefs, catalog } = enabled(t);
   const live = new AdvisorLive();
   t.after(() => live.close());
@@ -401,7 +401,7 @@ function advisorHooks(t: import("node:test").TestContext) {
     },
     prefs,
     "work",
-    catalog, undefined, undefined, live,
+    catalog, undefined, llm, live,
   );
   assert.ok(preStep && gate && advice && stop);
   const enter = preStep,
@@ -1269,6 +1269,75 @@ test("aborting during external advisor resolveModelInfo never calls prepareCall 
   assert.equal(prepareCalled, false);
   assert.equal(streamCalled, false);
 });
+
+for (const stage of ["resolve", "prepare"] as const) {
+  test("late external " + stage + " after cancellation cannot dispatch a review", async (t) => {
+    t.mock.method(Date, "now", () => now);
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    t.after(() => release.resolve());
+    const calls: string[] = [];
+    const { prefs, agent, signal, modelSelection, enter, advice, live } = advisorHooks(t, {
+      listProviders: () => [{ id: "google", name: "Google" }],
+      async resolveModelInfo(provider, id) {
+        calls.push("resolve");
+        if (stage === "resolve") {
+          entered.resolve();
+          await release.promise;
+        }
+        return { provider, id, name: "Reviewer" };
+      },
+      async prepareCall(config) {
+        calls.push("prepare");
+        if (stage === "prepare") {
+          entered.resolve();
+          await release.promise;
+        }
+        return {
+          config,
+          retryPolicy: resolveRetryPolicy(undefined, "test"),
+          adapterDefaults: {},
+          stream() {
+            calls.push("stream");
+            throw Error("unexpected dispatch");
+          },
+        };
+      },
+    });
+    prefs.setAdvisor("work", { provider: "google", model: "reviewer", scope: "host:google" });
+    const start = (turn: number) => enter(
+      { agent, signal, modelSelection, turn, step: 1 },
+      async () => ({
+        kind: "enter",
+        messages: [createUserMessage({
+          source: { kind: "user" },
+          content: [{ type: "text", text: "Implement a change" }],
+        })],
+      }),
+    );
+    await start(1);
+    const run = new AbortController();
+    const pending = advice.execute({ plan: "First plan" }, {
+      agent, signal: run.signal, name: advice.name, parent: {},
+    });
+    await entered.promise;
+    run.abort(Error("cancelled during preparation"));
+    await assert.rejects(pending, /cancelled during preparation/);
+    const report = prefs.advisorReport("work");
+    assert.equal(report.today.calls, 1);
+    assert.equal(report.today.pending, 0);
+    assert.equal(report.today.success, 0);
+    assert.equal(live.read("session-a")?.status, "failed");
+
+    await start(2);
+    release.resolve();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.deepEqual(calls, stage === "resolve" ? ["resolve"] : ["resolve", "prepare"]);
+    assert.deepEqual(prefs.advisorReport("work"), report);
+    assert.equal(live.read("session-a")?.turn, 2);
+    assert.equal(live.read("session-a")?.status, "pending");
+  });
+}
 
 test("aborting mid-stream during external advisor stream rejects instead of succeeding", async (t) => {
   const { prefs, catalog } = fixture(t);
