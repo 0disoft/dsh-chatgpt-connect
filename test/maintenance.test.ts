@@ -10,7 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { readBackupFile } from "../src/plugin/backup.ts";
+import { backupLimit, readBackupFile } from "../src/plugin/backup.ts";
 import { settingsLimit } from "../src/plugin/backup-format.ts";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -1250,4 +1250,37 @@ test("restore counts only retained destination requests before and after pruning
   assert.equal(result.applied, true);
   assert.deepEqual(result.usage, expected);
   assert.deepEqual(p.backup("dest", true), file);
+});
+
+test("CLI can re-export an exact-limit restore without counting JSON indentation", (t) => {
+  const { root, p } = setup(t);
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, ["src/plugin/cli.ts", ...args, "--account", "dest"], {
+      env: { ...process.env, HOME: root, USERPROFILE: root, DSH_ROOT: join(root, "absent") },
+      encoding: "utf8",
+    });
+  const data = p.backup("dest");
+  const count = 6000;
+  const padding = backupLimit - Buffer.byteLength(JSON.stringify(data)) - (7 * count - 1);
+  data.favorites = Array.from({ length: count }, (_, i) => {
+    const bytes = Math.floor(padding / count) + Number(i < padding % count);
+    return String(i).padStart(4, "0") + "가".repeat(Math.floor(bytes / 3)) + "x".repeat(bytes % 3);
+  });
+  const input = join(root, "input.json");
+  const output = join(root, "output.json");
+  writeFileSync(input, JSON.stringify(data));
+  assert.equal(statSync(input).size, backupLimit);
+  const restore = run("restore", input, "--apply");
+  assert.equal(restore.status, 0, restore.stderr);
+  const backup = run("backup", output);
+  assert.equal(backup.status, 0, backup.stderr);
+  assert.equal(statSync(output).size, backupLimit);
+  assert.deepEqual(readBackupFile(output), JSON.parse(JSON.stringify(data)));
+
+  p.rename("dest", "x");
+  const oversized = join(root, "oversized.json");
+  const rejected = run("backup", oversized);
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stderr, /INVALID_BACKUP/);
+  assert.equal(statSync(oversized, { throwIfNoEntry: false }), undefined);
 });

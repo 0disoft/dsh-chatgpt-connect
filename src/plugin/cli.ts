@@ -323,10 +323,12 @@ export async function runCli(
       const { usage, apply, options } = restoreFlags(command, flags);
       const { accountId } = await selected(explicit);
       if (command === "backup") {
-        const text =
-          JSON.stringify(prefs.backup(accountId, usage), null, 2) + "\n";
-        if (Buffer.byteLength(text) > backupLimit)
-          throw Error("INVALID_BACKUP");
+        const data = prefs.backup(accountId, usage);
+        let text = JSON.stringify(data, null, 2) + "\n";
+        if (Buffer.byteLength(text) > backupLimit) {
+          text = JSON.stringify(data);
+          if (Buffer.byteLength(text) > backupLimit) throw Error("INVALID_BACKUP");
+        }
         try {
           writeBackupFile(file, text);
         } catch {
