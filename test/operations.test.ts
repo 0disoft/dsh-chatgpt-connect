@@ -490,3 +490,21 @@ test("a malformed model ID cannot delete a preset for a literal replacement char
   await remove("m\uFFFD");
   assert.deepEqual(p.presets("work"), []);
 });
+
+test("aliases and preset descriptions reject lossy text without overwriting saved values", (t) => {
+  const p = fixture(t);
+  const original = "설계 \u{1F680}";
+  p.rename("work", original);
+  p.preset("work", "Review", "a", { description: original });
+  const revision = p.revision("work");
+  for (const text of ["x\uD800", "x\uDC00"]) {
+    assert.throws(() => p.rename("work", text), /INVALID_ALIAS/);
+    assert.throws(
+      () => p.preset("work", "Review", "a", { description: text }),
+      /INVALID_REQUEST/,
+    );
+  }
+  assert.equal(p.revision("work"), revision);
+  assert.equal(p.read("work").alias, original);
+  assert.equal(p.presets("work")[0].description, original);
+});

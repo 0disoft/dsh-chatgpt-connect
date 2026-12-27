@@ -160,7 +160,7 @@ export function preset(
       description !== undefined &&
       (typeof description !== "string" ||
         description.length > presetLimits.descriptionLength ||
-        /[\p{Cc}\p{Cf}]/u.test(description))
+        /[\p{Cc}\p{Cf}\p{Cs}]/u.test(description))
     )
       throw Error("INVALID_REQUEST");
     if (edit) {

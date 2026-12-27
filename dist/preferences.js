@@ -252,7 +252,7 @@ export function preferences(dir, persistent = false) {
                 .map((row) => [String(row.id), String(row.alias ?? "")])));
         },
         rename: (id, label) => edit(id, (p) => {
-            if (label.length > 48 || /[\p{Cc}\p{Cf}]/u.test(label))
+            if (label.length > 48 || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(label))
                 throw Error("INVALID_ALIAS");
             p.alias = label.trim();
         }),

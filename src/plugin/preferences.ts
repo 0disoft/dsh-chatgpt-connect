@@ -488,7 +488,7 @@ export function preferences(dir?: string, persistent = false) {
     },
     rename: (id: string, label: string) =>
       edit(id, (p) => {
-        if (label.length > 48 || /[\p{Cc}\p{Cf}]/u.test(label))
+        if (label.length > 48 || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(label))
           throw Error("INVALID_ALIAS");
         p.alias = label.trim();
       }),

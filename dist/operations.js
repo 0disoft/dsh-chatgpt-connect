@@ -101,7 +101,7 @@ export function preset(db, id, name, model, options, edit) {
         if (description !== undefined &&
             (typeof description !== "string" ||
                 description.length > presetLimits.descriptionLength ||
-                /[\p{Cc}\p{Cf}]/u.test(description)))
+                /[\p{Cc}\p{Cf}\p{Cs}]/u.test(description)))
             throw Error("INVALID_REQUEST");
         if (edit) {
             const all = presets(db, id);
