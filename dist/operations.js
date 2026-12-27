@@ -124,8 +124,17 @@ export function preset(db, id, name, model, options, edit) {
         if (description?.trim())
             db.prepare("INSERT OR REPLACE INTO preset_notes(id,name,description) VALUES(?,?,?)").run(id, name.trim(), description.trim());
     }
-    else
-        db.prepare("DELETE FROM model_presets WHERE id=? AND name=? AND model=?").run(id, name.trim(), model);
+    else {
+        const deleted = db
+            .prepare("DELETE FROM model_presets WHERE id=? AND name=? AND model=?")
+            .run(id, name.trim(), model);
+        if (!deleted.changes) {
+            if (db.prepare("SELECT 1 FROM model_presets WHERE id=? AND name=?")
+                .get(id, name.trim()))
+                throw Error("SESSION_CHANGED");
+            return;
+        }
+    }
     bump(db, id);
 }
 // Compare server capabilities only. Ignore display order, preferences and favorites.

@@ -407,3 +407,37 @@ test("the web tool probe is a distinct model action and rejects conflicting or s
     /INVALID_REQUEST/,
   );
 });
+
+test("stale and repeated preset deletes preserve a pending restore", async (t) => {
+  const p = fixture(t);
+  const catalog = new Catalog(async () => null);
+  const remove = (modelId: string) =>
+    updateModel(
+      { domain: "presets", op: "delete-preset", modelId, name: "Review" },
+      { id: "work" },
+      p,
+      catalog,
+    );
+  p.preset("work", "Review", "a", {});
+  const request = {
+    op: "import",
+    file: p.backup("work"),
+    only: "presets",
+    merge: false,
+  } as const;
+  p.preset("work", "Review", "b", {});
+  const preview = p.transfer("work", request, []);
+  const revision = p.revision("work");
+  await assert.rejects(remove("a"), /SESSION_CHANGED/);
+  assert.equal(p.presets("work")[0].model, "b");
+  assert.equal(p.revision("work"), revision);
+  p.transfer("work", { ...request, confirm: preview.token }, []);
+  assert.equal(p.presets("work")[0].model, "a");
+  const restored = p.revision("work");
+  await remove("a");
+  assert.deepEqual(p.presets("work"), []);
+  const deleted = p.revision("work");
+  assert.ok(deleted > restored);
+  await remove("a");
+  assert.equal(p.revision("work"), deleted);
+});
