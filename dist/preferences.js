@@ -1,7 +1,7 @@
 import { assess } from "./advisor-history.js";
 import * as reviews from "./advisor-budget.js";
 import { transfer, history, restore } from "./transfer.js";
-import { validate } from "./backup-format.js";
+import { settingsLimit, validate } from "./backup-format.js";
 import { defaultUsageDays, utcDay } from "./usage-period.js";
 import { snapshot } from "./backup.js";
 import { recordDiagnostic } from "./errors.js";
@@ -137,8 +137,16 @@ export function preferences(dir, persistent = false) {
         configure: (id, model, value) => use((db) => {
             if (value.context === undefined && value.effort === undefined)
                 db.prepare("DELETE FROM model_options WHERE id=? AND model=?").run(slotId(id), model);
-            else
-                db.prepare("INSERT OR REPLACE INTO model_options(id,model,cap,effort) VALUES(?,?,?,?)").run(slotId(id), model, value.context ?? null, value.effort ?? null);
+            else {
+                const result = db
+                    .prepare(`INSERT OR REPLACE INTO model_options(id,model,cap,effort)
+               SELECT ?,?,?,? WHERE EXISTS (
+                 SELECT 1 FROM model_options WHERE id=? AND model=?
+               ) OR (SELECT COUNT(*) FROM model_options WHERE id=?) < ?`)
+                    .run(slotId(id), model, value.context ?? null, value.effort ?? null, id, model, id, settingsLimit);
+                if (!result.changes)
+                    throw Error("INVALID_REQUEST");
+            }
         }),
         record(id, model, attempt, now = attempt.at ?? Date.now()) {
             slotId(id);
@@ -250,8 +258,11 @@ export function preferences(dir, persistent = false) {
         }),
         favorite: (id, model, enabled) => edit(id, (p) => {
             p.favorites = p.favorites.filter((m) => m !== model);
-            if (enabled)
+            if (enabled) {
+                if (p.favorites.length >= settingsLimit)
+                    throw Error("INVALID_REQUEST");
                 p.favorites.unshift(model);
+            }
         }),
         recent: (id, model) => edit(id, remember(model)),
         forget: (id) => use((db) => {

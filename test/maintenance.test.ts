@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { readBackupFile } from "../src/plugin/backup.ts";
+import { settingsLimit } from "../src/plugin/backup-format.ts";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
@@ -1187,4 +1188,42 @@ test("update checks accept open DSH ranges including future prereleases and reta
       ),
       /UPDATE_INVALID/,
     );
+});
+
+test("local edits at the backup limit preserve export and undo", (t) => {
+  const { p } = setup(t);
+  const favorites = Array.from({ length: settingsLimit }, (_, i) => "m" + i);
+  const file = {
+    ...p.backup("dest"),
+    favorites,
+    models: favorites.map((model) => ({ model, context: 500 })),
+  };
+  p.restore("dest", file, true);
+  const rev = p.revision("dest");
+  assert.throws(() => p.favorite("dest", "extra", true), /INVALID_REQUEST/);
+  assert.throws(
+    () => p.configure("dest", "extra", { context: 800 }),
+    /INVALID_REQUEST/,
+  );
+  assert.equal(p.revision("dest"), rev);
+  const snapshot = p.backup("dest");
+  assert.deepEqual(snapshot.favorites, favorites);
+  assert.equal(snapshot.models.length, settingsLimit);
+  const undo = p.transfer("dest", { op: "undo" }, []);
+  p.transfer("dest", { op: "undo", confirm: undo.token }, []);
+  assert.deepEqual(p.read("dest").favorites, []);
+  assert.equal(p.options("dest").size, 0);
+
+  p.restore("dest", file, true);
+  p.favorite("dest", "m1", true);
+  p.configure("dest", "m1", { context: 700 });
+  p.favorite("dest", "m0", false);
+  p.configure("dest", "m0", {});
+  p.favorite("dest", "extra", true);
+  p.configure("dest", "extra", { context: 800 });
+  const edited = p.backup("dest");
+  assert.deepEqual(edited.favorites, ["extra", ...favorites.slice(1)]);
+  assert.equal(edited.models.length, settingsLimit);
+  assert.equal(p.options("dest").get("m1")?.context, 700);
+  assert.equal(p.options("dest").get("extra")?.context, 800);
 });

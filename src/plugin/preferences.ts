@@ -1,7 +1,7 @@
 import { assess, type ReviewContext } from "./advisor-history.ts";
 import * as reviews from "./advisor-budget.ts";
 import { transfer, history, restore } from "./transfer.ts";
-import { validate } from "./backup-format.ts";
+import { settingsLimit, validate } from "./backup-format.ts";
 import { defaultUsageDays, utcDay } from "./usage-period.ts";
 import type { RestoreOptions } from "./restore.ts";
 import { snapshot } from "./backup.ts";
@@ -293,10 +293,26 @@ export function preferences(dir?: string, persistent = false) {
             slotId(id),
             model,
           );
-        else
-          db.prepare(
-            "INSERT OR REPLACE INTO model_options(id,model,cap,effort) VALUES(?,?,?,?)",
-          ).run(slotId(id), model, value.context ?? null, value.effort ?? null);
+        else {
+          const result = db
+            .prepare(
+              `INSERT OR REPLACE INTO model_options(id,model,cap,effort)
+               SELECT ?,?,?,? WHERE EXISTS (
+                 SELECT 1 FROM model_options WHERE id=? AND model=?
+               ) OR (SELECT COUNT(*) FROM model_options WHERE id=?) < ?`,
+            )
+            .run(
+              slotId(id),
+              model,
+              value.context ?? null,
+              value.effort ?? null,
+              id,
+              model,
+              id,
+              settingsLimit,
+            );
+          if (!result.changes) throw Error("INVALID_REQUEST");
+        }
       }),
     record(
       id: string,
@@ -479,7 +495,10 @@ export function preferences(dir?: string, persistent = false) {
     favorite: (id: string, model: string, enabled: boolean) =>
       edit(id, (p) => {
         p.favorites = p.favorites.filter((m) => m !== model);
-        if (enabled) p.favorites.unshift(model);
+        if (enabled) {
+          if (p.favorites.length >= settingsLimit) throw Error("INVALID_REQUEST");
+          p.favorites.unshift(model);
+        }
       }),
     recent: (id: string, model: string) => edit(id, remember(model)),
     forget: (id: string) =>
