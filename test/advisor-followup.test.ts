@@ -202,3 +202,23 @@ test("uncertain results never trigger a post-review, including a read-only shell
   assert.equal(flow.scope, "edited");
   assert.equal(flow.take(true), undefined);
 });
+
+test("custom shell diagnosis distinguishes executable arguments and working directories", () => {
+  const flow = new FollowUps({
+    onRepeat: true,
+    toolPatterns: { shell: ["mcp__runner__exec*"] },
+  });
+  const fail = (args: string[], cwd: string, description: string) => {
+    flow.observe(
+      "mcp__runner__exec",
+      { command: "npm", args, cwd, description },
+      { isError: false, value: { exitCode: 1 } },
+    );
+    return flow.take(false);
+  };
+  assert.equal(fail(["test"], "app", "test"), undefined);
+  assert.equal(fail(["run", "build"], "app", "build"), undefined);
+  assert.equal(fail(["run", "build"], "lib", "build"), undefined);
+  assert.equal(fail(["run", "build"], "lib", "retry"), "diagnosis");
+  assert.equal(flow.take(true), undefined);
+});

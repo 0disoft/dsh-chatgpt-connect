@@ -92,9 +92,16 @@ function failure(name, args, result, patterns) {
             : undefined;
     if (status === undefined)
         return;
+    let operation = args;
+    if (isShell && command != null) {
+        // Custom runners can pass the executable, arguments and working directory separately.
+        operation = shell.has(name)
+            ? command
+            : Object.fromEntries(Object.entries(args ?? {}).filter(([key]) => key !== "description"));
+    }
     // Keep a fingerprint only. Neither arguments nor tool output are copied into review requests.
     return createHash("sha256")
-        .update(JSON.stringify([name, isShell ? (command ?? args) : args, status], orderedFields))
+        .update(JSON.stringify([name, operation, status], orderedFields))
         .digest("hex");
 }
 export class FollowUps {
