@@ -1,6 +1,7 @@
+import { SectionLinks } from "./SectionLinks.tsx";
 import { Recommendations } from "./Recommendations.tsx";
 import { Capabilities } from "./Capabilities.tsx";
-import { ConnectionTest } from "./ConnectionTest.tsx";
+
 import { ModelRows } from "./ModelRows.tsx";
 import { useState, useMemo } from "react";
 import { filterModels } from "../plugin/contract.ts";
@@ -62,6 +63,14 @@ export function Models({
       <Impact state={state} run={run} t={t} ask={ask} disabled={disabled} />
       {state.models.length > 0 ? (
         <>
+          <SectionLinks
+            label={t("ui.tabModels")}
+            links={[
+              [".cg-capabilities", t("batch.title")],
+              [".cg-pick", t("pick.title")],
+              !!state.presets?.length && [".cg-presets", t("presets.title")],
+            ]}
+          />
           <div className="cg-models-toolbar">
             <input
               value={query}
@@ -125,13 +134,9 @@ export function Models({
             <p className="cg-note">{t("models.order")}</p>
           </div>
           <ModelRows
-            {...{ list, t, ask, state, disabled, choose, tell, run }}
+            sample={selected && samples.get(selected.id)}
+            {...{ list, selected, t, ask, state, disabled, choose, tell, run }}
           />
-          <section className="cg-probe-section">
-            <ConnectionTest
-              {...{ t, ask, selected, disabled, state, choose, tell, run }}
-            />
-          </section>
           <Capabilities {...{ state, t, ask, disabled, batch }} />
         </>
       ) : (

@@ -60,7 +60,29 @@ export function Setup({
   };
   return (
     <section className="cg-steps">
-      <h3>{complete ? t("setup.choose") : t("setup.title")}</h3>
+      <div className="cg-row">
+        <h3>{complete ? t("setup.choose") : t("setup.title")}</h3>
+        {!pending && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={(event) => {
+              const root = event.currentTarget.closest(".cgpc");
+              if (onJump) {
+                onJump(target, root);
+                return;
+              }
+              const button = root?.querySelector<HTMLButtonElement>(
+                `button[data-step="${target}"]`,
+              );
+              button?.focus();
+              button?.scrollIntoView({ block: "center" });
+            }}
+          >
+            {action}
+          </button>
+        )}
+      </div>
       <p className="cg-secondary">{t("setup.route")}</p>
       {selected && (
         <p className="cg-muted">
@@ -105,26 +127,6 @@ export function Setup({
         </li>
       </ul>
       <p className="cg-note">{t("setup.cost")}</p>
-      {!pending && (
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={(event) => {
-            const root = event.currentTarget.closest(".cgpc");
-            if (onJump) {
-              onJump(target, root);
-              return;
-            }
-            const button = root?.querySelector<HTMLButtonElement>(
-              `button[data-step="${target}"]`,
-            );
-            button?.focus();
-            button?.scrollIntoView({ block: "center" });
-          }}
-        >
-          {action}
-        </button>
-      )}
     </section>
   );
 }

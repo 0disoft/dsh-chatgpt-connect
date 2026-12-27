@@ -1,5 +1,11 @@
 import { reviewStatus } from "../plugin/advisor-live.ts";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { LiveReview } from "../plugin/advisor-live.ts";
 import { settingsFetch } from "./requests.ts";
 import { useLanguage, type HostLocale } from "./useLanguage.ts";
@@ -73,6 +79,8 @@ export function AdvisorDock(props: Props) {
 }
 
 function LiveDock({ sessionId, host, useSession }: Props) {
+  const feedbackId = useId();
+  const feedbackToggle = useRef<HTMLButtonElement>(null);
   const dismissalKey = visibilityKey + "." + sessionId;
   const [dismissed, dismiss] = useState(() => {
     try {
@@ -153,6 +161,8 @@ function LiveDock({ sessionId, host, useSession }: Props) {
             <button
               type="button"
               className="cg-feedback-toggle"
+              ref={feedbackToggle}
+              aria-controls={expanded ? feedbackId : undefined}
               aria-expanded={expanded}
               onClick={() =>
                 setDisplay({ turn: review.turn, expanded: !expanded })
@@ -208,7 +218,21 @@ function LiveDock({ sessionId, host, useSession }: Props) {
           </small>
         )}
         {expanded && !!review.feedback.length && (
-          <div className="cg-feedback" data-compare={compare} key={review.turn}>
+          <div
+            className="cg-feedback"
+            data-compare={compare}
+            key={review.turn}
+            id={feedbackId}
+            role="region"
+            aria-label={t("live.feedback")}
+            tabIndex={0}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              event.stopPropagation();
+              setDisplay({ turn: review.turn, expanded: false });
+              feedbackToggle.current?.focus();
+            }}
+          >
             {review.feedback.map(({ model, text, stage }, index) => (
               <article key={index}>
                 {(review.feedback.length > 1 ||

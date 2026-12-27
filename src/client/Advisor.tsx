@@ -1,3 +1,4 @@
+import { SectionLinks } from "./SectionLinks.tsx";
 import { useExternalAdvisors } from "./useExternalAdvisors.ts";
 import { DockPreference } from "./AdvisorDock.tsx";
 import { useEffect, useState, type ReactNode } from "react";
@@ -138,7 +139,7 @@ export function AdvisorSection({
   };
   return (
     <section className="cg-section">
-      <label className="cg-row">
+      <div className="cg-row cg-review-choice">
         <h3>{t("advisor.title")}</h3>
         <select
           aria-label={t("advisor.title")}
@@ -157,7 +158,7 @@ export function AdvisorSection({
             externalGroups={externalGroups}
           />
         </select>
-      </label>
+      </div>
       {state.advisor && state.advisorReport?.policy.secondary && (
         <p className="cg-muted cg-dual-summary">
           <b>{t("advisor.dualBadge")}</b>:{" "}
@@ -243,6 +244,11 @@ export function AdvisorLimits({
   );
   return (
     <section className="cg-tune cg-advisor">
+      <SectionLinks label={t("advisor.title")} links={[
+        !!model && [".cg-review-budget",t("advisor.limits")],
+        [".cg-review-stats",t("advisor.stats")],
+        !!report.history?.recent.length && [".cg-history",t("history.title")]
+      ]}/>
       {!model && budgetHeading}
       {model && (
         <ReviewForm key={JSON.stringify([state.accountId, model])}
@@ -718,7 +724,7 @@ function ReviewForm({
           )}
         </div>
       )}
-      <div className="cg-review-budget">
+      <div className="cg-review-budget" aria-label={t("advisor.limits")} role="group">
         {budgetHeading}
         <div className="cg-review-fields">
           <label>
@@ -764,38 +770,40 @@ function ReviewForm({
           </p>
         )}
         <p className="cg-muted">{t("advisor.daily")}</p>
-        <label className="cg-inline-label cg-plan-length">
-          {t("preview.length")}
-          <input type="text" size={5} inputMode="numeric" maxLength={4}
-            disabled={disabled} value={length}
-            aria-invalid={!!length && !planLength}
-            onChange={event => {
-              event.stopPropagation();
-              setLength(event.currentTarget.value);
-            }} />
-        </label>
-        <div className="cg-review-preview" role="status">
-          <div className="cg-remaining">
-            <strong>{t("preview.remaining")}</strong>
-            <span>{t("usage.requests")} <b>{amount(preview.remainingCalls)}</b></span>
-            <span>{t("statistics.tokens")} <b>{amount(preview.remainingTokens)}</b></span>
+        <div className="cg-estimate">
+          <label className="cg-inline-label cg-plan-length">
+            {t("preview.length")}
+            <input type="text" size={5} inputMode="numeric" maxLength={4}
+              disabled={disabled} value={length}
+              aria-invalid={!!length && !planLength}
+              onChange={event => {
+                event.stopPropagation();
+                setLength(event.currentTarget.value);
+              }} />
+          </label>
+          <div className="cg-review-preview" role="status">
+            <div className="cg-remaining">
+              <strong>{t("preview.remaining")}</strong>
+              <span>{t("usage.requests")} <b>{amount(preview.remainingCalls)}</b></span>
+              <span>{t("statistics.tokens")} <b>{amount(preview.remainingTokens)}</b></span>
+            </div>
+            {single && <p>{t("preview.single")}
+              {single.estimate !== undefined && <> · {t("preview.estimate", single.estimate)}</>}
+              {single.blocked && <> · {t("preview.blocked")}</>}
+            </p>}
+            <p>{t(secondaryModel ? "preview.dual" : "preview.single")}
+              {preview.estimate !== undefined && <> · {t("preview.estimate", preview.estimate)}</>}
+              {preview.blocked && <span className="cg-alert"> · {t("preview.blocked")}</span>}
+            </p>
+            {report.today.pending > 0 && <p>{t("preview.reserved", report.budgetWindow?.reserved ?? 0)}</p>}
+            {preview.second && <p>{t("preview.primaryOnly")}</p>}
+            <p className="cg-secondary">
+              {t("advisor.failure")} · {t(active.continueOnFailure ? "advisor.solo" : "advisor.block")}
+            </p>
           </div>
-          {single && <p>{t("preview.single")}
-            {single.estimate !== undefined && <> · {t("preview.estimate", single.estimate)}</>}
-            {single.blocked && <> · {t("preview.blocked")}</>}
-          </p>}
-          <p>{t(secondaryModel ? "preview.dual" : "preview.single")}
-            {preview.estimate !== undefined && <> · {t("preview.estimate", preview.estimate)}</>}
-            {preview.blocked && <span className="cg-alert"> · {t("preview.blocked")}</span>}
-          </p>
-          {report.today.pending > 0 && <p>{t("preview.reserved", report.budgetWindow?.reserved ?? 0)}</p>}
-          {preview.second && <p>{t("preview.primaryOnly")}</p>}
-          <p className="cg-secondary">
-            {t("advisor.failure")} · {t(active.continueOnFailure ? "advisor.solo" : "advisor.block")}
-          </p>
         </div>
       </div>
-      <div className="cg-review-save">
+      <div className="cg-review-save" role="group" aria-label={t("advisor.failure")}>
         <label>
           {t("advisor.failure")}
           <select

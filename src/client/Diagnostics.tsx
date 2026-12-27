@@ -69,7 +69,7 @@ export function Diagnostics({
     }
   }
   return (
-    <div className="cg-section">
+    <div className="cg-section cg-diagnostics">
       <div className="cg-row">
         <h3>{t("diagnostics.title")}</h3>
         <button

@@ -196,6 +196,11 @@ try {
   await click("Account menu");
   await page.getByText("Settings", { exact: true }).first().click();
   await page.getByText("ChatGPT", { exact: true }).first().click();
+  const settingsTabs = page.locator('.cg-tabs [role="tab"]');
+  await settingsTabs.first().press("ArrowRight");
+  await settingsTabs.nth(1).and(page.locator('[aria-selected="true"]:focus')).waitFor();
+  await settingsTabs.nth(1).press("Home");
+  await settingsTabs.first().and(page.locator('[aria-selected="true"]:focus')).waitFor();
   await visible("연결 안 됨");
   await visible("work");
   const guide = page.locator(".cg-steps");
@@ -599,21 +604,23 @@ try {
   await confirmModal(false);
   assert.equal(preferences(dir).advisor("work"), undefined);
   await openTab(1);
-  const row = page.locator(".cg-list > div").first();
-  await row.getByText(/Images/).waitFor();
+  const row = page.locator(".cg-inspector");
+  const models = page.locator(".cg-list .cg-model");
+  await models.filter({ hasText: "GPT-6.3 Sol" }).click();
+  await row.locator(".cg-model-spec").getByText(/Images/).waitFor();
   assert.equal(await row.locator("summary").count(), 0);
   assert.ok(await row.locator(".cg-model-spec").isVisible());
   assert.ok(await row.locator(".cg-probe-line").isVisible());
   assert.equal(await page.locator(".cg-list form").count(), 0);
-  const editModel = row.getByRole("button", { name: "Model settings" });
-  await editModel.click();
-  assert.equal(await editModel.getAttribute("aria-expanded"), "true");
+  assert.equal(await row.locator("form").count(), 1);
   await row.getByLabel("Context limit").fill("64000");
-  assert.equal(await page.locator(".cg-list form").count(), 1);
-  await editModel.click();
-  assert.ok(await row.locator("form").isHidden());
-  await editModel.click();
+  await models.filter({ hasText: /Terra/i }).click();
+  assert.equal(await row.locator("form:visible").count(), 1);
+  assert.equal(await row.locator(".cg-config[hidden] form").count(), 1);
+  await models.filter({ hasText: "GPT-6.3 Sol" }).click();
   assert.equal(await row.getByLabel("Context limit").inputValue(), "64000");
+  await row.getByRole("button", { name: "Save preset" }).click();
+  assert.equal(await row.locator("[aria-expanded=true]").count(), 1);
   await row.getByLabel("Reasoning effort").selectOption("low");
   await row.getByLabel("Preset name").fill("분석");
   await row.getByLabel("Description or purpose").fill("Review settings");
@@ -622,7 +629,7 @@ try {
     .getByRole("combobox", { name: "Priority", exact: true })
     .selectOption("success");
   await row.getByRole("button", { name: "Save preset" }).click();
-  await page.getByText(/Task presets/).waitFor();
+  await page.getByRole("heading", { name: /Task presets/ }).waitFor();
   await visible("분석");
   await visible("Review settings");
   await click("Edit preset");
@@ -962,7 +969,9 @@ try {
   await usage.getByText("Avg first event", { exact: true }).waitFor();
   await usage.getByText("Avg first text", { exact: true }).waitFor();
   await usage.getByText("Avg after first text", { exact: true }).waitFor();
-  await visible("Compare models");
+  await page.getByRole("button", {name: "Compare models", exact: true}).click();
+  await page.locator(".cg-usage-comparison:focus").waitFor();
+  await usage.getByRole("heading", {name:"Compare models",exact:true}).waitFor();
   assert.ok(detailReads > 0);
   await usage
     .locator(".cg-latency")

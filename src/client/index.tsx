@@ -7,7 +7,7 @@ import { Setup } from "./Setup.tsx";
 import { Usage } from "./Usage.tsx";
 import { labels as budgetLabels } from "./Statistics.tsx";
 import { Accounts } from "./Accounts.tsx";
-import { useState, type ComponentType } from "react";
+import { useId, useState, type ComponentType } from "react";
 import { useConnection, type HostLocale } from "./useConnection.ts";
 import { Account } from "./Account.tsx";
 import { Models } from "./Models.tsx";
@@ -70,6 +70,7 @@ function Panel({
   host?: HostLocale;
 }) {
   useStylesheet("panel", css);
+  const base = useId();
   const [tab, setTab] = useState<Tab>("account");
   const connection = useConnection(compact, host, tab === "usage");
   const {
@@ -119,31 +120,15 @@ function Panel({
           <small className="cg-version">v{manifest.version}</small>
         </div>
         {compact ? (
-          <div className="cg-actions cg-compact-summary">
-            {state && (
-              <small className="cg-muted">
-                {active
-                  ? [
-                      state.prefs?.alias || state.accountId,
-                      `★ ${state.prefs?.favorites.length ?? 0}`,
-                      state.advisor
-                        ? `${t("advisor.title")}: ${state.advisor}`
-                        : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")
-                  : t("account.disconnected")}
-              </small>
-            )}
-            <button
-              className="cg-link"
-              disabled={disabled}
-              aria-expanded={expanded}
-              onClick={() => expand(!expanded)}
-            >
-              {expanded ? t("ui.collapse") : t("ui.manage")}
-            </button>
-          </div>
+          <button
+            className="cg-link"
+            disabled={disabled}
+            aria-expanded={expanded}
+            aria-controls={expanded ? base : undefined}
+            onClick={() => expand(!expanded)}
+          >
+            {expanded ? t("ui.collapse") : t("ui.manage")}
+          </button>
         ) : (
           <select
             className="cg-locale"
@@ -168,12 +153,31 @@ function Panel({
           </select>
         )}
       </div>
+      {compact && state && (
+        <div className="cg-compact-summary">
+          {active ? (
+            <>
+              <strong>{state.prefs?.alias || state.accountId}</strong>
+              <span>
+                {t("transfer.favorites")} {favCount}
+              </span>
+              {state.advisor && (
+                <span>
+                  {t("advisor.title")} · {state.advisor}
+                </span>
+              )}
+            </>
+          ) : (
+            <span>{t("account.disconnected")}</span>
+          )}
+        </div>
+      )}
       {expanded && compact && (
-        <>
+        <div id={base} className="cg-compact-body">
           <Account {...connection} />
           <Accounts key={state?.accountId} {...connection} />
           <Feedback {...connection} />
-        </>
+        </div>
       )}
       {expanded && !compact && (
         <>
@@ -183,6 +187,25 @@ function Panel({
                 key={id}
                 type="button"
                 role="tab"
+                id={base + id}
+                tabIndex={tab === id ? 0 : -1}
+                aria-controls={tab === id ? base : undefined}
+                onKeyDown={(event) => {
+                  const index = tabs.findIndex(([key]) => key === id);
+                  const next = {
+                    Home: 0,
+                    End: tabs.length - 1,
+                    ArrowLeft: (index + tabs.length - 1) % tabs.length,
+                    ArrowRight: (index + 1) % tabs.length,
+                  }[event.key];
+                  if (typeof next !== "number") return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setTab(tabs[next][0]);
+                  event.currentTarget.parentElement
+                    ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+                    [next]?.focus();
+                }}
                 aria-selected={tab === id}
                 onClick={() => setTab(id)}
               >
@@ -223,45 +246,49 @@ function Panel({
               {usage.alerts.map((k) => budgetLabels(t)[k]).join(", ")}
             </p>
           )}
-          {tab === "account" && (
-            <div role="tabpanel" className="cg-tabpanel">
-              <Account {...connection} />
-              <Setup {...connection} onJump={jumpToStep} />
-              <Accounts key={state?.accountId} {...connection} />
-              {active && state?.accountId && (
-                <Transfer
-                  key={"transfer:" + state.accountId}
-                  account={state.accountId}
-                  {...connection}
-                />
-              )}
-            </div>
-          )}
-          {tab === "models" && (
-            <div role="tabpanel" className="cg-tabpanel">
+          <div
+            role="tabpanel"
+            id={base}
+            aria-labelledby={base + tab}
+            tabIndex={0}
+            className="cg-tabpanel"
+          >
+            {tab === "account" && (
+              <>
+                <Account {...connection} />
+                <Setup {...connection} onJump={jumpToStep} />
+                <Accounts key={state?.accountId} {...connection} />
+                {active && state?.accountId && (
+                  <Transfer
+                    key={"transfer:" + state.accountId}
+                    account={state.accountId}
+                    {...connection}
+                  />
+                )}
+              </>
+            )}
+            {tab === "models" && (
               <Models key={"models:" + state?.accountId} {...connection} />
-            </div>
-          )}
-          {tab === "advisor" && (
-            <div role="tabpanel" className="cg-tabpanel">
+            )}
+            {tab === "advisor" && (
               <AdvisorSection
                 {...connection}
                 onOpenModels={() => setTab("models")}
               />
-            </div>
-          )}
-          {tab === "usage" && (
-            <div role="tabpanel" className="cg-tabpanel">
-              {active && state?.accountId && (
-                <Usage
-                  key={"usage:" + state.accountId}
-                  account={state.accountId}
-                  {...connection}
-                />
-              )}
-              <Diagnostics {...connection} />
-            </div>
-          )}
+            )}
+            {tab === "usage" && (
+              <>
+                {active && state?.accountId && (
+                  <Usage
+                    key={"usage:" + state.accountId}
+                    account={state.accountId}
+                    {...connection}
+                  />
+                )}
+                <Diagnostics {...connection} />
+              </>
+            )}
+          </div>
         </>
       )}
       {connection.confirmDialog}

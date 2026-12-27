@@ -1,3 +1,4 @@
+import { SectionLinks } from "./SectionLinks.tsx";
 import {
   defaultUsageDays,
   usagePeriods,
@@ -119,6 +120,15 @@ export function Usage({
             {t("usage.warning")} · {labels(t)[p.key]} {p.percent}%
           </p>
         ))}
+      <SectionLinks
+        label={t("ui.tabUsage")}
+        links={[
+          !!data?.detail && [".cg-usage .cg-tune", t("statistics.limits")],
+          !!data?.detail &&
+            !!v?.requests && [".cg-usage-comparison", t("statistics.compare")],
+          [".cg-diagnostics", t("diagnostics.title")],
+        ]}
+      />
       <section className="cg-usage">
         <div className="cg-row cg-usage-heading">
           <h3>{t("usage.title")}</h3>
@@ -309,6 +319,20 @@ export function Usage({
                 </>
               );
             })()}
+            {v.requests > 0 && days > 1 && (
+              <section>
+                <h3>{t("usage.daily")}</h3>
+                <div className="cg-days">
+                  {data.daily.map((d) => (
+                    <div key={d.day}>
+                      <span>{d.day.slice(5)}</span>
+                      <progress max={max} value={d.total} aria-label={d.day} />
+                      <span>{format(d.total)}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
             <Limits
               t={t}
               data={data}
@@ -317,24 +341,6 @@ export function Usage({
             />
             {v.requests > 0 && (
               <>
-                {days > 1 && (
-                  <section>
-                    <h3>{t("usage.daily")}</h3>
-                    <div className="cg-days">
-                      {data.daily.map((d) => (
-                        <div key={d.day}>
-                          <span>{d.day.slice(5)}</span>
-                          <progress
-                            max={max}
-                            value={d.total}
-                            aria-label={d.day}
-                          />
-                          <span>{format(d.total)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
                 <WorkloadBreakdown t={t} data={data} />
                 <section className="cg-usage-comparison">
                   <Comparison data={data} t={t} />

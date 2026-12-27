@@ -25,7 +25,13 @@ export function AdvisorMenu(props: Props) {
   const child = props.useSession((s) => s.subagent != null);
   const selection = props.useProjection("modelSelection");
   if (child) return null;
-  return <Menu {...props} provider={selection?.next?.provider} model={selection?.next?.model} />;
+  return (
+    <Menu
+      {...props}
+      provider={selection?.next?.provider}
+      model={selection?.next?.model}
+    />
+  );
 }
 
 function Menu({
@@ -39,13 +45,17 @@ function Menu({
   const { t } = useLanguage(host);
   const [view, setView] = useState<View>();
   const [error, setError] = useState<string>();
+  const [query, setQuery] = useState("");
+  const toggle = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<string>();
   const mounted = useRef(true);
   const refreshSeq = useRef(0);
   const errorRef = useRef<string | undefined>(undefined);
-  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const retryDelay = useRef(2000);
   const retryController = useRef<AbortController | undefined>(undefined);
   const activeRefresh = useRef<AbortController | undefined>(undefined);
@@ -92,7 +102,8 @@ function Menu({
           }, delay);
         }
       } finally {
-        if (activeRefresh.current === request) activeRefresh.current = undefined;
+        if (activeRefresh.current === request)
+          activeRefresh.current = undefined;
       }
     },
     [t],
@@ -149,16 +160,40 @@ function Menu({
   }, [view?.events, view?.accountId, refresh]);
 
   const favorites = new Set(view?.prefs?.favorites);
-  const chatgptChoices = (view?.models.filter((m) => favorites.has(m.id)) ?? []).map(
-    (m) => ({ id: m.id, name: m.name, providerName: undefined as string | undefined }),
-  );
+  const chatgptChoices = (
+    view?.models.filter((m) => favorites.has(m.id)) ?? []
+  ).map((m) => ({
+    id: m.id,
+    name: m.name,
+    label: m.name,
+    providerName: undefined,
+  }));
   const external = useExternalAdvisors(view, open);
   const externalChoices = (external ?? []).map((m) => ({
     id: m.key,
+    label: m.name,
     name: `${m.name} · ${m.providerName}`,
-    providerName: m.providerName as string | undefined,
+    providerName: m.providerName,
   }));
   const choices = [...chatgptChoices, ...externalChoices];
+  const searchable = choices.length > 6;
+  const needle = searchable ? query.trim().toLowerCase() : "";
+  const groups = new Map<string, typeof choices>();
+  if (open && !pendingConfirm) {
+    for (const choice of choices) {
+      const group = choice.providerName ?? "ChatGPT Connect";
+      if (
+        needle &&
+        ![group, choice.label, choice.id].some((value) =>
+          value.toLowerCase().includes(needle),
+        )
+      )
+        continue;
+      const entries = groups.get(group);
+      if (entries) entries.push(choice);
+      else groups.set(group, [choice]);
+    }
+  }
   const current = view?.advisor;
   const reviewer = choices.find((m) => m.id === current);
   const unresolved = current?.includes("::") && external === undefined;
@@ -169,7 +204,11 @@ function Menu({
   const trigger = view?.advisorReport?.policy.trigger ?? "always";
   const allowAllMain = !!view?.advisorReport?.policy.allMainProviders;
   const { route, hint } = menuRoute(
-    { provider, model }, allowAllMain, current, !!reviewer || !!unresolved, !!view?.advisorReconnect,
+    { provider, model },
+    allowAllMain,
+    current,
+    !!reviewer || !!unresolved,
+    !!view?.advisorReconnect,
   );
   const problem =
     error || (view?.error && t(hints[publicCode(Error(view.error))]));
@@ -183,16 +222,22 @@ function Menu({
     problem ||
     (!view || saving
       ? t("usage.loading")
-      : hint ? t(hint)
-      : open && !external ? t("usage.loading")
-      : open && !choices.length && !current
-        ? t("advisor.setupMenu")
-        : current && provider
-            ? provider + " / " + model + " · " + t("advisor.sharedMenu") +
-              " · " +
-              t(`advisor.${trigger}`) +
-              (secondaryKey ? " · " + t("advisor.dualBadge") : "")
-            : t("advisor.chooseMenu"));
+      : hint
+        ? t(hint)
+        : open && !external
+          ? t("usage.loading")
+          : open && !choices.length && !current
+            ? t("advisor.setupMenu")
+            : current && provider
+              ? provider +
+                " / " +
+                model +
+                " · " +
+                t("advisor.sharedMenu") +
+                " · " +
+                t(`advisor.${trigger}`) +
+                (secondaryKey ? " · " + t("advisor.dualBadge") : "")
+              : t("advisor.chooseMenu"));
   const confirmChoice = choices.find((m) => m.id === pendingConfirm);
 
   async function commit(model: string) {
@@ -239,26 +284,72 @@ function Menu({
   }
 
   return (
-    <div className="cg-advisor-menu" lang={t.locale}>
+    <div
+      className="cg-advisor-menu"
+      lang={t.locale}
+      onKeyDown={(event) => {
+        if (
+          open &&
+          !pendingConfirm &&
+          (event.key === "ArrowDown" || event.key === "ArrowUp")
+        ) {
+          const options = Array.from(
+            event.currentTarget.querySelectorAll<HTMLButtonElement>(
+              '[role="menuitemradio"]:enabled',
+            ),
+          );
+          if (!options.length) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const currentIndex = options.findIndex(
+            (item) => item === event.target,
+          );
+          const next =
+            event.key === "ArrowDown"
+              ? currentIndex + 1
+              : currentIndex < 0
+                ? -1
+                : currentIndex - 1;
+          options[(next + options.length) % options.length].focus();
+        }
+        if (open && event.key === "Escape") {
+          event.stopPropagation();
+          event.preventDefault();
+          if (pendingConfirm) setPendingConfirm(undefined);
+          else if (needle) setQuery("");
+          else setOpen(false);
+          toggle.current?.focus();
+        }
+      }}
+    >
       <button
         type="button"
         role="menuitem"
-        disabled={locked || saving || !view?.accountId || view.pending || !!problem}
+        ref={toggle}
+        disabled={
+          locked || saving || !view?.accountId || view.pending || !!problem
+        }
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setQuery("");
+          setPendingConfirm(undefined);
+          setOpen(!open);
+        }}
       >
         <span>{t("advisor.title")}</span>
         <span
           className="cg-advisor-value"
-          data-on={route === "eligible" && !hint && !!reviewer && !problem && !saving}
+          data-on={
+            route === "eligible" && !hint && !!reviewer && !problem && !saving
+          }
         >
           {view &&
             !problem &&
             (current
-              ? (reviewer?.name ?? (unresolved ? current : t("account.unavailable"))) +
+              ? (reviewer?.name ??
+                  (unresolved ? current : t("account.unavailable"))) +
                 (secondaryKey
-                  ? " + " +
-                    (secondaryReviewer?.name ?? secondaryKey)
+                  ? " + " + (secondaryReviewer?.name ?? secondaryKey)
                   : "")
               : t("advisor.off"))}
         </span>
@@ -267,7 +358,12 @@ function Menu({
         {summary}
       </div>
       {open && pendingConfirm && (
-        <div className="cg-advisor-confirm" role="alertdialog">
+        <div
+          className="cg-advisor-confirm"
+          role="alertdialog"
+          aria-label={t("advisor.title")}
+        >
+          <strong>{confirmChoice?.name ?? pendingConfirm}</strong>
           <p>
             {confirmChoice?.providerName
               ? t("advisor.confirmExternal", confirmChoice.providerName)
@@ -277,7 +373,11 @@ function Menu({
             <button
               type="button"
               disabled={disabled}
-              onClick={() => setPendingConfirm(undefined)}
+              autoFocus
+              onClick={() => {
+                setPendingConfirm(undefined);
+                toggle.current?.focus();
+              }}
             >
               {t("profiles.cancel")}
             </button>
@@ -293,25 +393,54 @@ function Menu({
         </div>
       )}
       {open && !pendingConfirm && (
-        <div className="cg-advisor-choices">
-          {[{ id: "", name: t("advisor.off") }, ...choices].map(
-            ({ id, name }) => (
-              <button
-                key={id}
-                type="button"
-                role="menuitemradio"
-                disabled={disabled}
-                aria-checked={id === (current ?? "")}
-                onClick={() => select(id)}
-              >
-                <span>{name}</span>
-                <span aria-hidden="true">
-                  {id === (current ?? "") ? "✓" : ""}
-                </span>
-              </button>
-            ),
+        <>
+          {searchable && (
+            <input
+              type="search"
+              aria-label={t("models.search")}
+              placeholder={t("models.search")}
+              value={query}
+              onChange={(e) => setQuery(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key.length === 1 || e.key === "Enter")
+                  e.stopPropagation();
+              }}
+            />
           )}
-        </div>
+          <div
+            className="cg-advisor-choices"
+            role="menu"
+            aria-label={t("advisor.title")}
+          >
+            <button
+              type="button"
+              role="menuitemradio"
+              disabled={disabled}
+              aria-checked={!current}
+              onClick={() => select("")}
+            >
+              {t("advisor.off")}
+            </button>
+            {Array.from(groups, ([group, items]) => (
+              <div key={group} role="group" aria-label={group}>
+                <strong>{group}</strong>
+                {items.map(({ id, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="menuitemradio"
+                    disabled={disabled}
+                    aria-checked={id === current}
+                    onClick={() => select(id)}
+                  >
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+          {needle && !groups.size && <p role="status">{t("models.noMatch")}</p>}
+        </>
       )}
     </div>
   );

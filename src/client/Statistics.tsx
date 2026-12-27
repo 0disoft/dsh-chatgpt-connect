@@ -109,8 +109,7 @@ function LimitsForm({
         e.preventDefault();
         const form = new FormData(e.currentTarget);
         const next: Budget = {};
-        for (const k of fields)
-          if (form.get(k)) next[k] = Number(form.get(k));
+        for (const k of fields) if (form.get(k)) next[k] = Number(form.get(k));
         if (await save(next)) {
           setDirty(false);
           setLockedKey(JSON.stringify(next));
@@ -178,9 +177,7 @@ function Downloads({
                     null,
                     2,
                   ),
-              kind === "CSV"
-                ? "text/csv;charset=utf-8"
-                : "application/json",
+              kind === "CSV" ? "text/csv;charset=utf-8" : "application/json",
             );
           }}
         >
@@ -266,6 +263,59 @@ export function Comparison({ data, t }: { data: UsageReport; t: T }) {
           <option value="p95">{t("statistics.highLatency")}</option>
         </select>
       </div>
+      {models.length > 1 && (
+        <div
+          className="cg-pair-scroll cg-ledger"
+          tabIndex={0}
+          role="region"
+          aria-label={t("statistics.compare")}
+        >
+          <table>
+            <thead>
+              <tr>
+                {[
+                  t("ui.tabModels"),
+                  t("statistics.requests"),
+                  t("statistics.tokens"),
+                  t("statistics.success"),
+                  t("statistics.firstText"),
+                ].map((label) => (
+                  <th scope="col" key={label}>
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {models.map((m, i) => (
+                <tr key={m.model}>
+                  <th scope="row">
+                    <button
+                      className="cg-link"
+                      type="button"
+                      onClick={(event) => {
+                        const target = event.currentTarget
+                          .closest(".cg-usage-comparison")
+                          ?.querySelectorAll<HTMLElement>(".cg-model-detail")[
+                          i
+                        ];
+                        target?.focus({ preventScroll: true });
+                        target?.scrollIntoView({ block: "start" });
+                      }}
+                    >
+                      {m.model}
+                    </button>
+                  </th>
+                  <td>{m.requests.toLocaleString(t.locale)}</td>
+                  <td>{m.total.toLocaleString(t.locale)}</td>
+                  <td>{pct(m.successPct)}</td>
+                  <td>{m.textSamples >= 3 ? m.textMs + " ms" : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {data.previous ? (
         <div className="cg-compare">
           <small>
@@ -281,7 +331,7 @@ export function Comparison({ data, t }: { data: UsageReport; t: T }) {
       <Distribution value={data.latency} t={t} />
       <p className="cg-muted">{t("statistics.avgFirstText")}</p>
       {models.map((m) => (
-        <div key={m.model} className="cg-compare">
+        <div key={m.model} className="cg-compare cg-model-detail" tabIndex={-1}>
           <div className="cg-row">
             <strong>{m.model}</strong>
             <b>

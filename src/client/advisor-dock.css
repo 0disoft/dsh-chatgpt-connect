@@ -10,7 +10,7 @@
   font-size: 13px;
   line-height: 1.6;
   padding: 6px 10px 6px 14px;
-  border-radius: 10px;
+  container: review / inline-size;
   background: color-mix(in srgb, currentColor 4.5%, transparent);
   overflow-wrap: anywhere;
 }
@@ -60,8 +60,9 @@
 }
 .cg-review-dock article header {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   margin-bottom: 6px;
   font-size: 12px;
   font-weight: 600;
@@ -113,7 +114,7 @@
   border: 0;
   border-radius: 6px;
   font: inherit;
-  min-height: 26px;
+  min-height: 30px;
 }
 .cg-review-dock .cg-feedback-toggle {
   display: flex;
@@ -124,8 +125,7 @@
 }
 .cg-review-dock .cg-dock-actions button {
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 30px;
   padding: 0;
   font-size: 18px;
   line-height: 1;
@@ -133,12 +133,9 @@
 .cg-review-dock button:hover {
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
-.cg-review-dock button:focus-visible {
+.cg-review-dock :is(button, .cg-feedback, input):focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 1px;
-}
-.cg-review-dock {
-  container: review / inline-size;
 }
 .cg-review-dock .cg-review-scope {
   display: block;
@@ -146,7 +143,7 @@
   font-size: 12px;
   color: color-mix(in srgb, currentColor 78%, transparent);
 }
-@container review (min-width: 750px) {
+@container review (min-width: 640px) {
   .cg-review-dock .cg-feedback[data-compare="true"] {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -155,5 +152,40 @@
   .cg-review-dock .cg-feedback[data-compare="true"] article {
     padding: 10px 0;
     margin: 0;
+  }
+}
+
+.cg-review-dock .cg-feedback {
+  padding: 2px 6px 4px;
+}
+.cg-review-dock .cg-feedback article header span {
+  font-size: 13px;
+  color: inherit;
+}
+.cg-review-dock .cg-feedback article header {
+  color: color-mix(in srgb, currentColor 79%, transparent);
+}
+.cg-review-dock .cg-feedback article:only-child {
+  padding-block: 4px;
+}
+@container review (max-width: 490px) {
+  .cg-review-dock .cg-dock-header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 4px;
+  }
+  .cg-review-dock [role="status"] {
+    grid-column: 1/-1;
+  }
+  .cg-review-dock .cg-feedback-toggle {
+    justify-self: start;
+    padding-inline: 2px;
+  }
+  .cg-review-dock .cg-dock-actions {
+    grid-column: 2;
+  }
+  .cg-review-dock label {
+    word-break: keep-all;
+    max-width: 14ch;
   }
 }

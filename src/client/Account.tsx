@@ -22,8 +22,16 @@ export function Account({
           ? t("account.unavailable")
           : t("account.checking");
   return (
-    <div className="cg-section">
-      <div className="cg-row">
+    <div className="cg-section cg-identity">
+      <div className="cg-row cg-identity-heading">
+        {active && state && (
+          <div className="cg-account">
+            {state.prefs?.alias || state.account || t("account.title")}
+            {state.prefs?.alias && state.account && (
+              <small className="cg-muted"> · {state.account}</small>
+            )}
+          </div>
+        )}
         <span
           className="cg-status"
           data-tone={pending ? "waiting" : active ? "on" : "off"}
@@ -31,11 +39,6 @@ export function Account({
           <i />
           {status}
         </span>
-        {state?.accountId && (
-          <span className="cg-muted cg-account-id">
-            {t("account.id")} · <b>{state.accountId}</b>
-          </span>
-        )}
         <button
           className="cg-link"
           disabled={disabled}
@@ -44,14 +47,13 @@ export function Account({
           {t("account.refresh")}
         </button>
       </div>
+      {state?.accountId && (
+        <span className="cg-muted cg-account-id">
+          {t("account.id")} · <b>{state.accountId}</b>
+        </span>
+      )}
       {active && state ? (
         <div className="cg-account-block">
-          <div className="cg-account">
-            {state.prefs?.alias || state.account || t("account.title")}
-            {state.prefs?.alias && state.account && (
-              <small className="cg-muted"> · {state.account}</small>
-            )}
-          </div>
           <div className="cg-secondary">
             {state.business ? "ChatGPT Business" : t("account.planGranted")} ·{" "}
             {t("account.autoRefresh")}
@@ -108,7 +110,7 @@ export function Account({
           </div>
         </section>
       )}
-      <div className="cg-actions">
+      <div className="cg-actions cg-identity-actions">
         {pending ? (
           <button onClick={() => run("cancel")} disabled={disabled}>
             {t("account.cancelSignIn")}
@@ -135,7 +137,7 @@ export function Account({
         {(active || state?.registered) && !pending && (
           <button
             disabled={disabled}
-            className="cg-link"
+            className="cg-link cg-forget"
             onClick={async () => {
               if (await ask(removalWarning(t, state?.accountId ?? "")))
                 void run("forget");
