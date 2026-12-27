@@ -11,7 +11,7 @@ export async function* decode(res, signal, offered, onEvent) {
         invalid();
     signal?.throwIfAborted();
     // Feed one network chunk at a time. Drain its events before reading again.
-    const decoder = new TextDecoder();
+    const decoder = new TextDecoder("utf-8", { fatal: true });
     const frames = [];
     const parser = createParser({
         maxBufferSize: 16 * 1024 * 1024,

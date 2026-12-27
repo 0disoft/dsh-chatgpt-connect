@@ -221,3 +221,29 @@ test("orphan, missing and duplicate results rejected", () => {
       code: "INVALID_REQUEST",
     });
 });
+
+test("invalid UTF-8 cannot silently change a tool path into a replacement character", async () => {
+  const file = { ...call(0), arguments: JSON.stringify({ file_path: "a\uFFFDb" }) };
+  const bytes = Buffer.from("data: " + JSON.stringify(finish(file)) + "\n\n");
+  const offset = bytes.indexOf("\uFFFD");
+  assert.ok(offset > 0);
+  const response = () => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes.subarray(0, offset + 1));
+      controller.enqueue(bytes.subarray(offset + 1));
+      controller.close();
+    },
+  }));
+  const valid = await Array.fromAsync(decode(response(), undefined, [tool]));
+  const end = valid.find((chunk) => chunk.type === "block-end");
+  assert.ok(end?.block.type === "tool-call");
+  assert.equal(end.block.arguments, file.arguments);
+
+  bytes[offset + 1] = 0xff;
+  const chunks: StreamChunk[] = [];
+  await assert.rejects(async () => {
+    for await (const chunk of decode(response(), undefined, [tool]))
+      chunks.push(chunk);
+  }, { code: "MALFORMED_RESPONSE" });
+  assert.ok(!chunks.some((c) => c.type === "block-end" || c.type === "finish"));
+});
