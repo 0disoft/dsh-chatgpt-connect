@@ -161,7 +161,7 @@ export async function* decode(res, signal, offered, onEvent) {
                     yield* tools.fragment(event.output_index, event.item_id, event.delta);
                     break;
                 case "response.function_call_arguments.done":
-                    yield* tools.fragment(event.output_index, event.item_id, event.arguments, true);
+                    yield* tools.fragment(event.output_index, event.item_id, event.arguments, true, event.name);
                     break;
                 case "response.output_text.delta": {
                     const block = text.get(key);

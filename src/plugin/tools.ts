@@ -155,9 +155,11 @@ export class ToolStream {
     itemId: string | undefined,
     value: string,
     final = false,
+    name?: string,
   ): Generator<StreamChunk> {
     const c = this.match(output, itemId);
     if (
+      (name !== undefined && name !== c.block.name) ||
       typeof value !== "string" ||
       (c.sealed && (!final || value !== c.block.arguments))
     )

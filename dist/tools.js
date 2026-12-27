@@ -126,9 +126,10 @@ export class ToolStream {
             argumentsDelta: item.arguments,
         };
     }
-    *fragment(output, itemId, value, final = false) {
+    *fragment(output, itemId, value, final = false, name) {
         const c = this.match(output, itemId);
-        if (typeof value !== "string" ||
+        if ((name !== undefined && name !== c.block.name) ||
+            typeof value !== "string" ||
             (c.sealed && (!final || value !== c.block.arguments)))
             invalid();
         if (c.sealed)

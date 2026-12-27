@@ -185,6 +185,7 @@ export async function* decode(
             event.item_id,
             event.arguments,
             true,
+            event.name,
           );
           break;
         case "response.output_text.delta": {

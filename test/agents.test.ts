@@ -112,7 +112,26 @@ test("a late item ID can be repeated through completion", async () => {
   );
   assert.equal(chunks.at(-1)?.type, "finish");
 });
+const argumentsDone = (name: string) => ({
+  type: "response.function_call_arguments.done",
+  output_index: 0,
+  item_id: call(0).id,
+  name,
+  arguments: call(0).arguments,
+});
+test("matching argument completion names seal a tool exactly once", async () => {
+  const complete = argumentsDone(tool.name);
+  const chunks = await Array.fromAsync(read(start(0), complete, complete, finish(call(0))));
+  assert.equal(chunks.filter((c) => c.type === "block-end").length, 1);
+  assert.equal(chunks.at(-1)?.type, "finish");
+});
 const invalid: Record<string, unknown[]> = {
+  "conflicting argument completion name": [
+    start(0), argumentsDone("write"), finish(call(0)),
+  ],
+  "conflicting argument completion name after sealing": [
+    start(0), argumentsDone(tool.name), argumentsDone("write"), finish(call(0)),
+  ],
   "late item ID conflicts with final item": [
     anonymousStart(0),
     { ...delta(0, "{"), item_id: "wrong" },
