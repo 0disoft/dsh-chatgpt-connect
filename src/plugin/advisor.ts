@@ -852,9 +852,16 @@ export function registerAdvisor(
           }, { once: true });
         }
         text = reviewInstructions(state);
-      } else if (!command && state.flow.phase === "planning" && !state.flow.required && needsReview(decision.messages)) {
-        advance(state, { kind: "require" });
-        text = instructions;
+      } else if (!command && state.flow.phase === "planning" && needsReview(decision.messages)) {
+        const wasDual = shouldUseSecondary(state);
+        state.complex ||= isComplexPrompt(decision.messages);
+        if (!state.flow.required) {
+          advance(state, { kind: "require" });
+          text = reviewInstructions(state);
+        } else if (!wasDual && shouldUseSecondary(state)) {
+          publish(state, "pending");
+          text = reviewInstructions(state);
+        }
       } else if (advance(state, { kind: "step" }) === "deliver") {
         // Only a later step may act. A PTC program can ignore a return value
         // or request another tool in the same batch.
@@ -900,6 +907,7 @@ export function registerAdvisor(
         state.manual = true;
         state.preset = command.preset;
         state.dualRequested = command.dual;
+        state.complex ||= isComplexPrompt(decision.messages);
         state.stage = "plan";
         state.follow = undefined;
         state.flow = planning(true);

@@ -648,9 +648,17 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
             }
             text = reviewInstructions(state);
         }
-        else if (!command && state.flow.phase === "planning" && !state.flow.required && needsReview(decision.messages)) {
-            advance(state, { kind: "require" });
-            text = instructions;
+        else if (!command && state.flow.phase === "planning" && needsReview(decision.messages)) {
+            const wasDual = shouldUseSecondary(state);
+            state.complex ||= isComplexPrompt(decision.messages);
+            if (!state.flow.required) {
+                advance(state, { kind: "require" });
+                text = reviewInstructions(state);
+            }
+            else if (!wasDual && shouldUseSecondary(state)) {
+                publish(state, "pending");
+                text = reviewInstructions(state);
+            }
         }
         else if (advance(state, { kind: "step" }) === "deliver") {
             // Only a later step may act. A PTC program can ignore a return value
@@ -701,6 +709,7 @@ export function registerAdvisor(ctx, prefs, id, catalog, revisions, llm, live) {
             state.manual = true;
             state.preset = command.preset;
             state.dualRequested = command.dual;
+            state.complex ||= isComplexPrompt(decision.messages);
             state.stage = "plan";
             state.follow = undefined;
             state.flow = planning(true);

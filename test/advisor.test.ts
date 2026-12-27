@@ -1736,6 +1736,21 @@ test("dual advisor runs primary and secondary in parallel, scores each independe
   assert.doesNotMatch(single, /Dual advisor mode/);
   assert.match(receipt, /Review received/);
   assert.deepEqual(live.read("dual")?.feedback.map(f => f.model), ["astra"]);
+
+  prefs.advisorPolicy("work", "astra", JSON.stringify({
+    ...limits, tokens: 0, calls: 0,
+    secondary: { model: "google::gemini-2.5-pro", mode: "conditional" },
+  }));
+  for (const [turn, initial] of [[13, "Hello"], [14, "Fix a typo"]] as const) {
+    const previous: number = secondaryCalls;
+    assert.doesNotMatch(await enter(turn, initial), /Dual advisor mode/);
+    const update = await enter(turn, "Design a database migration", 2);
+    assert.match(update, /Dual advisor mode is active/);
+    assert.equal(live.read("dual")?.model, "astra + google::gemini-2.5-pro");
+    await enter(turn, "Thanks", 3);
+    assert.match(await submit("Review the migration design"), /Dual review received/);
+    assert.equal(secondaryCalls, previous + 1);
+  }
 });
 
 test("design research is allowed but the turn cannot silently finish without a review", async (t) => {
