@@ -163,6 +163,7 @@ export function preferences(dir?: string, persistent = false) {
     setAdvisor: (
       id: string,
       choice?: { model: string; scope: string; provider?: string },
+      expected?: { model: string; provider: string },
     ) =>
       use((db) =>
         transaction(db, () => {
@@ -183,10 +184,18 @@ export function preferences(dir?: string, persistent = false) {
             db.prepare(
               "INSERT OR REPLACE INTO advisor(id,provider,model,scope) VALUES(?,?,?,?)",
             ).run(id, p, choice.model, choice.scope);
-          } else if (
-            !db.prepare("DELETE FROM advisor WHERE id=?").run(id).changes
-          )
-            return;
+          } else {
+            if (expected) {
+              const current = db
+                .prepare("SELECT provider,model FROM advisor WHERE id=?")
+                .get(id);
+              if (!current) return;
+              if (current.provider !== expected.provider || current.model !== expected.model)
+                throw Error("SESSION_CHANGED");
+            }
+            if (!db.prepare("DELETE FROM advisor WHERE id=?").run(id).changes)
+              return;
+          }
           ops.bump(db, id);
         }),
       ),

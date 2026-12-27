@@ -70,7 +70,7 @@ export function preferences(dir, persistent = false) {
             }
             return { provider: p, model: row.model, scope: row.scope };
         }),
-        setAdvisor: (id, choice) => use((db) => transaction(db, () => {
+        setAdvisor: (id, choice, expected) => use((db) => transaction(db, () => {
             slotId(id);
             if (choice) {
                 const p = choice.provider || "chatgpt-connect";
@@ -86,8 +86,19 @@ export function preferences(dir, persistent = false) {
                 }
                 db.prepare("INSERT OR REPLACE INTO advisor(id,provider,model,scope) VALUES(?,?,?,?)").run(id, p, choice.model, choice.scope);
             }
-            else if (!db.prepare("DELETE FROM advisor WHERE id=?").run(id).changes)
-                return;
+            else {
+                if (expected) {
+                    const current = db
+                        .prepare("SELECT provider,model FROM advisor WHERE id=?")
+                        .get(id);
+                    if (!current)
+                        return;
+                    if (current.provider !== expected.provider || current.model !== expected.model)
+                        throw Error("SESSION_CHANGED");
+                }
+                if (!db.prepare("DELETE FROM advisor WHERE id=?").run(id).changes)
+                    return;
+            }
             ops.bump(db, id);
         })),
         history: (id) => use((db) => transaction(db, () => history(db, slotId(id)))),

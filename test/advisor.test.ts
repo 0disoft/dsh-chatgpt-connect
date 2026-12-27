@@ -2059,3 +2059,35 @@ test("a mid-turn /advise command switches an active automatic review to read-onl
   assert.equal(await permission("write"), "deny");
   assert.equal(prefs.advisorReport("work").today.calls, 0);
 });
+
+test("stale advisor-off cannot remove a replacement selected in another profile", async (t) => {
+  const { dir, prefs, catalog } = enabled(t);
+  const other = preferences(dir, true);
+  t.after(() => other.close());
+  const disable = (modelId: string) =>
+    updateModel(
+      { domain: "modelSettings", op: "advisor-off", modelId },
+      { id: "work" },
+      prefs,
+      catalog,
+    );
+
+  const replacement = { provider: "external", model: "astra", scope: "host:external" };
+  other.setAdvisor("work", replacement);
+  const revision = other.revision("work");
+  await assert.rejects(disable("astra"), /SESSION_CHANGED/);
+  await assert.rejects(disable("external::other"), /SESSION_CHANGED/);
+  assert.deepEqual(other.advisor("work"), replacement);
+  assert.equal(other.revision("work"), revision);
+
+  await disable("external::astra");
+  assert.equal(other.advisor("work"), undefined);
+  const cleared = other.revision("work");
+  assert.ok(cleared > revision);
+  await disable("external::astra");
+  assert.equal(other.revision("work"), cleared);
+
+  other.setAdvisor("work", selected);
+  await disable("astra");
+  assert.equal(other.advisor("work"), undefined);
+});

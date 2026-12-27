@@ -118,7 +118,7 @@ export async function updateModel(command, panel, prefs, catalog, signal) {
         return;
     }
     if (op === "advisor-off") {
-        prefs.setAdvisor(panel.id);
+        prefs.setAdvisor(panel.id, undefined, parseAdvisorKey(model));
         return;
     }
     if (op === "advise") {

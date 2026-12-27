@@ -159,7 +159,7 @@ export async function updateModel(
     return;
   }
   if (op === "advisor-off") {
-    prefs.setAdvisor(panel.id);
+    prefs.setAdvisor(panel.id, undefined, parseAdvisorKey(model));
     return;
   }
   if (op === "advise") {
