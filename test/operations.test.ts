@@ -441,3 +441,31 @@ test("stale and repeated preset deletes preserve a pending restore", async (t) =
   await remove("a");
   assert.equal(p.revision("work"), deleted);
 });
+
+test("catalog settings round-trip without admitting invalid backup keys", async (t) => {
+  const p = fixture(t);
+  const boundary = "a".repeat(512);
+  const invalid = [" a", "a ", "a\u200bb", "a\0b", "a\ud800", boundary + "b"];
+  const c = new Catalog(
+    async () => ({ scope: "fixture", access: "fixture" }),
+    async () =>
+      Response.json({ models: [...invalid, "a", boundary].map((id) => raw(id)) }),
+  );
+  const { models } = await c.snapshot();
+  assert.deepEqual(models.map((m) => m.id), ["a", boundary]);
+  const configure = (modelId: string) =>
+    updateModel(
+      { domain: "modelSettings", op: "configure", modelId, options: '{"context":800}' },
+      { id: "work" },
+      p,
+      c,
+    );
+  for (const id of invalid)
+    await assert.rejects(configure(id), { code: "UNKNOWN_MODEL" });
+  assert.equal(p.options("work").size, 0);
+  for (const id of ["a", boundary]) await configure(id);
+  const file = p.backup("work");
+  p.restore("dest", file, true);
+  assert.deepEqual(p.options("dest"), p.options("work"));
+  assert.equal(p.options("dest").get(boundary)?.context, 800);
+});

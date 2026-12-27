@@ -21,7 +21,16 @@ export function parseCatalog(data: unknown): LlmResolvedModelInfo[] {
   for (const row of data.models) {
     if (!object(row) || row.visibility !== "list") continue;
     const id = row.slug;
-    if (typeof id !== "string" || !id.trim() || entries.has(id)) continue;
+    // Model option keys must round-trip through SQLite and settings backups.
+    if (
+      typeof id !== "string" ||
+      !id ||
+      id.length > 512 ||
+      id.trim() !== id ||
+      /[\p{Cc}\p{Cf}\p{Cs}]/u.test(id) ||
+      entries.has(id)
+    )
+      continue;
     const info: LlmResolvedModelInfo = {
       provider,
       id,
