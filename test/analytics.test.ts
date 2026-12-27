@@ -383,3 +383,46 @@ test("restoring main-only usage does not subtract retained reviews, including af
   assert.equal(advisorUsage.tokens, 20);
   assert.equal(advisorUsage.requests, 1);
 });
+
+test("advisor-only usage survives restore without recreating reviews or double counting later calls", (t) => {
+  const p = fixture(t);
+  const at = Date.now();
+  const choice = { model: "astra", scope: "login" };
+  p.favorite("work", choice.model, true);
+  p.setAdvisor("work", choice);
+  function review(tokens = { inputTokens: 210, cacheReadTokens: 40, outputTokens: 50 }) {
+    const { ticket } = p.reserveReview("work", choice, 0, at, {
+      main: "flash", stage: "plan", manual: false, preset: "balanced",
+    });
+    assert.ok(ticket);
+    p.record("work", choice.model, { ...ok, mode: "advisor", tokens }, at);
+    p.finishReview("work", ticket, { success: true, elapsed: 11, tokens });
+  }
+  review();
+  const backup = p.backup("work", true);
+  p.clearUsage("work");
+  p.restore("work", backup, true, true, { only: "usage" });
+  for (const detail of [false, true]) {
+    assert.deepEqual(p.usage("work", 7, at, detail).advisorUsage, {
+      requests: 1, calls: 1, completed: 1, input: 250, output: 50, tokens: 300,
+      elapsed: 11, mainRequests: 0, mainTokens: 0,
+    });
+  }
+  assert.equal(p.advisorReport("work", at).today.calls, 0);
+  review();
+  p.record("work", "other", { ...ok, mode: "text" }, at);
+  const { advisorUsage } = p.usage("work", 7, at);
+  assert.equal(advisorUsage.calls, 2);
+  assert.equal(advisorUsage.tokens, 600);
+  assert.equal(advisorUsage.mainTokens, 10);
+  assert.equal(p.advisorReport("work", at).today.calls, 1);
+
+  p.clearUsage("work");
+  review({ inputTokens: 50, cacheReadTokens: 0, outputTokens: 10 });
+  p.restore("work", backup, true, true, { only: "usage" });
+  const restored = p.usage("work", 7, at).advisorUsage;
+  assert.equal(restored.mainTokens, 0);
+  assert.equal(restored.tokens, 300);
+  assert.equal(restored.calls, 1);
+  assert.equal(p.advisorReport("work", at).today.input, 50);
+});

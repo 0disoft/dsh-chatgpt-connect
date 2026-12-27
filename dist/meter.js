@@ -155,18 +155,40 @@ function commonUsage(db, id, days, now, from, through) {
     // Restoring usage replaces daily rows but keeps the local review ledger.
     // Deduct only reviews that can belong to the same day and model. Older
     // attempts without a model key retain their original ledger fallback.
+    // For an advisor-only day/model, the usage totals also cover restored
+    // calls or tokens missing from the ledger. Use that group once, never as
+    // additional calls on top of the matching local reviews.
     const advisorAttempt = db
-        .prepare(`WITH reviews AS (
+        .prepare(`WITH ledger AS (
        SELECT a.day, CASE WHEN h.model GLOB 'chatgpt-connect::*'
          THEN substr(h.model, length('chatgpt-connect::')+1) ELSE h.model END AS model,
          a.ok, a.input, a.output, a.elapsed
        FROM advisor_attempt a LEFT JOIN advisor_history h USING(id,day,request)
        WHERE a.id=@id AND a.day BETWEEN @start AND @end
+       ), registered AS (
+         SELECT day,model,COUNT(*) AS calls,SUM(COALESCE(input,0)+COALESCE(output,0)) AS tokens
+         FROM ledger GROUP BY day,model
+       ), restored AS (
+         SELECT u.day,u.model,u.requests,u.completed,u.input+u.cached AS input,u.output,u.elapsed
+         FROM usage_daily u JOIN (
+           SELECT day,model,SUM(n) AS calls FROM workload_daily
+           WHERE id=@id AND day BETWEEN @start AND @end AND mode='advisor'
+           GROUP BY day,model
+         ) w USING(day,model)
+         LEFT JOIN registered l USING(day,model)
+         WHERE u.id=@id AND u.requests=w.calls
+           AND NOT EXISTS (SELECT 1 FROM registered old WHERE old.day=u.day AND old.model IS NULL)
+           AND (l.calls IS NULL OR u.requests>l.calls OR u.input+u.cached+u.output>l.tokens)
+       ), reviews AS (
+         SELECT day,model,1 AS calls,ok,input,output,elapsed FROM ledger l
+         WHERE NOT EXISTS (SELECT 1 FROM restored r WHERE r.day=l.day AND r.model=l.model)
+         UNION ALL
+         SELECT day,model,requests,completed,input,output,elapsed FROM restored
        ), local_reviews AS (
          SELECT day,model,SUM(COALESCE(input,0)+COALESCE(output,0)) AS tokens
          FROM reviews WHERE model IS NOT NULL AND instr(model,'::')=0 GROUP BY day,model
        )
-       SELECT COUNT(*) AS calls, COALESCE(SUM(ok),0) AS completed,
+       SELECT COALESCE(SUM(calls),0) AS calls, COALESCE(SUM(ok),0) AS completed,
        COALESCE(SUM(input),0) AS input, COALESCE(SUM(output),0) AS output,
        COALESCE(SUM(elapsed),0) AS elapsed,
        COALESCE(SUM(CASE WHEN model IS NULL THEN COALESCE(input,0)+COALESCE(output,0) END),0)
