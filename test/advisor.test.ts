@@ -2091,3 +2091,25 @@ test("stale advisor-off cannot remove a replacement selected in another profile"
   await disable("astra");
   assert.equal(other.advisor("work"), undefined);
 });
+
+test("advisor comparisons combine qualified and bare Connect ratings but keep other providers separate", (t) => {
+  const { prefs } = enabled(t);
+  prefs.favorite("work", "other", true);
+  for (let i = 0; i < 11; i++) {
+    const key = i === 10 ? "google::other" : i < 5 ? "other" : "chatgpt-connect::other";
+    const { ticket } = prefs.reserveReview("work", selected, 1, now, {
+      main: "flash", mainProvider: "deepseek", stage: "plan", preset: "balanced", manual: false,
+    }, key);
+    assert.ok(ticket);
+    prefs.finishReview("work", ticket, { success: true, elapsed: 100 });
+    prefs.assessReview("work", key, ticket, i < 5 ? "applied" : "declined", "user");
+  }
+  const h = prefs.advisorReport("work", now).history;
+  for (const rows of [h.byPair, h.byPair30d, h.stagePairs, h.stagePairs30d]) {
+    assert.deepEqual(
+      rows.map((r) => [r.advisor, r.calls, r.applied, r.declined, r.adoptionPct]),
+      [["other", 10, 5, 5, 50], ["google::other", 1, 0, 1, 0]],
+    );
+  }
+  assert.equal(h.recent.filter((r) => r.model === "chatgpt-connect::other").length, 5);
+});

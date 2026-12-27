@@ -136,7 +136,10 @@ function pairStatsBoth(
 ) {
   const rows = db
     .prepare(
-      `SELECT h.stage, h.main_provider, h.main AS main, h.model AS advisor,
+      `SELECT h.stage, h.main_provider, h.main AS main,
+       CASE WHEN h.model GLOB 'chatgpt-connect::?*'
+         THEN substr(h.model, length('chatgpt-connect::')+1)
+         ELSE h.model END AS advisor,
        COUNT(*) AS calls30,
        COALESCE(SUM(CASE WHEN a.ok=1 THEN 1 ELSE 0 END),0) AS success30,
        COALESCE(SUM(CASE WHEN a.ok=1 AND coalesce(h.correction,h.reported)='applied' THEN 1 ELSE 0 END),0) AS applied30,
@@ -162,7 +165,7 @@ function pairStatsBoth(
        FROM advisor_attempt a
        JOIN advisor_history h USING(id,day,request)
        WHERE a.id=@id AND a.day BETWEEN @from30 AND @today
-       GROUP BY h.main_provider, h.main, h.model, h.stage`,
+       GROUP BY h.main_provider, h.main, advisor, h.stage`,
     )
     .all({ id, from30, from7, today });
   const compare = (x: PairRoi, y: PairRoi) =>
