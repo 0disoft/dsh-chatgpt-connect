@@ -1,5 +1,12 @@
 # Changes
 
+## 0.51.2
+
+- Refresh the account, model, advisor and usage screens with section navigation and a more compact review menu.
+- Handle mid-turn advisor requests, combine ratings for equivalent ChatGPT model IDs and distinguish custom shell commands when detecting repeated failures.
+- Correct restored usage totals, preserve selective undo and report favorite ordering changes. Keep CLI exports within the backup size limit when compact JSON fits.
+- Reject inconsistent streamed tool calls and malformed UTF-8. Preserve valid model settings and preset text across SQLite and backup round trips.
+
 ## 0.51.1
 
 - Close the usage test database before cleaning up its temporary directory on Windows. This is the first published build of the 0.51 series.
