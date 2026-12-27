@@ -74,6 +74,19 @@ function compare(before, incoming, key, value, merge) {
         },
     };
 }
+function favoritesReordered(before, after) {
+    const positions = new Map(before.map((id, i) => [id, i]));
+    let previous = -1;
+    for (const id of after) {
+        const position = positions.get(id);
+        if (position === undefined)
+            continue;
+        if (position < previous)
+            return true;
+        previous = position;
+    }
+    return false;
+}
 function canonical(value) {
     if (!value || typeof value !== "object" || Array.isArray(value))
         return value;
@@ -112,9 +125,8 @@ export function planRestore(before, data, usage, options) {
         .filter((k) => selected.has(k))
         .map((k) => [k, comparisons[k].counts]));
     const reordered = selected.has("favorites") &&
-        favorites.rows.length === before.favorites.length &&
-        !favorites.counts.added &&
-        favorites.rows.some((v, i) => v !== before.favorites[i]);
+        !merge &&
+        favoritesReordered(before.favorites, favorites.rows);
     if (reordered)
         Object.assign(changes.favorites, { reordered: true });
     const writes = (k) => {

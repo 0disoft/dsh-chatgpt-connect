@@ -1299,3 +1299,34 @@ test("CLI can re-export an exact-limit restore without counting JSON indentation
   assert.equal(p.read("dest").alias, "y");
   assert.deepEqual(p.history("dest"), []);
 });
+
+test("restore reports reordered surviving favorites alongside additions and removals", (t) => {
+  const { p } = setup(t);
+  p.favorite("dest", "b", true);
+  p.favorite("dest", "a", true);
+  const request = {
+    op: "import",
+    file: { ...p.backup("dest"), favorites: ["b", "a", "c"] },
+    only: "favorites",
+    merge: false,
+  } as const;
+  const merge = p.transfer("dest", { ...request, merge: true }, []);
+  assert.equal("reordered" in merge.changes.favorites, false);
+  const insert = p.transfer("dest", {
+    ...request, file: { ...request.file, favorites: ["c", "a", "b"] },
+  }, []);
+  assert.equal("reordered" in insert.changes.favorites, false);
+
+  const preview = p.transfer("dest", request, []);
+  assert.deepEqual(preview.changes.favorites, {
+    before: 2, after: 3, added: 1, changed: 0, removed: 0, keptConflicts: 0, reordered: true,
+  });
+  p.transfer("dest", { ...request, confirm: preview.token }, []);
+  assert.deepEqual(p.read("dest").favorites, ["b", "a", "c"]);
+  const undo = p.transfer("dest", { op: "undo" }, []);
+  assert.deepEqual(undo.changes.favorites, {
+    before: 3, after: 2, added: 0, changed: 0, removed: 1, keptConflicts: 0, reordered: true,
+  });
+  p.transfer("dest", { op: "undo", confirm: undo.token }, []);
+  assert.deepEqual(p.read("dest").favorites, ["a", "b"]);
+});
