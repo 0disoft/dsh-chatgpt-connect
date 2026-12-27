@@ -349,3 +349,37 @@ test("stage comparisons use the full ledger, separate dual tickets and prefer co
   assert.equal(h.stagePairs.find(r => r.stage === "implementation")?.avgElapsedMs, 370);
   assert.equal(h.byPair[0].avgElapsedMs, 20);
 });
+
+test("restoring main-only usage does not subtract retained reviews, including after a new review on another day", (t) => {
+  const p = fixture(t);
+  const at = Date.now();
+  const choice = { model: "astra", scope: "login" };
+  p.favorite("work", choice.model, true);
+  p.setAdvisor("work", choice);
+  p.record("work", choice.model, { ...ok, mode: "text" }, at - day);
+  const backup = p.backup("work", true);
+  function review(time: number) {
+    const { ticket } = p.reserveReview("work", choice, 0, time, {
+      main: "flash", stage: "plan", preset: "balanced", manual: false,
+    });
+    assert.ok(ticket);
+    p.record("work", choice.model, { ...ok, mode: "advisor" }, time);
+    p.finishReview("work", ticket, { success: true, elapsed: 11, tokens: ok.tokens });
+  }
+  review(at - day);
+  assert.equal(p.usage("work", 7, at).advisorUsage.mainTokens, 10);
+  p.restore("work", backup, true, true, { only: "usage" });
+  for (const detail of [false, true]) {
+    const { advisorUsage, totals } = p.usage("work", 7, at, detail);
+    assert.equal(totals.total, 10);
+    assert.equal(advisorUsage.mainTokens, 10);
+    assert.equal(advisorUsage.requests, 0);
+    assert.equal(advisorUsage.tokens, 10);
+    assert.equal(advisorUsage.calls, 1);
+  }
+  review(at);
+  const { advisorUsage } = p.usage("work", 7, at);
+  assert.equal(advisorUsage.mainTokens, 10);
+  assert.equal(advisorUsage.tokens, 20);
+  assert.equal(advisorUsage.requests, 1);
+});

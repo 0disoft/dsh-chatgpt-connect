@@ -259,19 +259,35 @@ function commonUsage(
   const alerts = fields.filter(
     (k) => limits[k] !== undefined && used[k] >= limits[k]!,
   );
+  // Restoring usage replaces daily rows but keeps the local review ledger.
+  // Deduct only reviews that can belong to the same day and model. Older
+  // attempts without a model key retain their original ledger fallback.
   const advisorAttempt = db
     .prepare(
-      `SELECT COUNT(*) AS calls, COALESCE(SUM(a.ok),0) AS completed,
-       COALESCE(SUM(a.input),0) AS input, COALESCE(SUM(a.output),0) AS output,
-       COALESCE(SUM(a.elapsed),0) AS elapsed,
-       COALESCE(SUM(CASE WHEN h.model IS NULL OR h.model NOT LIKE '%::%'
-         OR h.model GLOB 'chatgpt-connect::*'
-         THEN COALESCE(a.input,0)+COALESCE(a.output,0) ELSE 0 END),0) AS connectTokens
-       FROM advisor_attempt a
-       LEFT JOIN advisor_history h USING(id,day,request)
-       WHERE a.id=? AND a.day BETWEEN ? AND ?`,
+      `WITH reviews AS (
+       SELECT a.day, CASE WHEN h.model GLOB 'chatgpt-connect::*'
+         THEN substr(h.model, length('chatgpt-connect::')+1) ELSE h.model END AS model,
+         a.ok, a.input, a.output, a.elapsed
+       FROM advisor_attempt a LEFT JOIN advisor_history h USING(id,day,request)
+       WHERE a.id=@id AND a.day BETWEEN @start AND @end
+       ), local_reviews AS (
+         SELECT day,model,SUM(COALESCE(input,0)+COALESCE(output,0)) AS tokens
+         FROM reviews WHERE model IS NOT NULL AND instr(model,'::')=0 GROUP BY day,model
+       )
+       SELECT COUNT(*) AS calls, COALESCE(SUM(ok),0) AS completed,
+       COALESCE(SUM(input),0) AS input, COALESCE(SUM(output),0) AS output,
+       COALESCE(SUM(elapsed),0) AS elapsed,
+       COALESCE(SUM(CASE WHEN model IS NULL THEN COALESCE(input,0)+COALESCE(output,0) END),0)
+       + COALESCE((SELECT SUM(min(r.tokens,u.input+u.cached+u.output))
+         FROM local_reviews r JOIN usage_daily u USING(day,model)
+         WHERE u.id=@id AND u.reported > (
+           SELECT COALESCE(SUM(w.n),0) FROM workload_daily w
+           WHERE w.id=u.id AND w.day=u.day AND w.model=u.model
+             AND w.mode!='advisor' AND w.size!='unknown'
+         )),0) AS connectTokens
+       FROM reviews`,
     )
-    .get(id, from, through)!;
+    .get({ id, start: from, end: through })!;
   const workloadRows = workloads(db, id, from, through);
   const advisorRequests = workloadRows.reduce(
     (count, row) => (row.mode === "advisor" ? count + row.n : count),
