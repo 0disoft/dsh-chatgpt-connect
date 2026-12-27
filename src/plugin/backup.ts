@@ -166,9 +166,9 @@ export function restoreValidated(
         before: Number(
           db
             .prepare(
-              "SELECT COALESCE(SUM(requests),0) AS n FROM usage_daily WHERE id=?",
+              "SELECT COALESCE(SUM(requests),0) AS n FROM usage_daily WHERE id=? AND day BETWEEN ? AND ?",
             )
-            .get(id)?.n,
+            .get(id, cutoff, utcDay())?.n,
         ),
         after: history.reduce(
           (n, r) => n + (String(r.day) >= cutoff ? Number(r.requests) : 0),

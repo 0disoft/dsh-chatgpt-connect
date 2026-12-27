@@ -1227,3 +1227,27 @@ test("local edits at the backup limit preserve export and undo", (t) => {
   assert.equal(p.options("dest").get("m1")?.context, 700);
   assert.equal(p.options("dest").get("extra")?.context, 800);
 });
+
+test("restore counts only retained destination requests before and after pruning", (t) => {
+  const now = Date.UTC(2026, 1, 1);
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const { p } = setup(t);
+  const day = 86400000;
+  const attempt = { outcome: "completed", elapsedMs: 20 } as const;
+  p.record("dest", "m", attempt, now - 30 * day);
+  p.record("dest", "m", attempt, now - 29 * day);
+  const file = p.backup("dest", true);
+  const expected = { before: 1, after: 1, expired: 0 };
+  assert.deepEqual(
+    p.restore("dest", file, false, true, { only: "usage" }).usage,
+    expected,
+  );
+  const op = { op: "import", file, only: "usage", merge: false } as const;
+  const preview = p.transfer("dest", op, []);
+  assert.deepEqual(preview.usage, expected);
+  assert.equal(p.usage("dest", 30).totals.requests, 1);
+  const result = p.transfer("dest", { ...op, confirm: preview.token }, []);
+  assert.equal(result.applied, true);
+  assert.deepEqual(result.usage, expected);
+  assert.deepEqual(p.backup("dest", true), file);
+});
