@@ -104,7 +104,15 @@ export async function* decode(
       };
     }
   }
+  const outputTypes = new Map<number, string>();
+  function trackOutput(i: number, type: string) {
+    if (type !== "message" && type !== "reasoning" && type !== "function_call") return;
+    const prior = outputTypes.get(i);
+    if (prior === undefined) outputTypes.set(i, type);
+    else if (prior !== type) invalid();
+  }
   function* finishItem(item: any, i: number): Generator<StreamChunk> {
+    trackOutput(i, item.type);
     if (item.type === "message") {
       if (!Array.isArray(item.content)) invalid();
       for (const [j, part] of item.content.entries()) {
@@ -173,6 +181,8 @@ export async function* decode(
       const key = (event.output_index ?? 0) + ":" + (event.content_index ?? 0);
       switch (event.type) {
         case "response.output_item.added":
+          if (event.output_index !== undefined)
+            trackOutput(event.output_index, event.item?.type);
           if (event.item?.type === "function_call")
             yield* tools.start(event.output_index, event.item);
           break;
@@ -189,6 +199,7 @@ export async function* decode(
           );
           break;
         case "response.output_text.delta": {
+          trackOutput(event.output_index ?? 0, "message");
           const block = text.get(key);
           if (block) {
             if (typeof event.delta !== "string") invalid();
@@ -200,9 +211,11 @@ export async function* decode(
           break;
         }
         case "response.output_text.done":
+          trackOutput(event.output_index ?? 0, "message");
           yield* closeBlock(text, ended, "text", key, event.text);
           break;
         case "response.reasoning_summary_text.delta": {
+          trackOutput(event.output_index ?? 0, "reasoning");
           const rKey =
             (event.output_index ?? 0) + ":" + (event.summary_index ?? 0);
           const block = reasoning.get(rKey);
@@ -216,6 +229,7 @@ export async function* decode(
           break;
         }
         case "response.reasoning_summary_text.done": {
+          trackOutput(event.output_index ?? 0, "reasoning");
           const rKey =
             (event.output_index ?? 0) + ":" + (event.summary_index ?? 0);
           yield* closeBlock(

@@ -266,3 +266,28 @@ test("invalid UTF-8 cannot silently change a tool path into a replacement charac
   }, { code: "MALFORMED_RESPONSE" });
   assert.ok(!chunks.some((c) => c.type === "block-end" || c.type === "finish"));
 });
+
+test("a text or reasoning output cannot turn into a tool call at the same index", async () => {
+  const message = { type: "message", content: [{ type: "output_text", text: "A" }] };
+  const text = { type: "response.output_text.delta", output_index: 0, delta: "A" };
+  for (const event of [
+    text,
+    { type: "response.output_text.done", output_index: 0, text: "A" },
+    { type: "response.reasoning_summary_text.delta", output_index: 0, delta: "A" },
+    { type: "response.output_item.added", output_index: 0, item: message },
+  ]) {
+    const chunks: StreamChunk[] = [];
+    await assert.rejects(async () => {
+      for await (const chunk of read(event, finish(call(0), message)))
+        chunks.push(chunk);
+    }, { code: "MALFORMED_RESPONSE" });
+    assert.ok(!chunks.some((c) => c.type === "finish" ||
+      (c.type === "block-end" && c.block.type === "tool-call")));
+  }
+  const valid = await Array.fromAsync(read(text, start(1), finish(message, call(1))));
+  assert.deepEqual(
+    valid.flatMap((c) => c.type === "block-end" ? [c.block.type] : []),
+    ["text", "tool-call"],
+  );
+  assert.equal(valid.at(-1)?.type, "finish");
+});

@@ -86,7 +86,18 @@ export async function* decode(res, signal, offered, onEvent) {
             };
         }
     }
+    const outputTypes = new Map();
+    function trackOutput(i, type) {
+        if (type !== "message" && type !== "reasoning" && type !== "function_call")
+            return;
+        const prior = outputTypes.get(i);
+        if (prior === undefined)
+            outputTypes.set(i, type);
+        else if (prior !== type)
+            invalid();
+    }
     function* finishItem(item, i) {
+        trackOutput(i, item.type);
         if (item.type === "message") {
             if (!Array.isArray(item.content))
                 invalid();
@@ -154,6 +165,8 @@ export async function* decode(res, signal, offered, onEvent) {
             const key = (event.output_index ?? 0) + ":" + (event.content_index ?? 0);
             switch (event.type) {
                 case "response.output_item.added":
+                    if (event.output_index !== undefined)
+                        trackOutput(event.output_index, event.item?.type);
                     if (event.item?.type === "function_call")
                         yield* tools.start(event.output_index, event.item);
                     break;
@@ -164,6 +177,7 @@ export async function* decode(res, signal, offered, onEvent) {
                     yield* tools.fragment(event.output_index, event.item_id, event.arguments, true, event.name);
                     break;
                 case "response.output_text.delta": {
+                    trackOutput(event.output_index ?? 0, "message");
                     const block = text.get(key);
                     if (block) {
                         if (typeof event.delta !== "string")
@@ -179,9 +193,11 @@ export async function* decode(res, signal, offered, onEvent) {
                     break;
                 }
                 case "response.output_text.done":
+                    trackOutput(event.output_index ?? 0, "message");
                     yield* closeBlock(text, ended, "text", key, event.text);
                     break;
                 case "response.reasoning_summary_text.delta": {
+                    trackOutput(event.output_index ?? 0, "reasoning");
                     const rKey = (event.output_index ?? 0) + ":" + (event.summary_index ?? 0);
                     const block = reasoning.get(rKey);
                     if (block) {
@@ -198,6 +214,7 @@ export async function* decode(res, signal, offered, onEvent) {
                     break;
                 }
                 case "response.reasoning_summary_text.done": {
+                    trackOutput(event.output_index ?? 0, "reasoning");
                     const rKey = (event.output_index ?? 0) + ":" + (event.summary_index ?? 0);
                     yield* closeBlock(reasoning, endedReasoning, "reasoning", rKey, event.text);
                     break;
