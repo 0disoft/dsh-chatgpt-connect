@@ -2017,3 +2017,30 @@ test("scope updates wake the dock without replacing, duplicating or reclassifyin
     assert.deepEqual(next.review?.feedback, feedback);
   }
 });
+
+test("a mid-turn /advise command switches an active automatic review to read-only consultation", async (t) => {
+  const { prefs, agent, signal, modelSelection, enter, permission, live } = advisorHooks(t);
+  prefs.advisorPolicy("work", "astra", JSON.stringify({
+    ...limits, secondary: { model: "other::second", mode: "manual" },
+  }));
+  const step = (step: number, text: string) =>
+    enter({ agent, signal, modelSelection, turn: 1, step }, async () => ({
+      kind: "enter",
+      messages: [createUserMessage({
+        source: { kind: "user" },
+        content: [{ type: "text", text }],
+      })],
+    }));
+  await step(1, "Implement the parser");
+  assert.equal(live.read("session-a")?.stage, "plan");
+  const result = await step(2, "/advise dual architect Compare alternatives");
+  assert.equal(result.kind, "enter");
+  const note = result.messages.at(-1)?.content[0];
+  assert.equal(note?.type, "text");
+  assert.match(note.text, /read-only .*Review focus: architect/);
+  assert.equal(live.read("session-a")?.stage, "consultation");
+  assert.equal(live.read("session-a")?.model, "astra + other::second");
+  assert.equal(await permission("request_advice"), "allow");
+  assert.equal(await permission("write"), "deny");
+  assert.equal(prefs.advisorReport("work").today.calls, 0);
+});

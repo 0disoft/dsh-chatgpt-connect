@@ -26,7 +26,6 @@ import {
 import {
   isComplexPrompt,
   needsReview,
-  parseAdvice,
   routeReview,
   type Preset,
 } from "./advisor-routing.ts";
@@ -150,6 +149,15 @@ const instructions =
   "Advisor Mode: You own the design, implementation and final decisions. For design, planning and implementation tasks, research first (read, read_image, glob, grep, web_search, web_fetch, context7_search or context7_get_docs), then call request_advice alone with a sanitized summary of the goal and your concrete plan. A design-only answer also requires feedback before your final response. Never include credentials, personal data, raw files or logs. Wait for the next step and consider the feedback before making changes. Answer simple questions directly.";
 const failed =
   "Advisor review unavailable. Stop implementation and tell the user to retry in a new turn or disable Advisor Mode.";
+function reviewInstructions(state: Review) {
+  let text = state.manual
+    ? "Advisor Mode: This is a read-only /advise request. Use the conversation and the user's question to prepare a sanitized summary for request_advice. Call it alone even for a question, then report your assessment and the advisor's feedback to the user. Never implement changes in this turn. Never send credentials, personal data, raw files or logs."
+    : instructions;
+  if (state.flow.required) text += " This task requires review before your final answer.";
+  text += " Review focus: " + state.preset + ".";
+  if (shouldUseSecondary(state)) text += " Dual advisor mode is active.";
+  return text;
+}
 function eligibleMain(
   { agent, modelSelection }: Pick<Selection, "agent" | "modelSelection">,
   policy: Pick<Policy, "allMainProviders">,
@@ -768,21 +776,15 @@ export function registerAdvisor(
         budgets.set(agent, budget);
       }
       const skip = skipped.get(agent);
+      let state = turns.get(agent);
+      let command = (state?.turn === turn || skip?.turn === turn) && decision.messages.length
+        ? routeReview(decision.messages, "manual", policy.preset ?? "balanced")
+        : undefined;
       if (skip?.turn === turn) {
         const hasUser = decision.messages.some((m) => m.source.kind === "user");
-        const hasManualCommand =
-          hasUser &&
-          decision.messages.some(
-            (m) =>
-              m.source.kind === "user" &&
-              m.content.some(
-                (b) => b.type === "text" && !!parseAdvice(b.text),
-              ),
-          );
-        if (!hasManualCommand && (!skip.smart || !hasUser)) return decision;
+        if (!command && (!skip.smart || !hasUser)) return decision;
         skipped.delete(agent);
       }
-      let state = turns.get(agent);
       let text = "";
       if (
         !state ||
@@ -797,14 +799,15 @@ export function registerAdvisor(
           !(await validScope({ ...parseAdvisorKey(state.secondary.model), scope: state.secondaryScope }, catalog, llm, signal)))
       ) {
         if (state && sessionId) live?.clear(sessionId);
-        const route =
+        const route = command ?? (
           state?.turn === turn && state.manual
             ? { manual: true, preset: state.preset, dual: state.dualRequested }
             : routeReview(
                 decision.messages,
                 policy.trigger ?? "always",
                 policy.preset ?? "balanced",
-              );
+              ));
+        command = undefined;
         if (!route) {
           waiting.delete(agent.session);
           exposed.delete(agent.session);
@@ -848,13 +851,8 @@ export function registerAdvisor(
               publish(current, "failed");
           }, { once: true });
         }
-        text = route.manual
-          ? "Advisor Mode: This is a read-only /advise request. Use the conversation and the user's question to prepare a sanitized summary for request_advice. Call it alone even for a question, then report your assessment and the advisor's feedback to the user. Never implement changes in this turn. Never send credentials, personal data, raw files or logs."
-          : instructions;
-        if (state.flow.required) text += " This task requires review before your final answer.";
-        text += " Review focus: " + route.preset + ".";
-        if (shouldUseSecondary(state)) text += " Dual advisor mode is active.";
-      } else if (state.flow.phase === "planning" && !state.flow.required && needsReview(decision.messages)) {
+        text = reviewInstructions(state);
+      } else if (!command && state.flow.phase === "planning" && !state.flow.required && needsReview(decision.messages)) {
         advance(state, { kind: "require" });
         text = instructions;
       } else if (advance(state, { kind: "step" }) === "deliver") {
@@ -895,7 +893,19 @@ export function registerAdvisor(
           state.trace.step = "delivered";
         state.feedback = undefined;
       } else if (state.flow.phase === "failed") text = state.notice ?? failed;
-      else text = followUp(state, false) ?? "";
+      else if (!command) text = followUp(state, false) ?? "";
+      // Deliver any prior result first. Keep the turn budget and delivered IDs.
+      if (command && (state.flow.phase === "planning" || state.flow.phase === "reviewed")) {
+        consultations.set(agent, turn);
+        state.manual = true;
+        state.preset = command.preset;
+        state.dualRequested = command.dual;
+        state.stage = "plan";
+        state.follow = undefined;
+        state.flow = planning(true);
+        publish(state, "pending");
+        text = (text ? text + "\n" : "") + reviewInstructions(state);
+      }
       if (!text) return decision;
       const message = createUserMessage({
         source: { kind: "chatgpt-connect-advisor", form: "instructions" },
