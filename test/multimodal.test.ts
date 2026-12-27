@@ -105,6 +105,33 @@ test("mixed user parts keep order, reuse variants and price each occurrence", as
     0,
   );
 });
+test("user images keep visible parts in order when reasoning is omitted", async () => {
+  const request: GenerateOptions = {
+    provider,
+    model: model.id,
+    messages: [{
+      role: "user",
+      content: [
+        { type: "text", text: "before" },
+        { type: "reasoning", text: "hidden" },
+        image,
+        { type: "reasoning", text: "also hidden" },
+        omitted,
+        { type: "text", text: "after" },
+      ],
+    }],
+  };
+  const urls = await prepareImages(request, model, () => fixture(), signal);
+  assert.deepEqual(payload(request, model, urls).input, [{
+    role: "user",
+    content: [
+      { type: "input_text", text: "before" },
+      { type: "input_image", image_url: "data:image/png;base64,AAAA", detail: "auto" },
+      { type: "input_text", text: priceImages([omitted])[0].text },
+      { type: "input_text", text: "after" },
+    ],
+  }]);
+});
 test("unknown or malformed capabilities never read attachments or send inference", async () => {
   for (const input_modalities of [
     undefined,

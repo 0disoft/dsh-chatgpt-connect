@@ -41,7 +41,7 @@ export function payload(options, model, urls, expectedProvider = provider) {
         if (msg.role === "user" && msg.content.some((b) => b.type === "image")) {
             input.push({
                 role: "user",
-                content: msg.content.map((b) => {
+                content: msg.content.filter((b) => b.type !== "reasoning").map((b) => {
                     if (b.type === "text")
                         return { type: "input_text", text: b.text };
                     if (b.type === "image" &&
