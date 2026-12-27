@@ -1,6 +1,10 @@
 # Changes
 
-## 0.51.2
+## 0.51.3
+
+- Include the 0.51.2 changes and close the second advisor test database before Windows removes its temporary directory.
+
+## 0.51.2 (unpublished)
 
 - Refresh the account, model, advisor and usage screens with section navigation and a more compact review menu.
 - Handle mid-turn advisor requests, combine ratings for equivalent ChatGPT model IDs and distinguish custom shell commands when detecting repeated failures.
