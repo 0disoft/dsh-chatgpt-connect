@@ -259,7 +259,10 @@ export function transfer(
   if (!only) throw Error("RESTORE_CHANGED");
   const sections = only.split(","),
     usage = sections.includes("usage");
-  const before = capture(db, id, read, usage);
+  // Undo consumes a saved snapshot without exporting or saving the current one.
+  const before = request.op === "undo"
+    ? checkedSnapshot(db, id, read(db, id), usage)
+    : capture(db, id, read, usage);
   let data: Backup;
   if (request.op === "undo") {
     const row = db

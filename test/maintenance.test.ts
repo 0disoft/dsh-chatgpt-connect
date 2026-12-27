@@ -1283,4 +1283,19 @@ test("CLI can re-export an exact-limit restore without counting JSON indentation
   assert.equal(rejected.status, 1);
   assert.match(rejected.stderr, /INVALID_BACKUP/);
   assert.equal(statSync(oversized, { throwIfNoEntry: false }), undefined);
+
+  // Only favorites changed during restore. The later alias must survive undo.
+  const undo = p.transfer("dest", { op: "undo" }, []);
+  assert.deepEqual(undo.selected, ["favorites"]);
+  p.rename("dest", "y");
+  assert.throws(
+    () => p.transfer("dest", { op: "undo", confirm: undo.token }, []),
+    /RESTORE_CHANGED/,
+  );
+  const fresh = p.transfer("dest", { op: "undo" }, []);
+  const result = p.transfer("dest", { op: "undo", confirm: fresh.token }, []);
+  assert.equal(result.applied, true);
+  assert.deepEqual(p.read("dest").favorites, []);
+  assert.equal(p.read("dest").alias, "y");
+  assert.deepEqual(p.history("dest"), []);
 });
