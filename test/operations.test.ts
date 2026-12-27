@@ -469,3 +469,24 @@ test("catalog settings round-trip without admitting invalid backup keys", async 
   assert.deepEqual(p.options("dest"), p.options("work"));
   assert.equal(p.options("dest").get(boundary)?.context, 800);
 });
+
+test("a malformed model ID cannot delete a preset for a literal replacement character", async (t) => {
+  const p = fixture(t);
+  const c = new Catalog(async () => null);
+  const remove = (modelId: string) =>
+    updateModel(
+      { domain: "presets", op: "delete-preset", modelId, name: "Review" },
+      { id: "work" },
+      p,
+      c,
+    );
+  p.preset("work", "Review", "m\uFFFD", {});
+  const revision = p.revision("work");
+  for (const id of ["m\uD800", "m\uDC00"]) {
+    await assert.rejects(remove(id), /INVALID_REQUEST/);
+    assert.equal(p.revision("work"), revision);
+    assert.equal(p.presets("work")[0].model, "m\uFFFD");
+  }
+  await remove("m\uFFFD");
+  assert.deepEqual(p.presets("work"), []);
+});

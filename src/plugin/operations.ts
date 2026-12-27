@@ -148,7 +148,8 @@ export function preset(
     !name.trim() ||
     name.length > presetLimits.nameLength ||
     /[\p{Cc}\p{Cf}\p{Cs}]/u.test(name) ||
-    !model
+    !model ||
+    /\p{Cs}/u.test(model)
   )
     throw Error("INVALID_REQUEST");
   if (options) {
